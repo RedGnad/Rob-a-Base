@@ -37,6 +37,7 @@ import { setupGear } from './gear'
 import { setupEvents } from './events'
 import { setupToy } from './toy'
 import { setupLootUi } from './loot-ui'
+import { setupRescue } from './rescue'
 import { setupImmunity } from './immunity'
 import { setupGains } from './gains'
 import { setupPotCoins } from './pot-coins'
@@ -163,6 +164,7 @@ export function startClient(): void {
   setupConvoy()
   setupCombat()
   setupImmunity()
+  setupRescue()
   setupQuests()
   setupTutorial()
   setupGuidage()

@@ -12,7 +12,7 @@ import { rarityOf, mutationDe } from '../shared/loot-table'
 import { log } from './log'
 import {
   baseDe, removeItem, addItem, exchangeItem, etatPrevisible, displayName, presents, positionOf, crediterVente,
-  advanceQuest, pushQuests, inReach, positionObjet, recordGift, storeAlert, newcomerSafe
+  advanceQuest, pushQuests, inReach, positionObjet, recordGift, storeAlert, newcomerSafe, beingPried
 } from './plots'
 import { stepDone } from './onboarding'
 import { rompreCape } from './gear'
@@ -486,6 +486,40 @@ export function startCarry(): void {
     pushQuests(a)
     void room.send('sold', { gain, rarity: rarityOf(quoi.code) }, { to: [a] })
     log(`carry: ${displayName(a)} sold a ${rarityOf(quoi.code)} out of hand for ${gain}`)
+  })
+
+  /*
+    Selling from the shelf, when the shelves are full (founder, 1 Dec 2026).
+
+    The sale only existed in the hand, and nothing said that a piece has to be lifted before it can
+    be sold: players with full shelves looked for it and did not find it. The same button, the same
+    key and the same single press now stand in front of one's own stand, and only when no pedestal
+    is free, which is when a sale is the question. A piece somebody is prying cannot be sold: it
+    would turn every defence into a last-second sale.
+  */
+  room.onMessage('sellShelf', (d, ctx) => {
+    const a = ctx?.from?.toLowerCase()
+    if (!a) return
+    const refuse = (reason: string): void => {
+      void room.send('carryResult', { ok: false, reason, rarity: 0, mutation: 0 }, { to: [a] })
+    }
+    if (carriesFor(a)) { refuse('hands full'); return }
+    const b = baseDe(a)
+    const slot = d?.slot
+    if (b === undefined || !Number.isInteger(slot) || slot < 0 || slot >= b.items.length || b.items[slot] === VIDE) { refuse('no such item'); return }
+    if (etatPrevisible(a) !== 'plein') { refuse('your base has room'); return }
+    if (beingPried(a, slot)) { refuse('someone has their hands on it'); return }
+    // The same reach as lifting it: a sale is not a remote hand either.
+    const p = positionOf(a)
+    const at = positionObjet(a, slot)
+    if (p === null || at === null || !inReach(p, at, STEAL_REACH)) { refuse('too far, or not on this floor'); return }
+    const code = removeItem(a, slot)
+    if (code === null) { refuse('it is gone'); return }
+    const gain = crediterVente(a, code)
+    advanceQuest(a, 'vendre')
+    pushQuests(a)
+    void room.send('sold', { gain, rarity: rarityOf(code) }, { to: [a] })
+    log(`carry: ${displayName(a)} sold a ${rarityOf(code)} off their shelf for ${gain}`)
   })
 
   room.onMessage('dropCarried', (_d, ctx) => {

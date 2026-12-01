@@ -61,6 +61,8 @@ export const combatView = {
   /** Le depart et l'impact du dernier coup, pour le kick et le hit-marker du reticule. */
   lastShotAt: 0,
   lastHitAt: 0,
+  /** When this player's own round last saved a piece (rescue.ts): the sight answers it longer and larger. */
+  savedAt: 0,
   /** What is in the hand: the HUD button wears this weapon's own picture. */
   arme: 'shoot' as 'shoot' | 'slap' | 'taser'
 }

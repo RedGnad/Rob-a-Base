@@ -11,7 +11,7 @@
  *
  *   node tools/emotes/build-emotes.js
  *
- * Writes assets/animations/aim_emote.glb and fire_emote.glb. The trailing _emote.glb is a
+ * Writes assets/animations/aim_emote.glb, fire_emote.glb, burst_emote.glb and carry_emote.glb. The trailing _emote.glb is a
  * hard runtime requirement, not a convention: the explorer rejects any other name.
  */
 const fs = require('fs')
@@ -36,6 +36,18 @@ const KICK_L = [0.21, 0.96, 0.06]
 // point target constrains, so the elbow has to be told where to go.
 const POLE_R = [-0.6, -1, -0.35]
 const POLE_L = [0.6, -1, -0.35]
+// Loot over the head, both palms under it, elbows out: the strongman's lift. The wrists stop short
+// of the arms' full length, or the elbows lock and the pose reads as surrender.
+const LIFT_R = [-0.2, 1.92, 0.06]
+const LIFT_L = [0.2, 1.92, 0.06]
+const LIFT_POLE_R = [-1, -0.1, 0.15]
+const LIFT_POLE_L = [1, -0.1, 0.15]
+// The hands of the lift. Left to itself the solver kept the hands' rest roll and turned both palms
+// OUTWARD, backs to the piece (founder, 2 Dec 2026). Right hand here; the left is its mirror.
+const LIFT_FINGERS = [0.12, 1, 0.05]
+const LIFT_PALM = [1, 0.1, 0.05]
+/** Share of the wrist's roll taken by the forearm: a forearm turns along its whole length. */
+const FOREARM_ROLL = 0.6
 
 function get(url) {
   return new Promise((resolve, reject) => {
@@ -182,9 +194,61 @@ async function main() {
     return { rot, elbow, hand, reached, error: Math.hypot(...sub(hand, target)) }
   }
 
-  function pose(rt, lt) {
-    const R = solveArm('Avatar_RightArm', 'Avatar_RightForeArm', 'Avatar_RightHand', rt, POLE_R)
-    const L = solveArm('Avatar_LeftArm', 'Avatar_LeftForeArm', 'Avatar_LeftHand', lt, POLE_L)
+  /** A rotation as a matrix of columns, read back as a quaternion. */
+  function fromBasis(X, Y, Z) {
+    const m00 = X[0], m10 = X[1], m20 = X[2], m01 = Y[0], m11 = Y[1], m21 = Y[2], m02 = Z[0], m12 = Z[1], m22 = Z[2]
+    const t = m00 + m11 + m22
+    let q
+    if (t > 0) { const k = Math.sqrt(t + 1) * 2; q = [(m21 - m12) / k, (m02 - m20) / k, (m10 - m01) / k, k / 4] }
+    else if (m00 > m11 && m00 > m22) { const k = Math.sqrt(1 + m00 - m11 - m22) * 2; q = [k / 4, (m01 + m10) / k, (m02 + m20) / k, (m21 - m12) / k] }
+    else if (m11 > m22) { const k = Math.sqrt(1 + m11 - m00 - m22) * 2; q = [(m01 + m10) / k, k / 4, (m12 + m21) / k, (m02 - m20) / k] }
+    else { const k = Math.sqrt(1 + m22 - m00 - m11) * 2; q = [(m02 + m20) / k, (m12 + m21) / k, k / 4, (m10 - m01) / k] }
+    const l = Math.hypot(...q)
+    return q.map((v) => v / l)
+  }
+  const roll = (angle) => [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)]
+  const angleAboutY = (v) => Math.atan2(v[0], v[2])
+
+  /**
+   * Turns a solved arm's palm where it is wanted, the wrist staying put.
+   *
+   * The elbow's crease faces forward in the T-pose: the upper arm is rolled until it faces the bend,
+   * so the elbow is a hinge again. The hand then takes the fingers and the palm asked for, and the
+   * forearm takes its share of the roll, or the wrist would wring.
+   */
+  function turnHand(side, rot, fingers, palm) {
+    const arm = `Avatar_${side}Arm`, fore = `Avatar_${side}ForeArm`, hand = `Avatar_${side}Hand`
+    const elbow = originOf(fore, rot), wrist = originOf(hand, rot)
+    const out = Object.assign({}, rot)
+    const crease = intoBasis(basisOf(arm, {}), [0, 0, 1])
+    const bend = intoBasis(basisOf(arm, rot), norm(sub(wrist, elbow)))
+    out[arm] = qmul(rot[arm], roll(angleAboutY(bend) - angleAboutY(crease)))
+    out[fore] = arc([0, 1, 0], norm(intoBasis(basisOf(arm, out), norm(sub(wrist, elbow)))))
+    const f = norm(fingers)
+    const n = norm(sub(palm, scale(f, dot(palm, f))))
+    const restPalm = intoBasis(basisOf(hand, {}), [0, -1, 0])
+    const local = () => {
+      // Columns of the wanted hand: +Y along the fingers, the rest palm's direction onto `n`.
+      const about = angleAboutY(restPalm)
+      const side90 = cross(f, n)
+      const Z = norm(add(scale(n, Math.cos(about)), scale(side90, -Math.sin(about))))
+      const X = cross(f, Z)
+      const B = basisOf(fore, out)
+      return fromBasis(intoBasis(B, X), intoBasis(B, f), intoBasis(B, Z))
+    }
+    const q = local()
+    let twist = 2 * Math.atan2(q[1], q[3])
+    if (twist > Math.PI) twist -= 2 * Math.PI
+    if (twist < -Math.PI) twist += 2 * Math.PI
+    out[fore] = qmul(out[fore], roll(twist * FOREARM_ROLL))
+    out[hand] = local()
+    const degrees = Math.round(twist * 180 / Math.PI)
+    return { rot: out, degrees, moved: Math.hypot(...sub(originOf(hand, out), wrist)) }
+  }
+
+  function pose(rt, lt, poleR = POLE_R, poleL = POLE_L) {
+    const R = solveArm('Avatar_RightArm', 'Avatar_RightForeArm', 'Avatar_RightHand', rt, poleR)
+    const L = solveArm('Avatar_LeftArm', 'Avatar_LeftForeArm', 'Avatar_LeftHand', lt, poleL)
     return { rot: Object.assign({}, R.rot, L.rot), R, L }
   }
 
@@ -263,6 +327,15 @@ async function main() {
   const b = write(path.join(OUT, 'burst_emote.glb'), [
     { t: 0, rot: aim.rot }, { t: 0.04, rot: kick.rot }, { t: 0.18, rot: aim.rot }
   ])
+  // LIFT is one held pose too: the loot's own sway is the scene's (client/trophy.ts).
+  const lift = pose(LIFT_R, LIFT_L, LIFT_POLE_R, LIFT_POLE_L)
+  report('lift right', lift.R); report('lift left', lift.L)
+  const mirror = (v) => [-v[0], v[1], v[2]]
+  const right = turnHand('Right', lift.rot, LIFT_FINGERS, LIFT_PALM)
+  const both = turnHand('Left', right.rot, mirror(LIFT_FINGERS), mirror(LIFT_PALM))
+  console.log(`lift hands  roll right ${right.degrees}, left ${both.degrees} degrees; wrists moved ${((right.moved + both.moved) * 1000).toFixed(2)} mm`)
+  const c = write(path.join(OUT, 'carry_emote.glb'), [{ t: 0, rot: both.rot }, { t: 1, rot: both.rot }])
+  console.log(`wrote carry_emote.glb (${c} B)`)
   console.log(`wrote aim_emote.glb (${a} B), fire_emote.glb (${f} B) and burst_emote.glb (${b} B)`)
 }
 

@@ -1,4 +1,4 @@
-import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, poolTier } from './toy'
+import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, poolTier } from './toy'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
@@ -6,7 +6,7 @@ import { replay } from './sfx'
 import {
   Plot, SLOTS_PER_FLOOR, MAX_FLOORS, OBJECT_BUDGET, STEAL_RANGE, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_NEAR, STOREY_COST_FAR, ITEM_COST, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
-import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIncome, nomDuCode, traitsDe } from '../shared/loot-table'
+import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIncome, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
 import { emettreGain } from './gains'
 import { syncPotSlots, potCoinHeight, potCoinLanded, potCoinCount } from './pot-coins'
@@ -15,6 +15,9 @@ const INCOME_UI = PRODUCTION_PER_RARITY
 /** The elevator's local spot in a base (its +x, -z corner); shared by the model and the ride. */
 const ASC_X = BASE_SIDE / 2 - 1.1
 const ASC_Z = -BASE_SIDE / 2 + 1.1
+/** The sentry stands behind the shelves, on their middle line, facing the door (client/sentry.ts). */
+const SENTRY_X = -STAIRWELL_WIDTH / 2
+const SENTRY_Z = -BASE_SIDE / 2 + 1.35
 
 
 function goUpOneFloor(v: View): void {
@@ -69,6 +72,7 @@ import { steal, myClientAddress, alerter, lockBase, theftView, unqueue } from '.
 import { boltBetween } from './combat'
 import { zapBurst } from './vfx'
 import { sentryLight } from './lights'
+import { armSentry, forgetSentry, muzzleOf, aimAt, setupSentries, SENTRY_SCALE_MIN, SENTRY_SCALE_MAX } from './sentry'
 import { room } from '../shared/messages'
 import { shortDuration } from '../shared/duration'
 import { moveTo } from './deplacer'
@@ -365,7 +369,11 @@ function baseCost(
   // crown of a skin; in draws also one pad per piece and one painted pool per lit piece. Pads
   // are files shared per colour, billed once on the field. The sign moved to every level.
   const extras = 1 + cones + crown
-  return { mats: loin.mats + extras + rays, draws: loin.draws + extras + rays + pieces + lit }
+  // A cannon is two bodies, its foot and its head.
+  const heads = cones
+  // The gold steps: one body under each piece that has any, shared files.
+  const stepped = p.items.filter((c) => c !== VIDE && valueStep(c, PRODUCTION_PER_RARITY) > 0).length
+  return { mats: loin.mats + extras + rays, draws: loin.draws + extras + heads + rays + pieces + lit + stepped }
 }
 
 function modele(src: string, y: number, rendu = true): Entity {
@@ -392,34 +400,6 @@ function place(x: number, y: number, z: number): Entity {
  * donc aucune raison que le client rende un cylindre et un modele a l'echelle zero sur chaque
  * etage de chaque base. On monte a la premiere charge, on demonte a la derniere.
  */
-/*
-  The sentry is the cone, and a modelled one was tried and taken down.
-
-  A turret says "this shoots", and the sentry does not shoot, it seals, freezes and shakes coins
-  loose: that is why it is an abstract cone and not a machine (owner, 4 Sep). An emitter was
-  then built to stop the primitive reading as a placeholder, with a hexagonal pad, three leaning
-  blades, a ring and a core, all inside the same envelope. The owner refused it on sight and the
-  reason is the useful part: it was stretched boxes rather than a design, more complicated than
-  the thing it decorated, and it evoked nothing (5 Sep). A prop that has to be explained has not
-  earned its triangles.
-
-  So the primitive comes back, and the lesson stays written: on a shape this small and this
-  abstract, geometry does not buy character. If the cone is ever to become an object, it needs a
-  drawn intent to follow, not more boxes.
-*/
-function armSentry(sentry: Entity, armee: boolean): void {
-  const monte = MeshRenderer.has(sentry)
-  if (armee && !monte) {
-    // Slimmer than it was (0.25/0.45): a narrow cone can stand three metres tall in the
-    // elevator's square without touching a wall, and height is what reads from the door.
-    MeshRenderer.setCylinder(sentry, 0.15, 0.30)
-    Material.setPbrMaterial(sentry, plastic(TOY.sentry, 1.6))
-  } else if (!armee && monte) {
-    MeshRenderer.deleteFrom(sentry)
-    Material.deleteFrom(sentry)
-  }
-}
-
 function buildFloor(x: number, z: number, floor: number, mods: { accent: string; climb: string; verre: string }, teinte: string, loin = false): Floor {
   const y = floor * FLOOR_HEIGHT
   const c = BASE_SIDE
@@ -470,7 +450,7 @@ function buildFloor(x: number, z: number, floor: number, mods: { accent: string;
   const sentry = engine.addEntity()
   Transform.create(sentry, {
     parent: parentCourant ?? undefined,
-    position: Vector3.create(x + ASC_X, y + 1.2, z + ASC_Z),
+    position: Vector3.create(x + SENTRY_X, y + SLAB_THICKNESS, z + SENTRY_Z),
     scale: Vector3.create(0, 0, 0)
   })
   const f: Floor = { coque, verre, accent, montee, sols: [], murs: [], ramp: place(0, 0, 0), rails: [], sentry }
@@ -733,23 +713,6 @@ export function expelFromBaseOf(ownerId: string, toast: string): void {
 */
 /** From which rarity a piece wears a crown of rays: Epic (4), Legendary, Mythic. */
 const RAYS_MIN_RARITY = 4
-/**
- * The sentry's largest scale. The cone is a unit cylinder of radius 0.30 at the foot and
- * 0.15 at the top: at 3.0 it stands three metres tall on a 0.90 m foot, inside the four
- * metres of a storey and clear of the walls from the elevator's square (1.1 m from each).
- * The first cap (1.4, on the fat 0.45 cone) flattened the whole range: a battery of twenty
- * and a turret of sixteen looked alike, after the uncapped days when twenty charges were a
- * four-metre cone through the walls (owner, 4 Sep: "a regression, not a design choice").
- * Tall and slim keeps both: the heavy defence towers, and nothing leaves the building.
- *
- * The cone stands ON the elevator column (ASC_X, ASC_Z), a collar around its foot on each
- * defended storey. It went to the free back-left corner for a day, and alone in a corner an
- * abstract cone was read as one more toy from the shelves in the middle (owner, 4 Sep).
- * Wrapped around the column it is part of the building's machinery, which is what a
- * defence is, and the column tells which storey is guarded at a glance.
- */
-const SENTRY_SCALE_MAX = 3.0
-const SENTRY_SCALE_MIN = 0.6
 /** From which rarity a piece floats above its pad, and by how much (metres). */
 const FLOAT_MIN_RARITY = 6
 const FLOAT_AMPLITUDE = 0.22
@@ -1311,6 +1274,7 @@ function destroyView(v: View): void {
     // The sentry and the pedestals carry children of their own: model, silhouette, halo, light.
     // Its light is the pool's and stays alive; only the claim on it goes, before the id can be reused.
     sentryLight(e.sentry, false)
+    forgetSentry(e.sentry)
     demolir(e.sentry)
   }
   engine.removeEntity(v.racine)
@@ -1509,8 +1473,8 @@ function pointDeBase(racine: Entity, dx: number, y: number, dz: number): Vector3
 }
 
 /*
-  The sentry's shot, drawn by every client: a bolt from the top of the cone to the thief,
-  the burst on them, the cone kicking a size larger and settling, the zap at the cone. The
+  The sentry's shot, drawn by every client: a bolt from the muzzle to the thief,
+  the burst on them, the cannon kicking a size larger and settling, the zap at the muzzle. The
   effect was only ever felt by the thief (flash, freeze, coins on the floor) and told to the
   owner in a toast; a newcomer standing beside the base saw nothing connect the cone to
   the thief (owner, 4 Sep). Nothing new is loaded: the gun's bolt and burst, one tween.
@@ -1523,7 +1487,15 @@ function tirDeSentinelle(ownerId: string, floor: number, at: Vector3): void {
     const st = Transform.getOrNull(s)
     if (st === null || st.scale.x <= 0) return
     const k = st.scale.x
-    const from = pointDeBase(v.racine, st.position.x, st.position.y + k * 0.5, st.position.z)
+    // The head turns to the thief before the bolt leaves it, so the shot and the aim agree.
+    const rt = Transform.getOrNull(v.racine)
+    if (rt !== null) {
+      const inverse = Quaternion.create(-rt.rotation.x, -rt.rotation.y, -rt.rotation.z, rt.rotation.w)
+      const local = Vector3.rotate(Vector3.subtract(at, rt.position), inverse)
+      aimAt(s, Vector3.create(local.x - st.position.x, 0, local.z - st.position.z))
+    }
+    const m = muzzleOf(s)
+    const from = pointDeBase(v.racine, st.position.x + m.x * k, st.position.y + m.y * k, st.position.z + m.z * k)
     if (from === null) return
     boltBetween(from, Vector3.create(at.x, at.y + 1.0, at.z))
     // Sparks where it lands, in the bolt's own family: the hit is on the thief, not the turret.
@@ -1624,7 +1596,8 @@ function setupPrixSocles(): void {
       if (cle === '') { t.scale = Vector3.Zero(); t.position = Vector3.create(0, -60, 0); continue }
       const sp = slotPosition(slot)
       const o = orientToBase(proche!.z, sp.dx, sp.dz + PRIX_AVANCE)
-      t.position = Vector3.create(proche!.x + o.dx, sp.dy + PRIX_HAUTEUR, proche!.z + o.dz)
+      // Above its steps: over the gold stripes the piece's own colour cannot be read.
+      t.position = Vector3.create(proche!.x + o.dx, sp.dy + PRIX_HAUTEUR + podiumHeight(code), proche!.z + o.dz)
       t.scale = Vector3.create(0.42, 0.42, 0.42)
       const ts = TextShape.getMutableOrNull(e)
       if (ts !== null) {
@@ -1641,6 +1614,7 @@ function setupPrixSocles(): void {
 
 export function setupPlots(): void {
   setupPrixSocles()
+  setupSentries()
   // Volumes from the ledger in tools/sounds/README.md: the seal measured among the three
   // loudest files at full volume, the lift is pressed three times to climb a base.
   zapEmitter = emitter('assets/sounds/zap.wav', 0.8)
@@ -1992,9 +1966,8 @@ export function setupPlots(): void {
             const n = p.sentryFloors[e] ?? 0
             /*
               Bigger with its charges, up to a ceiling. Uncapped, a twenty-charge battery
-              was a four-metre cone through the walls (owner, 4 Sep). The cone is a unit
-              cylinder centred on its entity, so its centre rides at half its height and
-              its foot stays on the slab at every size.
+              was a four-metre cone through the walls (owner, 4 Sep). The cannon stands on its
+              own origin, so its foot stays on the slab at every size.
             */
             /*
               Size follows the charges over their WHOLE range, so a battery of twenty stands
@@ -2005,8 +1978,8 @@ export function setupPlots(): void {
             */
             const k = n === 0 ? 0 : SENTRY_SCALE_MIN + (SENTRY_SCALE_MAX - SENTRY_SCALE_MIN) * Math.min(1, n / SENTRY_MAX_CHARGES)
             ts.scale = Vector3.create(k, k, k)
-            ts.position = Vector3.create(ts.position.x, e * FLOOR_HEIGHT + SLAB_THICKNESS + 0.5 * k, ts.position.z)
-            armSentry(v.floors[e].sentry, n > 0 && !v.loin)
+            ts.position = Vector3.create(ts.position.x, e * FLOOR_HEIGHT + SLAB_THICKNESS, ts.position.z)
+            armSentry(v.floors[e].sentry, n > 0 && !v.loin, p.ownerId)
             // A guarded storey throws its cyan on the floor: the defence reads before the rule does.
             sentryLight(v.floors[e].sentry, n > 0 && !v.loin)
           }
@@ -2170,7 +2143,9 @@ export function setupPlots(): void {
         const size = r.size * (m.mult > 1 ? 1.12 : 1) * (1 + 0.05 * traits)
         // `dy` is the slab's top face. A hair of air, the pad, then the toy standing on the pad
         // with its centre half its size up. Nothing shares a plane with anything.
-        tr.position = Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + size / 2, d.dz)
+        // Its steps, near only: a far base draws neither pad nor steps.
+        const lift = v.loin ? 0 : podiumHeight(code)
+        tr.position = Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + lift + size / 2, d.dz)
         tr.rotation = Quaternion.Identity()
         tr.scale = Vector3.create(size, size, size)
         if (v.loin) {
@@ -2211,9 +2186,9 @@ export function setupPlots(): void {
         // Candy glows (tester, 28 Aug). The mutation only sets the COLOUR of the glow when
         // there is one. Below the rarity threshold, no pad glow whatever the mutation.
         const padHex = r.glow >= LIGHT_MIN_GLOW ? (m.mult > 1 ? m.color : hex) : null
-        toyPedestal(ent, size, padHex, r.glow + 0.8 * traits)
+        toyPedestal(ent, size, padHex, r.glow + 0.8 * traits, valueStep(code, PRODUCTION_PER_RARITY))
         // Epic and up wear a crown of rays; a mutation lends it its colour.
-        toyRays(ent, v.racine, Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + size + 0.35, d.dz),
+        toyRays(ent, v.racine, Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + lift + size + 0.35, d.dz),
           rarityOf(code) >= RAYS_MIN_RARITY ? (m.mult > 1 ? m.color : hex) : null)
         // Rare and above, or anything mutated, lights the slab it stands on in its own colour.
         // Rarity drives the light; a trait is earned so it adds; a mutation does not (it is colour).
@@ -2276,7 +2251,12 @@ export function protectedOwner(): string {
   const pad = padAhead()
   return pad !== null && pad.newcomer ? pad.owner : ''
 }
-function padAhead(): { ownerId: string; owner: string; newcomer: boolean; k: number; mine: boolean; nom: string } | null {
+/** One's own piece under the eye while no pedestal of the base is free: what SELL offers without lifting it. */
+export function shelfSale(): { slot: number; code: number } | null {
+  const pad = padAhead()
+  return pad !== null && pad.mine && pad.full ? { slot: pad.k, code: pad.code } : null
+}
+function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: boolean; code: number; k: number; mine: boolean; nom: string } | null {
   const t = Transform.getOrNull(engine.PlayerEntity)
   if (t === null) return null
   let base: { p: ReturnType<typeof Plot.get>; x: number; z: number } | null = null
@@ -2309,7 +2289,8 @@ function padAhead(): { ownerId: string; owner: string; newcomer: boolean; k: num
   if (choisi < 0) return null
   const mine = base.p.ownerId.toLowerCase() === myClientAddress()
   return {
-    ownerId: base.p.ownerId, owner: base.p.ownerName, newcomer: base.p.newcomer && !mine, k: choisi,
+    ownerId: base.p.ownerId, owner: base.p.ownerName, newcomer: base.p.newcomer && !mine,
+    full: occupe(base.p.items) >= base.p.floors * SLOTS_PER_FLOOR, code: base.p.items[choisi], k: choisi,
     mine,
     nom: nomDuCode(base.p.items[choisi])
   }

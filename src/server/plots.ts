@@ -1980,8 +1980,10 @@ export function basePoints(sauf?: string): Array<{ x: number; z: number }> {
   `client/deplacer.ts`. Default: nobody is stealing, so a server that never registered it
   behaves exactly as before.
 */
-let volEnCours: (address: string) => boolean = () => false
-export function declarerVolEnCours(fn: (address: string) => boolean): void { volEnCours = fn }
+let volEnCours: (address: string, slot?: number) => boolean = () => false
+export function declarerVolEnCours(fn: (address: string, slot?: number) => boolean): void { volEnCours = fn }
+/** Is somebody prying this very piece right now? */
+export function beingPried(address: string, slot: number): boolean { return volEnCours(address, slot) }
 
 export function placeBase(address: string, xb: number, zb: number): { ok: boolean; reason?: string } {
   const p = profiles.get(address)

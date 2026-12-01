@@ -280,6 +280,8 @@ type EnCours = { victim: string; slot: number; code: number; fin: number; total:
 const enCours = new Map<string, EnCours>()
 /** Whether this player is prying an item off a shelf right now (combat.ts asks before a hit immunity). */
 export function isPrying(address: string): boolean { return enCours.has(address) }
+/** The piece they are prying, or -1. */
+export function pryingCode(address: string): number { return enCours.get(address)?.code ?? -1 }
 
 /**
  * A shot lands on somebody who is prying: the attempt ends there.
@@ -624,8 +626,8 @@ export function startTheft(): void {
   })
 
   // The base cannot move while somebody is stealing from it: see `placeBase` in plots.ts.
-  declarerVolEnCours((address) => {
-    for (const v of enCours.values()) if (v.victim === address) return true
+  declarerVolEnCours((address, slot) => {
+    for (const v of enCours.values()) if (v.victim === address && (slot === undefined || v.slot === slot)) return true
     return false
   })
 

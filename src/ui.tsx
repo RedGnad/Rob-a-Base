@@ -39,7 +39,7 @@ import { volView } from './client/locomotion'
 import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb } from './client/tutorial'
 import { WelcomePanel, welcomeView, closeWelcome } from './client/welcome'
 import { AwayPanel, awayView, closeAway, revengeOn } from './client/away'
-import { RARITIES, itemName, itemColor, mutation, formatIncome, formatSolde, prixDeRevente, crate } from './shared/loot-table'
+import { RARITIES, itemName, itemColor, mutation, formatIncome, formatSolde, prixDeRevente, crate, nomDuCode } from './shared/loot-table'
 import { applyUiProbe, probeStatus } from './client/ui-probe'
 
 const INCOME_UI = PRODUCTION_PER_RARITY
@@ -88,7 +88,7 @@ const ETATS: Record<string, () => string> = {
 import { slotView, togglePlacing, placeHere, shakeMarkerText } from './client/slots'
 import { ico, ICONES_VERBES } from './client/icones'
 import { carryView, placeDown, swapDown, dropCarried, vendre } from './client/carry'
-import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, protectedOwner } from './client/plots'
+import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, protectedOwner, shelfSale } from './client/plots'
 import { hudGoal, goalText, goalPct } from './client/goal'
 import { combatView, holster } from './client/combat'
 
@@ -596,9 +596,13 @@ const MenuWindow = () => {
 const SellChip = (props: { right?: number }) => {
   // Not while the crate's roulette still runs: the item lands in the hand with the roll's result,
   // and a price under a piece not yet revealed spoils the reveal (owner, 5 Sep).
-  if (carryView.code < 0 || carryView.vole || boxView.roule || boxView.resultat >= 0) return null
-  const prix = formatIncome(prixDeRevente(carryView.code))
-  const mot = phone() ? `SELL  +${prix}` : `2  SELL  +${prix}`
+  if (carryView.vole || boxView.roule || boxView.resultat >= 0) return null
+  // Hands empty in front of one's own stand, no pedestal free: the same control, naming its piece.
+  const shelf = carryView.code < 0 && boxView.phase === 'idle' ? shelfSale() : null
+  if (carryView.code < 0 && shelf === null) return null
+  const prix = formatIncome(prixDeRevente(shelf === null ? carryView.code : shelf.code))
+  const quoi = shelf === null ? 'SELL' : `SELL ${nomDuCode(shelf.code).toUpperCase()}`
+  const mot = phone() ? `${quoi}  +${prix}` : `2  ${quoi}  +${prix}`
   /*
     Sized to its words, and no taller than a thumb needs.
 
@@ -619,7 +623,7 @@ const SellChip = (props: { right?: number }) => {
       never sells twice. `phone()` does not change during a session, so the handler never toggles.
     */
     <Btn label={mot} size={taille}
-      width={phone() ? large : 290} height={phone() ? TAP.menu : undefined}
+      width={phone() ? large : Math.max(290, large)} height={phone() ? TAP.menu : undefined}
       right={props.right} bind={[InputAction.IA_ACTION_4]} onClick={phone() ? undefined : vendre} />
   )
 }
@@ -1430,7 +1434,7 @@ function hint(): string {
   // Not "pot": testers read it as the fuser (17 Nov 2026). The lexicon page will set the words.
   if (cagnottePleine()) return 'full: collect to keep earning'
   // At home, shelves full, a box waiting: the sale starts by taking a piece in hand, which nothing said.
-  if (boxView.stock.length > 0 && carryView.code < 0 && peutOuvrirIci() && maBasePleine()) return 'base full: pick up a piece to sell it'
+  if (boxView.stock.length > 0 && carryView.code < 0 && peutOuvrirIci() && maBasePleine()) return 'base full: sell a piece at its stand'
   // Actionable: it says go home, and the crates are not doing anything until you do.
   if (boxView.stock.length > 0 && !peutOuvrirIci()) {
     return `${boxView.stock.length} box${boxView.stock.length > 1 ? 'es' : ''} waiting at your base`
@@ -1477,6 +1481,8 @@ function Crosshair() {
   const now = Date.now()
   const kick = Math.max(0, 1 - (now - combatView.lastShotAt) / 120)
   const touche = now - combatView.lastHitAt < 160
+  // The round that saved a piece: the four points open out, larger, for three times as long.
+  const saved = now - combatView.savedAt < 520 ? (now - combatView.savedAt) / 520 : -1
   const gap = Math.round(8 + (1 - force) * 22 + kick * 7)
   const len = 12
   const th = 2
@@ -1504,6 +1510,14 @@ function Crosshair() {
             position: { left: `${50 + dx * 2.2}%`, top: `${50 + dy * 3.4}%` }
           }}
           uiBackground={{ color: Color4.fromHexString('#ffd166ff') }} />
+      ))}
+      {saved >= 0 && [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy], i) => (
+        <UiEntity key={'sv' + i}
+          uiTransform={{
+            width: 16 - saved * 8, height: 16 - saved * 8, positionType: 'absolute',
+            position: { left: `${50 + dx * (2.4 + saved * 2.2)}%`, top: `${50 + dy * (3.8 + saved * 3.6)}%` }
+          }}
+          uiBackground={{ color: Color4.create(1, 0.82, 0.25, 1 - saved) }} />
       ))}
       {bar(-th / 2, -(gap + len), th, len, 'up')}
       {bar(-th / 2, gap, th, len, 'down')}

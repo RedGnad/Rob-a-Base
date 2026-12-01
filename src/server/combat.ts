@@ -7,7 +7,7 @@ import {
 import { room } from '../shared/messages'
 import { log } from './log'
 import { hitCarrier, carriesFor, carriedDetail } from './carry'
-import { interrompreVol, isPrying, tellRobberyStopped } from './theft'
+import { interrompreVol, isPrying, pryingCode, tellRobberyStopped } from './theft'
 import { positionOf, displayName, incomePerSecond, crediter, spend, coinsOf, presents, gearsOf, memeEspace, shelteredAtHome, newcomerSafe } from './plots'
 import { dropAt } from './coins'
 import { raidHit } from './raid'
@@ -213,7 +213,12 @@ export function startCombat(): void {
     // Their piece is on the ground a few metres away: the owner is told, so they can go and take it.
     if (butin === 'lache' && held !== null && held.origin !== best.addr) tellRobberyStopped(held.origin, best.addr, 2, held.code, a)
     // A shot lands on the prying too, which is the one window a gun used to do nothing about.
+    const pried = pryingCode(best.addr)
     const coupe = interrompreVol(best.addr, force, a)
+    const saved = coupe === 'coupe' ? pried : butin === 'lache' && held !== null && held.origin !== best.addr ? held.code : -1
+    if (saved >= 0) {
+      void room.send('rescue', { id: best.addr, by: a, code: saved, x: best.pos.x, y: best.pos.y, z: best.pos.z, fromX: from.x, fromZ: from.z })
+    }
     const codeButin = butin === 'lache' ? 2
       : coupe === 'coupe' ? 3
       : (butin === 'ebranle' || coupe === 'ebranle') ? 1

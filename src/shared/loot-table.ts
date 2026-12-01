@@ -256,6 +256,15 @@ export function itemIncome(code: number, incomeTable: readonly number[]): number
   const base = incomeTable[rarityOf(code)] ?? 1
   return base * mutation(mutationDe(code)).mult + base * TRAIT_BONUS * traitsDe(code)
 }
+/*
+  How many gold steps a piece stands on: one per tenfold of what it earns, from ten coins a second
+  (founder, 1 Dec 2026). Colour is rarity and mutation, and neither is the income; a step is.
+*/
+const STEP_FROM = [10, 100, 1_000, 10_000] as const
+export function valueStep(code: number, incomeTable: readonly number[]): number {
+  const income = itemIncome(code, incomeTable)
+  return STEP_FROM.filter((from) => income >= from).length
+}
 /** The item's full name from its code, traits included: "Lava Rare +2". */
 export function nomDuCode(code: number): string {
   const n = traitsDe(code)

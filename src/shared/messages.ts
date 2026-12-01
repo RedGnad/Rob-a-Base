@@ -63,6 +63,8 @@ export const MESSAGES = {
    * the thief's hands on the way. `mine`: the reader fired that shot.
    */
   robberyStopped: Schemas.Map({ byName: Schemas.String, how: Schemas.Int, stopper: Schemas.String, mine: Schemas.Boolean, rarity: Schemas.Int }),
+  /** server -> everyone: a round saved a piece. `id` the thief, `by` the shooter, where each stood, and the piece. */
+  rescue: Schemas.Map({ id: Schemas.String, by: Schemas.String, code: Schemas.Int64, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float, fromX: Schemas.Float, fromZ: Schemas.Float }),
   /** server -> a new player: the protection of the first minutes has ended. */
   newcomerOver: Schemas.Map({}),
 
@@ -105,6 +107,8 @@ export const MESSAGES = {
   swapItem: Schemas.Map({ slot: Schemas.Int }),
   dropCarried: Schemas.Map({}),
   sellCarried: Schemas.Map({}),
+  /** Sell the piece on this pedestal of one's own full base, without carrying it. */
+  sellShelf: Schemas.Map({ slot: Schemas.Int }),
   /** Seconds left before the play-time crate, or -1 once it has been given. */
   giftProgress: Schemas.Map({ leftS: Schemas.Int, totalS: Schemas.Int }),
   carryResult: Schemas.Map({ ok: Schemas.Boolean, reason: Schemas.String, rarity: Schemas.Int, mutation: Schemas.Int }),

@@ -1,6 +1,7 @@
 import { isMobile } from '@dcl/sdk/platform'
 import { Animator, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
-import { crate, mutation, rarityOf, mutationDe, crateImage } from '../shared/loot-table'
+import { crate, mutation, rarityOf, mutationDe, crateImage, valueStep } from '../shared/loot-table'
+import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { FLOOR_HEIGHT } from '../shared/schemas'
 import { Quaternion, Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { HUE } from './theme'
@@ -617,6 +618,10 @@ export function rarityShape(parent: Entity, rarete: number, materiau: PBMaterial
  */
 export const PEDESTAL_DIAMETER = 1.4
 export const PEDESTAL_THICKNESS = 0.08
+/** One gold step under a piece, in metres (tools/model/build-podium.py). */
+const STEP_HEIGHT = 0.095
+/** How high a piece's steps lift it above its pad. */
+export function podiumHeight(code: number): number { return valueStep(code, PRODUCTION_PER_RARITY) * STEP_HEIGHT }
 const socles = new Map<Entity, Entity>()
 
 /** The pad file for a colour: the plain pad, or a lit pad; its pool is `poolFile`. */
@@ -638,24 +643,39 @@ function poolFile(mutationHex: string, glow: number): string { return `pool-${mu
   pad in its own file, scaled by the piece's glow the way the light's range grew with it: a
   Rare's pool hugs its pad, a Secret's floods the shelf.
 */
+/** The steps under a pad's piece, keyed by the pad. */
+const podiums = new Map<Entity, Entity>()
 const flaques = new Map<Entity, Entity>()
 /** How wide a pool spreads for a glow: the light's range (0.8 + 0.7 glow) over the Rare's. */
 function poolScale(glow: number): number { return Math.max(0.8, Math.min(2.4, (0.8 + 0.7 * glow) / 1.36)) }
 
-export function toyPedestal(parent: Entity, size: number, mutationHex: string | null, glow = 0): void {
+export function toyPedestal(parent: Entity, size: number, mutationHex: string | null, glow = 0, steps = 0): void {
+  const lift = steps * STEP_HEIGHT
   let e = socles.get(parent)
   if (e === undefined) { e = engine.addEntity(); socles.set(parent, e) }
   // Child of a parent scaled by `size`: divide, so the pad keeps its world size whatever the toy.
   // The file is authored at world size; its top face is the cube's bottom face, the toy stands on it.
   Transform.createOrReplace(e, {
     parent,
-    position: Vector3.create(0, -0.5 - PEDESTAL_THICKNESS / 2 / size, 0),
+    position: Vector3.create(0, -0.5 - (lift + PEDESTAL_THICKNESS / 2) / size, 0),
     scale: Vector3.create(1 / size, 1 / size, 1 / size)
   })
   const src = TOY_DIR + padFile(mutationHex)
   const g = GltfContainer.getMutableOrNull(e)
   if (g === null) GltfContainer.create(e, { src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
   else if (g.src !== src) g.src = src
+  // The steps stand on the pad, under the piece: none for what earns next to nothing.
+  let p = podiums.get(e)
+  if (steps === 0) {
+    if (p !== undefined) { engine.removeEntity(p); podiums.delete(e) }
+  } else {
+    if (p === undefined) { p = engine.addEntity(); podiums.set(e, p) }
+    Transform.createOrReplace(p, { parent: e, position: Vector3.create(0, PEDESTAL_THICKNESS / 2, 0) })
+    const step = `${TOY_DIR}podium-${steps}.glb`
+    const pg0 = GltfContainer.getMutableOrNull(p)
+    if (pg0 === null) GltfContainer.create(p, { src: step, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    else if (pg0.src !== step) pg0.src = step
+  }
   let f = flaques.get(e)
   if (mutationHex === null) {
     if (f !== undefined) { engine.removeEntity(f); flaques.delete(e) }
@@ -770,6 +790,8 @@ export function clearPedestal(parent: Entity): void {
   if (cur === undefined) return
   const f = flaques.get(cur)
   if (f !== undefined) { engine.removeEntity(f); flaques.delete(cur) }
+  const p = podiums.get(cur)
+  if (p !== undefined) { engine.removeEntity(p); podiums.delete(cur) }
   engine.removeEntity(cur)
   socles.delete(parent)
 }

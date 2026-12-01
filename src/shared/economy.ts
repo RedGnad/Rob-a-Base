@@ -266,11 +266,17 @@ export const MAX_PRESTIGE = 30
   over five days through its heavenly upgrades; Egg Inc stores one hour per silo, two silos
   free, up to thirty hours with the paid permit and maxed research. We had taken the cost of a
   cap without its benefit, which is a goal for the player who already owns everything. So the
-  base is an hour of production, and each silo adds another.
+  base is a fixed stretch of production, and each silo adds an hour.
 */
 export const OFFLINE_RATE_V2 = 0.35
-/** Base cap, in seconds of ONLINE production. At 35 % it fills after 2 h 51 min away. */
-export const OFFLINE_CAP_PRODUCTION_S = 3600
+/*
+  The base cap, in seconds of ONLINE production.
+
+  An hour and a half of production, from one hour (founder, 1 Dec 2026): at the offline rate a base
+  now earns for 4 h 17 of absence instead of 2 h 51. Simulated with one or two short sessions a day
+  (prestige 5 in 11 days instead of 13); a whole night, 8 h, took it to 7 and halved the game.
+*/
+export const OFFLINE_CAP_PRODUCTION_S = 5400
 /** What one silo adds to that cap, in seconds of production. */
 export const SILO_STEP_S = 3600
 export const SILO_MAX = 6

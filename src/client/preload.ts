@@ -45,6 +45,10 @@ const FIRST_MINUTE: string[] = [
   'assets/toy/lock-open.glb', 'assets/toy/lock-shut.glb',
   // The arrow over the head: the tutorial needs it before anything else has named it.
   'assets/Models/head-arrow.glb',
+  // The sentry: a raid names it, and a raid is no time to wait for a file.
+  'assets/toy/sentry-foot.glb', 'assets/toy/sentry-head.glb',
+  // The gold steps: a piece put down mid-game may be the first to need its own.
+  ...[1, 2, 3, 4].map((n) => `assets/toy/podium-${n}.glb`),
   // Les tapis de rush: derives de la table des themes plutot qu'ecrits a la main, pour qu'un
   // onzieme rush ajoute demain ne puisse pas etre oublie ici.
   ...EVENT_THEMES.map((t) => `assets/textures/mat-rush-${t.theme}.png`)

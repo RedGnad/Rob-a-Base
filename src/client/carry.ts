@@ -11,12 +11,13 @@ import { itemColor, rarity, rarityOf, mutationDe, traitsDe, nomDuCode, tailleAff
 import { room } from '../shared/messages'
 import { myClientAddress, alerter } from './theft'
 import { setCarrying } from './locomotion'
-import { placeTarget, swapTarget } from './plots'
+import { placeTarget, swapTarget, shelfSale } from './plots'
 import { refuseWithSound } from './box'
 import { verb } from './verb'
-import { rarityShape, handShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS } from './toy'
+import { rarityShape, handShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS, podiumHeight } from './toy'
 import { TOAST } from './theme'
 import { LISIBLE_3D } from './texte3d'
+import { Trophy, raiseTrophy, dropTrophy, setupTrophies, trophySize } from './trophy'
 
 /**
  * What everyone sees while somebody is holding something.
@@ -34,39 +35,6 @@ import { LISIBLE_3D } from './texte3d'
 export const carryView = { code: -1, name: '', vole: false }
 /** The thief's column of light, in metres: above the tallest tower, under the boss's sixty. */
 const COLONNE_H = 50
-
-/*
-  The loot itself, over the thief's head (V1 scope, founder, 1 Dec 2026).
-
-  The hand carries a twenty-centimetre silhouette, which says "holding something" to the one who
-  holds it and nothing to a street. The scope asks for the stolen piece to be seen, its real model
-  if possible, and for a thief running away with it to be the game's signature moment; the GDD's
-  section 7 always said it rides above the head. So the piece itself does, half its shelf size,
-  turning, over the name that says what it is.
-
-  Three entities, because the attachment owns the first one's whole transform: an empty holder on
-  the name tag anchor, a turning child, and the mount the model hangs from. A model on the attached
-  entity or on its direct child did not draw on 2 September; the gun, two levels down, always has.
-*/
-const TROPHY_SHARE = 0.5
-/** Above the name tag anchor: clear of the piece's name, which stands at 0.4. */
-const TROPHY_Y = 0.78
-const TROPHY_SPIN_MS = 5000
-type Trophy = { holder: Entity; mount: Entity }
-
-function raiseTrophy(holderId: string, code: number): Trophy {
-  const holder = engine.addEntity()
-  Transform.create(holder, {})
-  AvatarAttach.create(holder, { avatarId: holderId, anchorPointId: AvatarAnchorPointType.AAPT_NAME_TAG })
-  const turning = engine.addEntity()
-  const size = tailleDe(code) * TROPHY_SHARE
-  Transform.create(turning, { parent: holder, position: Vector3.create(0, TROPHY_Y + size / 2, 0) })
-  spinLoop(turning, TROPHY_SPIN_MS)
-  const mount = engine.addEntity()
-  Transform.create(mount, { parent: turning, scale: Vector3.create(size, size, size) })
-  remonter(mount, itemFile(code))
-  return { holder, mount }
-}
 
 const vues = new Map<number, { corps: Entity; etiquette: Entity; anneau: Entity | null; colonne: Entity | null; trophy: Trophy | null }>()
 
@@ -119,6 +87,7 @@ function chestOf(address: string): Vector3 | null {
 }
 
 export function setupCarry(): void {
+  setupTrophies(myClientAddress, () => carryView.code >= 0 && carryView.vole)
   marqueur = engine.addEntity()
   Transform.create(marqueur, { position: Vector3.create(0, -50, 0), scale: Vector3.Zero() })
   MeshRenderer.setBox(marqueur)
@@ -161,7 +130,7 @@ export function setupCarry(): void {
     // Exactement ou elle se posera: le dessus de la dalle, un jeu d'air, le socle, puis la
     // piece debout sur son centre. Le meme empilement que `plots.ts`.
     const taille = tailleDe(code)
-    const over = swap === null ? 0 : tailleDe(swap.code) + SWAP_GHOST_GAP
+    const over = swap === null ? podiumHeight(code) : podiumHeight(swap.code) + tailleDe(swap.code) + SWAP_GHOST_GAP
     t.position = Vector3.create(cible.pos.x, cible.pos.y + JEU + PEDESTAL_THICKNESS + over + taille / 2, cible.pos.z)
     t.scale = Vector3.create(taille, taille, taille)
   })
@@ -202,7 +171,9 @@ export function setupCarry(): void {
           (proprietaire, 2 Sep, apres une fusion). C'est le meme geste qu'au socle et qu'au
           fantome de pose: monter, puis teindre.
         */
-        handShape(corps, r, mat)
+        // Both hands are under the stolen piece itself (trophy.ts); the silhouette is for one's own.
+        const stolen = c.origin.toLowerCase() !== c.holder.toLowerCase()
+        if (!stolen) handShape(corps, r, mat)
         AvatarAttach.create(corps, {
           avatarId: c.holder,
           anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND
@@ -226,7 +197,7 @@ export function setupCarry(): void {
           anchorPointId: AvatarAnchorPointType.AAPT_NAME_TAG
         })
         const etiquette = engine.addEntity()
-        Transform.create(etiquette, { parent: porteEtiquette, position: Vector3.create(0, 0.4, 0), scale: Vector3.create(0.34, 0.34, 0.34) })
+        Transform.create(etiquette, { parent: porteEtiquette, position: Vector3.create(0, stolen ? 0.45 + trophySize(c.code) : 0.4, 0), scale: Vector3.create(0.34, 0.34, 0.34) })
         Billboard.create(etiquette, { billboardMode: BillboardMode.BM_Y })
         TextShape.create(etiquette, {
           text: nomDuCode(c.code),
@@ -315,7 +286,7 @@ export function setupCarry(): void {
       engine.removeEntityWithChildren(v.etiquette)
       if (v.anneau !== null) engine.removeEntity(v.anneau)
       if (v.colonne !== null) engine.removeEntityWithChildren(v.colonne)
-      if (v.trophy !== null) { demonter(v.trophy.mount); engine.removeEntityWithChildren(v.trophy.holder) }
+      if (v.trophy !== null) dropTrophy(v.trophy)
       vues.delete(id)
     }
 
@@ -371,7 +342,9 @@ export function sellCarried(): void { sendOrHold(() => { void room.send('sellCar
  * the tester as friction; the control is only ever on screen with your own item in hand.
  */
 export function vendre(): void {
-  if (carryView.code < 0 || carryView.vole) return
-  sellCarried()
+  if (carryView.code >= 0) { if (!carryView.vole) sellCarried(); return }
+  // Hands empty, shelves full, facing one's own piece: the same press sells it where it stands.
+  const shelf = shelfSale()
+  if (shelf !== null) sendOrHold(() => { void room.send('sellShelf', { slot: shelf.slot }) })
 }
 
