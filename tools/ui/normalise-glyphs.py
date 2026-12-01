@@ -69,7 +69,7 @@ DRIFT = 1.5
 
 VERBS = [
     'build', 'smash', 'crate', 'place', 'give', 'drop', 'recover', 'collect', 'fire',
-    'pickup', 'steal', 'up', 'fuse', 'outbid', 'buy', 'lock'
+    'pickup', 'steal', 'up', 'fuse', 'outbid', 'buy', 'lock', 'swap'
 ]
 
 # One entry is one group scaled together. Single files are their own group.

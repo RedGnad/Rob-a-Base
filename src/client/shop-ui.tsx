@@ -4,7 +4,8 @@ import { TYPE, C, TAP, SKIN, RAD, TOAST } from './theme'
 import { Btn, SURF } from './ui-kit'
 import { formatIncome } from '../shared/loot-table'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
-import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, prixParCharge, GEARS, prixGear, LUCK_MS } from '../shared/schemas'
+import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, prixParCharge, GEARS, prixGear, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
+import { spokenDuration } from '../shared/duration'
 import { gearView, acheterGear, buyLuckCharm, wield, togglePlacing as basculerPosePiege, canPlace, estPosable, tirerLaCape } from './gear'
 import { carryView } from './carry'
 import { view } from './setup'
@@ -204,13 +205,14 @@ export const ShopContent = () => {
 
         A cap nobody can lift is only a smaller number; the genre sells the lift, and that is
         what makes "you were away" a goal instead of a disappointment (see `SILO_BASE_PRICE`).
-        The row says the cap in minutes of production, the unit the player already reads on
-        the income line, so the purchase can be compared to a floor without arithmetic.
+        The row says how long the shelves keep earning while the player is AWAY. It said the cap
+        in minutes of production, and "banks 60 min away" read as an hour of absence when the
+        shelves, at their offline rate, fill it in 2 h 51 (V1 scope, 1 Dec 2026).
       */}
       <Rang
         titre={silo > 0 ? `+1 SILO  (${theftView.silos}/${SILO_MAX})` : `SILOS MAXED  (${SILO_MAX}/${SILO_MAX})`}
         icone="ui-silo.png"
-        detail={`banks ${Math.round(theftView.offlineCapS / 60)} min away${silo > 0 ? `, then ${Math.round((theftView.offlineCapS + SILO_STEP_S) / 60)}` : ''}`}
+        detail={`earns ${spokenDuration(theftView.offlineCapS / OFFLINE_RATE)} while away${silo > 0 ? `, then ${spokenDuration((theftView.offlineCapS + SILO_STEP_S) / OFFLINE_RATE)}` : ''}`}
         bouton="BUY" prix={silo}
         possible={silo > 0 && argent >= silo}
         refus={`need ${formatIncome(silo)} coins`}

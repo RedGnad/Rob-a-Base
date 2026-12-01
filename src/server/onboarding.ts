@@ -2,7 +2,7 @@ import { room } from '../shared/messages'
 import { log } from './log'
 import {
   addCrate, cratesOf, tutorialStepOf, advanceTutorial, displayName, firstBoxAvailable,
-  playedTime, addPlayedTime, giftsTaken, markGiftTaken
+  playedTime, addPlayedTime, giftsTaken, markGiftTaken, hasUsedLock, endNewcomer, DEBUTANT_S
 } from './plots'
 import { TUTORIAL_STEPS, TutorialStep, stepIndex, stepAt } from '../shared/tutorial'
 
@@ -66,6 +66,8 @@ export function pushTutorial(address: string): void {
 export function stepDone(address: string, step: TutorialStep): void {
   if (tutorialStepOf(address) !== stepIndex(step)) return
   advanceTutorial(address)
+  // A player who found the lock by themselves has nothing to be taught about it.
+  if (stepAt(tutorialStepOf(address)) === 'lock' && hasUsedLock(address)) advanceTutorial(address)
   pushTutorial(address)
   const next = stepAt(tutorialStepOf(address))
   log(next === null
@@ -124,6 +126,7 @@ export function checkGift(presents: Iterable<string>): void {
     const pris = giftsTaken(a)
     const prochaine = pris < GIFTS.length ? GIFTS[pris] : null
     const joue = playedTime(a) + (sessionS.get(a) ?? 0)
+    if (joue >= DEBUTANT_S) endNewcomer(a, 'forty-five minutes played')
     if (s % 5 === 0 || s === 1) {
       const reste = prochaine === null ? -1 : Math.max(0, prochaine.s - joue)
       void room.send('giftProgress', { leftS: reste, totalS: prochaine === null ? 0 : prochaine.s }, { to: [a] })

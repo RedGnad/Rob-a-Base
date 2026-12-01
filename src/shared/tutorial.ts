@@ -8,8 +8,13 @@
 
   The collect step sits between shelve and buy (design page 1, approved 17 Nov 2026): the
   first loop is place, open, shelve, collect, buy, steal.
+
+  Lock comes last (V1 scope, founder, 1 Dec 2026): no step taught a defence, and the free lock
+  was only ever found by walking into its post. A player who has just taken something from a
+  neighbour, or given them something, knows what a neighbour can do; the next step is their own
+  door. A player who has already pressed it skips the step (server/onboarding.ts).
 */
-export const TUTORIAL_STEPS = ['place', 'open', 'shelve', 'collect', 'buy', 'steal'] as const
+export const TUTORIAL_STEPS = ['place', 'open', 'shelve', 'collect', 'buy', 'steal', 'lock'] as const
 export type TutorialStep = typeof TUTORIAL_STEPS[number]
 
 export function stepIndex(step: TutorialStep): number {
@@ -24,9 +29,10 @@ export function stepAt(index: number): TutorialStep | null {
 /*
   Stored progress is tagged with the version of this list it was counted against. Version 1
   had five steps, without collect: a stored index of 3 or more meant buy, steal or done, and
-  moves up by one under version 2.
+  moves up by one under version 2. Version 2 had no lock: an index past its last step meant
+  done, and moves up by one under version 3, so a finished player stays finished.
 */
-export const TUTORIAL_VERSION = 2
+export const TUTORIAL_VERSION = 3
 
 /*
   The first box off the belt costs 800 (founder, 20 Nov 2026).

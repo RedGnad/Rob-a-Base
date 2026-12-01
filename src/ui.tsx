@@ -26,7 +26,7 @@ import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCard
 import { beltView, crateInReach, buyCrate } from './client/belt'
 import { convoyInReach, surencherir } from './client/convoy'
 import { fuserInReach, agirSurFuser } from './client/fusion'
-import { boxView, openBestCrate, peutOuvrirIci, frapper, REEL_WIN, revealHold } from './client/box'
+import { boxView, openBestCrate, peutOuvrirIci, maBasePleine, frapper, REEL_WIN, revealHold } from './client/box'
 import { revealToyView } from './client/reveal-toy'
 
 import { IndexContent, indexView, HAUTEUR_INDEX } from './client/index-ui'
@@ -87,8 +87,9 @@ const ETATS: Record<string, () => string> = {
 }
 import { slotView, togglePlacing, placeHere, shakeMarkerText } from './client/slots'
 import { ico, ICONES_VERBES } from './client/icones'
-import { carryView, placeDown, dropCarried, vendre } from './client/carry'
-import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach } from './client/plots'
+import { carryView, placeDown, swapDown, dropCarried, vendre } from './client/carry'
+import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, protectedOwner } from './client/plots'
+import { hudGoal, goalText, goalPct } from './client/goal'
 import { combatView, holster } from './client/combat'
 
 export function setupUi() {
@@ -325,19 +326,23 @@ const stepHintLines = (): number => {
 }
 /** The step chip grows a line once its hint is due, and one more per wrapped line of it. */
 const stepChipH = (): number => { const n = stepHintLines(); return n === 0 ? COIN_H[0] : 100 + (n - 1) * 30 }
+/** The goal's chip: one caption line over its bar, the free-box chip's own anatomy. */
+const GOAL_CHIP_H = 52
+/** The column's first row: the tutorial step, or the next goal once the tutorial is over. Never both. */
+const firstChipH = (): number => tutoView.etape < tutoView.total ? stepChipH() : GOAL_CHIP_H
 /** One feed row. Caption is 21, and 26 leaves the descenders somewhere to go. */
 const COIN_GAP = STACK_GAP
 
 function coinDroit(rang: number): number {
   const present = [
-    tutoView.etape < tutoView.total,
+    tutoView.etape < tutoView.total || hudGoal() !== null,
     rushChip() !== null,
     giftView.leftS > 0,
     nextBigText() !== null,
     gearView.cloakLeftS > 0
   ]
   let y = BAND.top
-  for (let i = 0; i < rang; i++) if (present[i] === true) y += (i === 0 ? stepChipH() : COIN_H[i]) + COIN_GAP
+  for (let i = 0; i < rang; i++) if (present[i] === true) y += (i === 0 ? firstChipH() : COIN_H[i]) + COIN_GAP
   return y
 }
 
@@ -734,6 +739,7 @@ function poussee(): number { return Math.max(0, 1 - (Date.now() - gainA) / 260) 
 const SON_DU_VERBE: Record<string, [string, number]> = {
   build: ['knock.wav', 0.85],
   place: ['slot.wav', 0.8],
+  swap: ['slot.wav', 0.8],
   give: ['put.wav', 0.8],
   drop: ['put.wav', 0.7],
   // COLLECT and PICK UP are not here on purpose. Both are answered by the server with the
@@ -1173,6 +1179,13 @@ function choisirAction(): { id: string; label: string; action: () => void; icon?
     if (elevatorInReach()) return { id: 'monter', label: 'GO UP', icon: ico('up'), action: monterIci }
     const ou = baseIci()
     if (ou === null) return { id: 'lacher', label: 'DROP', icon: ico('drop'), action: dropCarried }
+    /*
+      No pedestal free on this storey of one's own base: the press swaps with the piece under the
+      ghost. It used to stay PUT IT DOWN and refuse, and with a stolen piece in hand and a single
+      storey that was the end of the road: not placed, not sold, only dropped back to its owner
+      (V1 scope, founder, 1 Dec 2026). Pressing again undoes it.
+    */
+    if (ou.mienne && swapTarget() !== null) return { id: 'swap-item', label: 'SWAP', icon: ico('swap'), action: swapDown }
     return ou.mienne
       ? { id: 'poser-objet', label: 'PUT IT DOWN', icon: ico('place'), action: () => placeDown(ou.ownerId) }
       : { id: 'poser-objet', label: 'GIVE IT', icon: ico('give'), action: () => placeDown(ou.ownerId) }
@@ -1405,10 +1418,19 @@ function cagnottePleine(): boolean {
 
 function hint(): string {
   if (slotView.active && !slotView.valid) return slotView.reason
+  // Their own piece in hand and no pedestal for it: the ways out, which the pad alone does not
+  // spell out. A stolen piece says it on its own plate, further up.
+  if (verb.id === 'swap-item' && !carryView.vole) {
+    return swapTarget()?.elsewhere === true ? 'floor full: go up, sell it or swap it' : 'base full: sell it or swap it'
+  }
+  const safe = carryView.code < 0 ? protectedOwner() : ''
+  if (safe !== '') return `${safe} is new here: not robbable yet`
   // Une production arretee est la chose la plus actionnable qui soit, et l'ancienne version
   // ne la disait nulle part: c'est ce silence qui l'a fait retirer, pas la borne elle-meme.
   // Not "pot": testers read it as the fuser (17 Nov 2026). The lexicon page will set the words.
   if (cagnottePleine()) return 'full: collect to keep earning'
+  // At home, shelves full, a box waiting: the sale starts by taking a piece in hand, which nothing said.
+  if (boxView.stock.length > 0 && carryView.code < 0 && peutOuvrirIci() && maBasePleine()) return 'base full: pick up a piece to sell it'
   // Actionable: it says go home, and the crates are not doing anything until you do.
   if (boxView.stock.length > 0 && !peutOuvrirIci()) {
     return `${boxView.stock.length} box${boxView.stock.length > 1 ? 'es' : ''} waiting at your base`
@@ -2156,6 +2178,37 @@ const uiComponent = () => {
     )}
 
 
+    {/*
+      The next goal, in the step chip's own place once the tutorial is over (client/goal.ts).
+
+      Up only when it is the question: the shelves are full, or it can be bought now. A press
+      opens the shop, where it is bought, and the border says it takes one: the rush chip's own
+      signifier, a bounded plate in the controls' blue.
+    */}
+    {hud() && (() => {
+      const g = hudGoal()
+      if (g === null) return null
+      const text = goalText(g)
+      const colour = g.ready ? C.money : C.bonus
+      return (
+        <UiEntity
+          uiTransform={{
+            width: coinW(text), height: GOAL_CHIP_H, positionType: 'absolute',
+            position: { top: coinDroit(0), right: rightCornerMargin() },
+            flexDirection: 'column', padding: { left: 14, right: 14, top: 6 },
+            borderWidth: 3, borderColor: Color4.fromHexString('#3f86d6ff'), borderRadius: RAD.card,
+            pointerFilter: 'block'
+          }}
+          uiBackground={SKIN.panel}
+          onMouseDown={() => { tic(); chooseTab('shop') }}
+        >
+          <Label value={text} fontSize={TYPE.caption} color={colour}
+            uiTransform={{ width: '100%', height: 26 }} textAlign="middle-left" textWrap="nowrap" />
+          <Barre hauteur={8} couleur={colour} pct={goalPct(g)} />
+        </UiEntity>
+      )
+    })()}
+
     {/* The rush running now: a standing fact for minutes, so it lives with the other standing facts. */}
     {/*
       Announced in the player's gaze, then it FLIES to its permanent place: the chip is born
@@ -2540,7 +2593,10 @@ const uiComponent = () => {
         <Label
           // The item is already in the thief's hand and named over their head; the line
           // carries what neither of those says, which is the cost and the way out.
-          value={`STOLEN  ·  -${Math.round((1 - CARRY_STOLEN_SHARE) * 100)}% SPEED  ·  GET IT HOME`}
+          // Home, with no pedestal free, the way out is another one, and the line says that instead.
+          value={verb.id === 'swap-item'
+            ? 'FULL  ·  SWAP IT FOR ONE OF YOURS'
+            : `STOLEN  ·  -${Math.round((1 - CARRY_STOLEN_SHARE) * 100)}% SPEED  ·  GET IT HOME`}
           fontSize={TYPE.label} color={Color4.fromHexString('#ffdcdcff')} textWrap="nowrap"
           uiTransform={{ width: '100%', height: 40 }} textAlign="middle-center" />
       </UiEntity>

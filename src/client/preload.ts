@@ -43,6 +43,8 @@ const FIRST_MINUTE: string[] = [
   'assets/ui/flash.png',
   // The padlock on the owner's lock post, both states: it stands in the first base a player sees, their own.
   'assets/toy/lock-open.glb', 'assets/toy/lock-shut.glb',
+  // The arrow over the head: the tutorial needs it before anything else has named it.
+  'assets/Models/head-arrow.glb',
   // Les tapis de rush: derives de la table des themes plutot qu'ecrits a la main, pour qu'un
   // onzieme rush ajoute demain ne puisse pas etre oublie ici.
   ...EVENT_THEMES.map((t) => `assets/textures/mat-rush-${t.theme}.png`)

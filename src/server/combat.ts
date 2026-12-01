@@ -6,9 +6,9 @@ import {
 , MELEE_FORCE, SAME_STOREY} from '../shared/schemas'
 import { room } from '../shared/messages'
 import { log } from './log'
-import { hitCarrier, carriesFor } from './carry'
-import { interrompreVol, isPrying } from './theft'
-import { positionOf, displayName, incomePerSecond, crediter, spend, coinsOf, presents, gearsOf, memeEspace, shelteredAtHome } from './plots'
+import { hitCarrier, carriesFor, carriedDetail } from './carry'
+import { interrompreVol, isPrying, tellRobberyStopped } from './theft'
+import { positionOf, displayName, incomePerSecond, crediter, spend, coinsOf, presents, gearsOf, memeEspace, shelteredAtHome, newcomerSafe } from './plots'
 import { dropAt } from './coins'
 import { raidHit } from './raid'
 
@@ -95,6 +95,12 @@ export function startCombat(): void {
   const HIT_IMMUNE_MS = 3_000
   const recentHits = new Map<string, number[]>()
   const immuneUntil = new Map<string, number>()
+  /** New here, and neither prying nor holding somebody else's piece: a round costs them nothing (plots.ts, `newcomerSafe`). */
+  function newcomerOffLimits(target: string): boolean {
+    if (!newcomerSafe(target) || isPrying(target)) return false
+    const held = carriedDetail(target)
+    return held === null || held.origin === target
+  }
   function innocent(target: string): boolean { return !carriesFor(target) && !isPrying(target) }
   function immuneNow(target: string, now: number): boolean {
     return innocent(target) && (immuneUntil.get(target) ?? 0) > now
@@ -174,6 +180,10 @@ export function startCombat(): void {
       void room.send('shotBlocked', { id: best.addr })
       return
     }
+    if (newcomerOffLimits(best.addr)) {
+      void room.send('shotResult', { hitName: displayName(best.addr), dropped: 0, reason: 'newcomer', loot: 0 }, { to: [a] })
+      return
+    }
     noteHit(best.addr, now)
 
     // A share of what the target is CARRYING, capped so a rich player never loses a
@@ -198,9 +208,12 @@ export function startCombat(): void {
     */
     // An arm at full reach lands with everything; a bullet fades with the square of the range.
     const force = pleineForce ? MELEE_FORCE : forceDuTir(best.d)
+    const held = carriedDetail(best.addr)
     const butin = hitCarrier(best.addr, force)
+    // Their piece is on the ground a few metres away: the owner is told, so they can go and take it.
+    if (butin === 'lache' && held !== null && held.origin !== best.addr) tellRobberyStopped(held.origin, best.addr, 2, held.code, a)
     // A shot lands on the prying too, which is the one window a gun used to do nothing about.
-    const coupe = interrompreVol(best.addr, force)
+    const coupe = interrompreVol(best.addr, force, a)
     const codeButin = butin === 'lache' ? 2
       : coupe === 'coupe' ? 3
       : (butin === 'ebranle' || coupe === 'ebranle') ? 1
@@ -284,7 +297,7 @@ export function startCombat(): void {
     frapper(a, d, SLAP_RANGE, TASER_COOLDOWN_MS, true)
     // The freeze is resolved here rather than inside `frapper`, so the shelter has to be
     // asked about twice: a shielded owner who could not be hit must not be frozen either.
-    if (best === null || shelteredAtHome(best.addr) || immuneNow(best.addr, now)) return
+    if (best === null || shelteredAtHome(best.addr) || immuneNow(best.addr, now) || newcomerOffLimits(best.addr)) return
     void room.send('tased', { byName: displayName(a), gelMs: TASER_FREEZE_MS }, { to: [best.addr] })
     log(`${displayName(a)} tased ${displayName(best.addr)}`)
   })

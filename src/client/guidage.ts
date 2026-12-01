@@ -1,4 +1,4 @@
-import { engine, Transform, MeshRenderer, Material, Entity, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
+import { engine, Transform, GltfContainer, MeshRenderer, Material, Entity, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Plot, CENTER, BELT_HEIGHT } from '../shared/schemas'
 import { plastic } from './toy'
@@ -7,6 +7,8 @@ import { nearestFreeSquare, slotView } from './slots'
 import { crateFoot } from './box'
 import { myClientAddress } from './theft'
 import { rushAgeS } from './events'
+import { lockPostPoint } from './plots'
+import { carryView } from './carry'
 
 /**
  * The step beacon: where to go, said without a word.
@@ -87,7 +89,7 @@ function cible(): Vector3 | null {
     let dist = Infinity
     for (const [e, p] of engine.getEntitiesWith(Plot)) {
       if (p.ownerId.toLowerCase() === moi) continue
-      if (!p.items.some((c) => c >= 0)) continue
+      if (p.newcomer || !p.items.some((c) => c >= 0)) continue
       const t = Transform.getOrNull(e)
       if (t === null) continue
       const d = Math.hypot(t.position.x - ici.position.x, t.position.z - ici.position.z)
@@ -95,6 +97,8 @@ function cible(): Vector3 | null {
     }
     return best
   }
+  // The lock: its own post, and the middle of the base until the post is drawn.
+  if (step === 'lock') return lockPostPoint() ?? maBase()
   return null
 }
 
@@ -111,15 +115,23 @@ function chevronShown(): boolean {
 }
 
 /*
-  A gold arrow over the player's head, pointing at the free square (founder, 18 Nov 2026).
+  An arrow over the player's head, pointing at the free square (founder, 18 Nov 2026).
 
   On a refused square the marker says FOLLOW THE ARROW, and the arrow over the free square is often
   off screen: behind the player, or to one side. So a second arrow travels with the player, above
   their name tag, and always points at that square, the way Crazy Taxi's arrow always points at the
   destination wherever the camera looks. It is a real 3D arrow, not a picture, so it shows the
-  direction in the world; it nudges forward and back so the eye catches it, and it tilts its nose
-  a little down so it still reads when it points away from the camera. Shown only while placing a
-  first base on a refused square; the marker text sits above it (slots.ts, 3.6 m).
+  direction in the world; it nudges forward and back so the eye catches it.
+
+  A FLAT arrow with sharp edges (founder, 1 Dec 2026). It was a cone on a square bar, and pointing
+  at something behind the player it faced the lens nose first: a disc, with nothing of an arrow
+  left.
+
+  Level, a flat arrow over the head is seen on its edge from the player's own camera, which stands
+  lower than it: a bar. So it ROLLS its face towards the camera when the target is to a side, and
+  dips its nose more when the target is behind. Towards a target in front it keeps its first pose,
+  nose a little down: a first try leaned the whole arrow back, and facing the target it pointed at
+  the sky while the target stood on the ground (founder, 1 Dec 2026). The nose never rises.
 */
 /*
   3.25 m, from 2.75: at 2.75 it read as part of the name tag under it, and at 3.05 it still cut
@@ -127,8 +139,23 @@ function chevronShown(): boolean {
   (slots.ts, 4.05 m).
 */
 const HEAD_ARROW_Y = 3.25
+/** Nose down, in degrees: towards a target in front, and fully behind. */
+const NOSE_FRONT = 14
+const NOSE_BEHIND = 38
+/** Degrees off the camera's heading: the pose changes between the two, so it never hesitates on the line. */
+const FRONT_IN = 38
+const FRONT_OUT = 48
+/** The turn from one pose to the other, per second: edge-on is passed in a few frames, never held. */
+const POSE_SPEED = 9
+/** One outline, extruded, one material (tools/model/build-arrow.py). */
+const ARROW = 'assets/Models/head-arrow.glb'
+/** The same arrow on the ground, for a player with loot over their head. */
+const GROUND_ARROW_Y = 0.35
+const GROUND_ARROW_AHEAD = 1.7
 /** Within this distance of the belt's centre the Buy step's arrow steps aside: the player is there. */
 const BELT_NEAR_M = 10
+/** The same for the lock post: inside the base the beacon on the post is in view. */
+const LOCK_NEAR_M = 9
 const PARKED = Vector3.create(0, -50, 0)
 
 function setupHeadArrow(): void {
@@ -142,42 +169,63 @@ function setupHeadArrow(): void {
     easingFunction: EasingFunction.EF_EASEOUTQUAD
   })
   TweenSequence.create(nudge, { sequence: [], loop: TweenLoop.TL_YOYO })
-  const shaft = engine.addEntity()
-  Transform.create(shaft, { parent: nudge, position: Vector3.create(0, 0, -0.28), scale: Vector3.create(0.17, 0.17, 0.72) })
-  MeshRenderer.setBox(shaft)
-  // The same glow as the beacon: at 2.6 the gold burnt to white (capture, 20 Nov 2026).
-  Material.setPbrMaterial(shaft, plastic(OR, 1))
-  const head = engine.addEntity()
-  // A cone whose point is turned from +Y to +Z, the direction the arrow points.
-  Transform.create(head, {
-    parent: nudge, position: Vector3.create(0, 0, 0.3),
-    rotation: Quaternion.fromEulerDegrees(90, 0, 0), scale: Vector3.create(0.52, 0.46, 0.52)
-  })
-  MeshRenderer.setCylinder(head, 0.5, 0)
-  Material.setPbrMaterial(head, plastic(OR, 1))
+  const arrow = engine.addEntity()
+  Transform.create(arrow, { parent: nudge })
+  GltfContainer.create(arrow, { src: ARROW, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
 
-  engine.addSystem(() => {
+  let facing = true
+  let pose = 0
+  engine.addSystem((dt) => {
     const t = Transform.getMutableOrNull(root)
     if (t === null) return
     /*
-      Two moments ask "which way": a first base on a refused square, and the Buy step, whose
+      Three moments ask "which way": a first base on a refused square, the Buy step, whose
       target, the belt, is often behind a newcomer who has just shelved inside their base
-      (founder, 20 Nov 2026). Shown whichever way the camera looks: for an hour it hid while
-      the belt was on screen, and the founder, facing the belt, looked for it and found nothing.
+      (founder, 20 Nov 2026), and the Lock step, which starts in a neighbour's base. Shown
+      whichever way the camera looks: for an hour it hid while the belt was on screen, and the founder, facing the belt, looked for it and found nothing.
     */
     const step = currentStep()
     const placing = step === 'place' && slotView.active && slotView.auto && !slotView.valid
-    const me = placing || step === 'buy' ? Transform.getOrNull(engine.PlayerEntity) : null
+    const me = placing || step === 'buy' || step === 'lock' ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null
     if (me !== null && placing) spot = nearestFreeSquare()
-    else if (me !== null && Math.hypot(CENTER.x - me.position.x, CENTER.z - me.position.z) > BELT_NEAR_M) spot = CENTER
+    else if (me !== null) {
+      const goal = step === 'lock' ? lockPostPoint() : CENTER
+      const near = step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
+      if (goal !== null && Math.hypot(goal.x - me.position.x, goal.z - me.position.z) > near) spot = goal
+    }
     if (me === null || spot === null) {
       if (t.scale.x !== 0) { t.scale = Vector3.Zero(); t.position = PARKED }
       return
     }
     const yaw = Math.atan2(spot.x - me.position.x, spot.z - me.position.z) * 180 / Math.PI
-    t.position = Vector3.create(me.position.x, me.position.y + HEAD_ARROW_Y, me.position.z)
-    t.rotation = Quaternion.fromEulerDegrees(14, yaw, 0)
+    /*
+      With stolen goods the loot stands where the arrow does (carry.ts, `raiseTrophy`), and higher
+      up it would leave the screen: the arrow goes to the ground, a stride ahead on the way home.
+    */
+    const loaded = carryView.code >= 0 && carryView.vole
+    const ahead = loaded ? GROUND_ARROW_AHEAD : 0
+    const rad = yaw * Math.PI / 180
+    t.position = Vector3.create(
+      me.position.x + Math.sin(rad) * ahead,
+      me.position.y + (loaded ? GROUND_ARROW_Y : HEAD_ARROW_Y),
+      me.position.z + Math.cos(rad) * ahead
+    )
+    // On the ground it stays level: the camera already looks down on it there.
+    const cam = loaded ? null : Transform.getOrNull(engine.CameraEntity)
+    if (cam === null) t.rotation = Quaternion.fromEulerDegrees(0, yaw, 0)
+    else {
+      const f = Vector3.rotate(Vector3.Forward(), cam.rotation)
+      let off = yaw - Math.atan2(f.x, f.z) * 180 / Math.PI
+      off = ((off + 540) % 360) - 180
+      const side = Math.abs(off)
+      if (side < FRONT_IN) facing = true
+      else if (side > FRONT_OUT) facing = false
+      pose += ((facing ? 0 : 1) - pose) * Math.min(1, dt * POSE_SPEED)
+      const nose = NOSE_FRONT + pose * (NOSE_BEHIND - NOSE_FRONT) * (1 - Math.cos(side * Math.PI / 180)) / 2
+      const roll = pose * Math.max(0, Math.min(60, 38 + (90 - side) * 0.5))
+      t.rotation = Quaternion.fromEulerDegrees(nose, yaw, off > 0 ? -roll : roll)
+    }
     if (t.scale.x !== 1) t.scale = Vector3.One()
   })
 }

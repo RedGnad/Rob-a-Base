@@ -384,13 +384,18 @@ export function formatSolde(v: number): string {
   return signe + val.toFixed(2) + SUF[base]
 }
 
+/*
+  The unit is chosen on the ROUNDED value (V1 scope, large values, 1 Dec 2026): chosen on the raw
+  one, 999,960 wrote "1000K" and 999,999,999 wrote "1000M". And the ladder goes on past T with the
+  counter's own suffixes, where 3.2 quadrillion wrote "3200T".
+*/
+const PRICE_UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'] as const
 export function formatIncome(v: number): string {
   if (v < 10) return v.toFixed(2).replace(/\.?0+$/, '')
-  if (v < 1000) return Math.round(v).toString()
-  if (v < 1e6) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'
-  if (v < 1e9) return (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'
-  if (v < 1e12) return (v / 1e9).toFixed(1).replace(/\.0$/, '') + 'B'
-  return (v / 1e12).toFixed(1).replace(/\.0$/, '') + 'T'
+  let unit = 0
+  let val = v
+  while (unit < PRICE_UNITS.length - 1 && Number(val.toFixed(unit === 0 ? 0 : 1)) >= 1000) { val /= 1000; unit += 1 }
+  return (unit === 0 ? Math.round(val).toString() : val.toFixed(1).replace(/\.0$/, '')) + PRICE_UNITS[unit]
 }
 
 /*

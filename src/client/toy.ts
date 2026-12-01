@@ -383,6 +383,17 @@ export function remonter(primitive: Entity, fichier: string): void {
   const m = montages.get(primitive)
   if (m === undefined) { montable(primitive, fichier); return }
   if (m.fichier === fichier) return
+  /*
+    A tinted model is replaced, never reloaded in place.
+
+    Changing `src` under a live `GltfNodeModifiers` left the new model without its tint (the swap's
+    ghost came out black) and left the client holding the old model's renderers: removing the
+    entity afterwards made it restore materials on renderers that no longer exist, and that stops
+    the whole scene (`CleanupGltfNodeModifierSystem`, EngineError, seen in the Explorer on
+    1 Dec 2026). A fresh entity has no tint to carry over, and its caller paints it as it did the
+    first one. Baked pieces carry no modifier and keep reloading in place.
+  */
+  if (GltfNodeModifiers.has(m.modele)) { demonter(primitive); montable(primitive, fichier); return }
   m.fichier = fichier
   // A new file is a new load: the arrival has to be watched for again.
   if (m.charge === true) { montages.set(primitive, { ...m, charge: false }); enAttente.add(primitive) }

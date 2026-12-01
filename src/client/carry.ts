@@ -11,10 +11,10 @@ import { itemColor, rarity, rarityOf, mutationDe, traitsDe, nomDuCode, tailleAff
 import { room } from '../shared/messages'
 import { myClientAddress, alerter } from './theft'
 import { setCarrying } from './locomotion'
-import { placeTarget } from './plots'
+import { placeTarget, swapTarget } from './plots'
 import { refuseWithSound } from './box'
 import { verb } from './verb'
-import { rarityShape, handShape, clearShape, demonter, remonter, plasticDe, PEDESTAL_THICKNESS } from './toy'
+import { rarityShape, handShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS } from './toy'
 import { TOAST } from './theme'
 import { LISIBLE_3D } from './texte3d'
 
@@ -35,7 +35,40 @@ export const carryView = { code: -1, name: '', vole: false }
 /** The thief's column of light, in metres: above the tallest tower, under the boss's sixty. */
 const COLONNE_H = 50
 
-const vues = new Map<number, { corps: Entity; etiquette: Entity; anneau: Entity | null; colonne: Entity | null }>()
+/*
+  The loot itself, over the thief's head (V1 scope, founder, 1 Dec 2026).
+
+  The hand carries a twenty-centimetre silhouette, which says "holding something" to the one who
+  holds it and nothing to a street. The scope asks for the stolen piece to be seen, its real model
+  if possible, and for a thief running away with it to be the game's signature moment; the GDD's
+  section 7 always said it rides above the head. So the piece itself does, half its shelf size,
+  turning, over the name that says what it is.
+
+  Three entities, because the attachment owns the first one's whole transform: an empty holder on
+  the name tag anchor, a turning child, and the mount the model hangs from. A model on the attached
+  entity or on its direct child did not draw on 2 September; the gun, two levels down, always has.
+*/
+const TROPHY_SHARE = 0.5
+/** Above the name tag anchor: clear of the piece's name, which stands at 0.4. */
+const TROPHY_Y = 0.78
+const TROPHY_SPIN_MS = 5000
+type Trophy = { holder: Entity; mount: Entity }
+
+function raiseTrophy(holderId: string, code: number): Trophy {
+  const holder = engine.addEntity()
+  Transform.create(holder, {})
+  AvatarAttach.create(holder, { avatarId: holderId, anchorPointId: AvatarAnchorPointType.AAPT_NAME_TAG })
+  const turning = engine.addEntity()
+  const size = tailleDe(code) * TROPHY_SHARE
+  Transform.create(turning, { parent: holder, position: Vector3.create(0, TROPHY_Y + size / 2, 0) })
+  spinLoop(turning, TROPHY_SPIN_MS)
+  const mount = engine.addEntity()
+  Transform.create(mount, { parent: turning, scale: Vector3.create(size, size, size) })
+  remonter(mount, itemFile(code))
+  return { holder, mount }
+}
+
+const vues = new Map<number, { corps: Entity; etiquette: Entity; anneau: Entity | null; colonne: Entity | null; trophy: Trophy | null }>()
 
 /*
   The marker that says where it will land, before it lands.
@@ -61,6 +94,8 @@ let targetIndex = -1
 */
 const MAT_FANTOME = plasticDe(VERT, 0.7)
 const JEU = 0.02
+/** Air between the piece standing on a pedestal and the ghost of the one that would replace it. */
+const SWAP_GHOST_GAP = 0.15
 let vuCode = -1
 
 /** La taille qu'aura la piece sur son socle. La formule vit dans `loot-table.ts`, une seule fois. */
@@ -99,7 +134,12 @@ export function setupCarry(): void {
       dehors il dit LACHER, et dans ces deux cas montrer un socle vise serait mentir sur ce que
       la touche va faire.
     */
-    const cible = verb.id === 'poser-objet' ? placeTarget() : null
+    /*
+      On a full storey of one's own base the same ghost stands OVER the piece it would replace:
+      the nearest one, chosen by walking like any pedestal, and seen before the press.
+    */
+    const swap = verb.id === 'swap-item' ? swapTarget() : null
+    const cible = verb.id === 'poser-objet' ? placeTarget() : swap
     const code = carryView.code
     if (cible === null || code < 0) {
       targetIndex = -1
@@ -121,7 +161,8 @@ export function setupCarry(): void {
     // Exactement ou elle se posera: le dessus de la dalle, un jeu d'air, le socle, puis la
     // piece debout sur son centre. Le meme empilement que `plots.ts`.
     const taille = tailleDe(code)
-    t.position = Vector3.create(cible.pos.x, cible.pos.y + JEU + PEDESTAL_THICKNESS + taille / 2, cible.pos.z)
+    const over = swap === null ? 0 : tailleDe(swap.code) + SWAP_GHOST_GAP
+    t.position = Vector3.create(cible.pos.x, cible.pos.y + JEU + PEDESTAL_THICKNESS + over + taille / 2, cible.pos.z)
     t.scale = Vector3.create(taille, taille, taille)
   })
 
@@ -205,7 +246,9 @@ export function setupCarry(): void {
           toy off your own shelf is tidying, and costs a fifth of the speed, not a half.
         */
         let anneau: Entity | null = null
+        let trophy: Trophy | null = null
         if (c.origin.toLowerCase() !== c.holder.toLowerCase()) {
+          trophy = raiseTrophy(c.holder, c.code)
           anneau = engine.addEntity()
           Transform.create(anneau, { position: Vector3.create(0, 0.06, 0), scale: Vector3.create(1.5, 0.03, 1.5) })
           MeshRenderer.setCylinder(anneau, 0.5, 0.5)
@@ -260,7 +303,7 @@ export function setupCarry(): void {
         }
 
         // The holder is what is kept: removing it with its children takes the text along.
-        vues.set(id, { corps, etiquette: porteEtiquette, anneau, colonne })
+        vues.set(id, { corps, etiquette: porteEtiquette, anneau, colonne, trophy })
       }
     }
 
@@ -272,6 +315,7 @@ export function setupCarry(): void {
       engine.removeEntityWithChildren(v.etiquette)
       if (v.anneau !== null) engine.removeEntity(v.anneau)
       if (v.colonne !== null) engine.removeEntityWithChildren(v.colonne)
+      if (v.trophy !== null) { demonter(v.trophy.mount); engine.removeEntityWithChildren(v.trophy.holder) }
       vues.delete(id)
     }
 
@@ -312,6 +356,12 @@ export function placeDown(ownerId: string): void {
     return
   }
   sendOrHold(() => { void room.send('placeDown', { ownerId, slot: targetIndex }) })
+}
+/** Put the held piece in the place of the one under the ghost; that one lands in the hand. */
+export function swapDown(): void {
+  const target = swapTarget()
+  if (target === null) { refuseWithSound(); return }
+  sendOrHold(() => { void room.send('swapItem', { slot: target.index }) })
 }
 export function dropCarried(): void { void room.send('dropCarried', {}) }
 export function sellCarried(): void { sendOrHold(() => { void room.send('sellCarried', {}) }) }

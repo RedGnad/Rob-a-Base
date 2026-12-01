@@ -10,7 +10,7 @@ const BUILD_RANGE = 7
 import { room } from '../shared/messages'
 import { noter } from './records'
 import {
-advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, reclamerQuotidienne, declareName
+advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
 } from './plots'
 import { dropAt } from './coins'
 import { stepDone } from './onboarding'
@@ -174,7 +174,7 @@ export function lockOnArrival(address: string): void {
   Alerts stored before the thief's address was kept carry an empty id: they show, without
   the revenge button.
 */
-const AWAY_KIND = { theft: 0, sentry: 1, trap: 2, gift: 3, payback: 4 } as const
+const AWAY_KIND = { theft: 0, sentry: 1, trap: 2, gift: 3, payback: 4, sold: 5 } as const
 export function delivrerAlertes(address: string): void {
   const a = takeAlerts(address)
   if (a.length === 0) return
@@ -184,12 +184,13 @@ export function delivrerAlertes(address: string): void {
     const kind = x.type === 'sentry' ? AWAY_KIND.sentry
       : x.type === 'trap' ? AWAY_KIND.trap
       : x.type === 'gift' ? AWAY_KIND.gift
+      : x.type === 'sold' ? AWAY_KIND.sold
       : x.payback === true ? AWAY_KIND.payback
       : AWAY_KIND.theft
     kinds.push(kind)
     names.push(x.byName)
     ids.push(x.by ?? '')
-    codes.push(kind === AWAY_KIND.gift ? (x.code ?? 0)
+    codes.push(kind === AWAY_KIND.gift || kind === AWAY_KIND.sold ? (x.code ?? 0)
       : kind === AWAY_KIND.theft || kind === AWAY_KIND.payback ? (x.rarity ?? 0) * 100 + (x.mutation ?? 0)
       : -1)
   }
@@ -290,14 +291,33 @@ export function isPrying(address: string): boolean { return enCours.has(address)
  * already in the thief's hands. The vulnerable window and the punishable window were
  * different windows.
  */
-export function interrompreVol(thief: string, force: number): 'rien' | 'ebranle' | 'coupe' {
+export function interrompreVol(thief: string, force: number, shooter: string): 'rien' | 'ebranle' | 'coupe' {
   const v = enCours.get(thief)
   if (v === undefined) return 'rien'
   v.grip -= force
   if (v.grip > 0) return 'ebranle'
   enCours.delete(thief)
-  void room.send('stealFailed', { reason: 'shot, you lost your grip' }, { to: [thief] })
+  void room.send('stealFailed', { reason: `shot by ${displayName(shooter)}` }, { to: [thief] })
+  tellRobberyStopped(v.victim, thief, 0, v.code, shooter)
   return 'coupe'
+}
+
+/*
+  Both ends of a robbery that fails are told, the owner as well as the thief (founder, 1 Dec 2026).
+
+  The thief read STEAL FAILED and the owner read nothing: X IS ROBBING YOU ran out by itself and
+  nobody told them the shot they had just landed had saved the piece. The shooter is told too when
+  it is somebody else. Only to who is here: a robbery that fails in an empty base cost its owner
+  nothing, and the return screen is kept for what did happen.
+*/
+export function tellRobberyStopped(victim: string, thief: string, how: 0 | 1 | 2, code: number, shooter = ''): void {
+  const ici = presents()
+  const line = { byName: displayName(thief), how, stopper: shooter === '' ? '' : displayName(shooter), rarity: rarityOf(code) }
+  if (ici.has(victim)) void room.send('robberyStopped', { ...line, mine: shooter === victim }, { to: [victim] })
+  if (how === 0 && shooter !== '' && shooter !== victim && ici.has(shooter)) {
+    void room.send('robberyStopped', { ...line, mine: true }, { to: [shooter] })
+  }
+  log(`robbery of ${displayName(victim)} by ${displayName(thief)} stopped (${how === 0 ? `shot by ${line.stopper}` : how === 1 ? 'gave up' : `dropped it, shot by ${line.stopper}`})`)
 }
 
 /*
@@ -333,6 +353,7 @@ export function startTheft(): void {
       if (p === null || cible === null || !inReach(p, cible, STEAL_HOLD_REACH)) {
         enCours.delete(thief)
         void room.send('stealFailed', { reason: 'you left the item' }, { to: [thief] })
+        tellRobberyStopped(v.victim, thief, 1, v.code)
         continue
       }
 
@@ -450,6 +471,7 @@ export function startTheft(): void {
       revengesChanged()
       if (payback) pushRevenges(thief)
       compterVol(thief)
+      endNewcomer(thief, 'robbed somebody')
       // The last tutorial step is the game's core verb: a theft that reached the hands (27 Aug).
       stepDone(thief, 'steal')
       advanceQuest(thief, 'voler')
@@ -531,6 +553,7 @@ export function startTheft(): void {
         refus(thief, 'steal', `${c.name} is closed to you for ${shortDuration(ferme - maintenant)}`)
         continue
       }
+      if (newcomerSafe(c.address)) { refus(thief, 'steal', `${c.name} is new here, not robbable yet`); continue }
       if (occupe(c.items) === 0) { refus(thief, 'steal', `${c.name} has nothing to take`); continue }
 
 
@@ -593,7 +616,11 @@ export function startTheft(): void {
 
   room.onMessage('cancelSteal', (_d, ctx) => {
     const a = ctx?.from?.toLowerCase()
-    if (a && enCours.delete(a)) void room.send('stealFailed', { reason: 'cancelled' }, { to: [a] })
+    const v = a === undefined ? undefined : enCours.get(a)
+    if (a === undefined || v === undefined) return
+    enCours.delete(a)
+    void room.send('stealFailed', { reason: 'cancelled' }, { to: [a] })
+    tellRobberyStopped(v.victim, a, 1, v.code)
   })
 
   // The base cannot move while somebody is stealing from it: see `placeBase` in plots.ts.
@@ -740,6 +767,7 @@ export function startTheft(): void {
     const until = Date.now() + duration
     if (!setLock(a, until)) { refus(a, 'lock', 'no base placed'); return }
     noteLockUse(a, until)
+    stepDone(a, 'lock')
     log(`${displayName(a)} locked their base for ${Math.round(duration / 1000)}s`)
   })
 

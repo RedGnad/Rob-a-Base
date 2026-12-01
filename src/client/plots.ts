@@ -784,6 +784,9 @@ export function lockPostInReach(): boolean {
   return Math.hypot(moi.position.x - lockPostWorld.x, moi.position.z - lockPostWorld.z) <= LOCK_POST_REACH
 }
 
+/** Where my own lock post stands, for the beacon of the Lock step; null before it is drawn. */
+export function lockPostPoint(): Vector3 | null { return lockPostWorld }
+
 function mmss(s: number): string { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 
 let lockHex = ''
@@ -1388,6 +1391,41 @@ export function maDefense(): { etage: number; charges: number } | null {
  * reaches falls back to the top of it.
  */
 export function placeTarget(): { ownerId: string; index: number; pos: Vector3 } | null {
+  const here = standingStorey()
+  if (here === null) return null
+  /*
+    The nearest FREE pedestal on this storey. A taken one is not a candidate, and a storey
+    with none free returns nothing, so the marker vanishes instead of promising a place that
+    the server will then route elsewhere.
+  */
+  const index = nearestPedestal(here, (code) => code === VIDE)
+  if (index < 0) return null
+  return { ownerId: here.p.ownerId, index, pos: pedestalTop(here, index) }
+}
+
+/**
+ * The pedestal a swap would take: the nearest one, on a storey of MY base with none free.
+ *
+ * Null whenever placing down is possible, so the two verbs never compete: a free pedestal always
+ * wins. `elsewhere` says whether another storey still has room, which is the difference between
+ * "go up" and "this base is full" (ui.tsx, `hint`).
+ */
+export function swapTarget(): { index: number; code: number; pos: Vector3; elsewhere: boolean } | null {
+  const here = standingStorey()
+  if (here === null || here.p.ownerId.toLowerCase() !== myClientAddress()) return null
+  if (nearestPedestal(here, (code) => code === VIDE) >= 0) return null
+  const index = nearestPedestal(here, (code) => code !== VIDE)
+  if (index < 0) return null
+  return {
+    index, code: here.p.items[index], pos: pedestalTop(here, index),
+    elsewhere: occupe(here.p.items) < here.p.floors * SLOTS_PER_FLOOR
+  }
+}
+
+type Storey = { p: ReturnType<typeof Plot.get>; x: number; z: number; floor: number; me: Vector3 }
+
+/** The base the player stands in, nearest first, and the storey under their feet. */
+function standingStorey(): Storey | null {
   const t = Transform.getOrNull(engine.PlayerEntity)
   if (t === null) return null
   let base: { p: ReturnType<typeof Plot.get>; x: number; z: number } | null = null
@@ -1395,37 +1433,38 @@ export function placeTarget(): { ownerId: string; index: number; pos: Vector3 } 
   for (const [e, p] of engine.getEntitiesWith(Plot)) {
     const bt = Transform.getOrNull(e)
     if (bt === null) continue
-    const dx = t.position.x - bt.position.x, dz = t.position.z - bt.position.z
-    const d = Math.sqrt(dx * dx + dz * dz)
+    const d = Math.hypot(t.position.x - bt.position.x, t.position.z - bt.position.z)
     if (d > distance) continue
     distance = d
     base = { p, x: bt.position.x, z: bt.position.z }
   }
   if (base === null) return null
+  const floor = Math.max(0, Math.round(t.position.y / FLOOR_HEIGHT))
+  if (floor >= base.p.floors) return null
+  return { ...base, floor, me: t.position }
+}
 
-  /*
-    The nearest FREE pedestal on this storey. A taken one is not a candidate, and a storey
-    with none free returns nothing, so the marker vanishes instead of promising a place that
-    the server will then route elsewhere.
-  */
-  const etage = Math.max(0, Math.round(t.position.y / FLOOR_HEIGHT))
-  if (etage >= base.p.floors) return null
-  const bas = etage * SLOTS_PER_FLOOR
-  let choisi = -1
-  let meilleur = Infinity
-  for (let k = bas; k < bas + SLOTS_PER_FLOOR; k++) {
-    if (k < base.p.items.length && base.p.items[k] !== VIDE) continue
-    const s = orientToBase(base.z, slotPosition(k).dx, slotPosition(k).dz)
-    const dx = t.position.x - (base.x + s.dx), dz = t.position.z - (base.z + s.dz)
+/** The nearest pedestal of that storey whose content `fits`, or -1. A pedestal past the shelf's end is empty. */
+function nearestPedestal(here: Storey, fits: (code: number) => boolean): number {
+  const first = here.floor * SLOTS_PER_FLOOR
+  let chosen = -1
+  let best = Infinity
+  for (let k = first; k < first + SLOTS_PER_FLOOR; k++) {
+    if (!fits(k < here.p.items.length ? here.p.items[k] : VIDE)) continue
+    const s = orientToBase(here.z, slotPosition(k).dx, slotPosition(k).dz)
+    const dx = here.me.x - (here.x + s.dx), dz = here.me.z - (here.z + s.dz)
     const d = dx * dx + dz * dz
-    if (d >= meilleur) continue
-    meilleur = d
-    choisi = k
+    if (d >= best) continue
+    best = d
+    chosen = k
   }
-  if (choisi < 0) return null
-  const s = slotPosition(choisi)
-  const o = orientToBase(base.z, s.dx, s.dz)
-  return { ownerId: base.p.ownerId, index: choisi, pos: Vector3.create(base.x + o.dx, s.dy, base.z + o.dz) }
+  return chosen
+}
+
+function pedestalTop(here: Storey, index: number): Vector3 {
+  const s = slotPosition(index)
+  const o = orientToBase(here.z, s.dx, s.dz)
+  return Vector3.create(here.x + o.dx, s.dy, here.z + o.dz)
 }
 
 /**
@@ -1808,7 +1847,8 @@ export function setupPlots(): void {
       const txt = TextShape.getOrNull(v.label) === null ? null : v.label
       if (txt !== null) {
         const lock = Math.max(0, Math.ceil((p.lockedUntil - Date.now()) / 1000))
-        const state = lock > 0 ? `\nLOCKED ${lock}s` : (p.ownerPresent ? '' : '\n(away)')
+        const state = (lock > 0 ? `\nLOCKED ${lock}s` : (p.ownerPresent ? '' : '\n(away)'))
+          + (p.newcomer ? '\nNEW HERE  ·  SAFE' : '')
         const ledger = (p.given > 0 || p.received > 0)
           ? `\n${p.received} received  ·  ${p.given} given`
           : ''
@@ -2227,6 +2267,16 @@ export function setupPlots(): void {
  */
 export const PAD_REACH = 2.4
 export function padEnFace(): { ownerId: string; k: number; mine: boolean; nom: string } | null {
+  const pad = padAhead()
+  // A new player's shelf offers no STEAL: the server would refuse it, and the hint says why (`protectedOwner`).
+  return pad === null || pad.newcomer ? null : pad
+}
+/** The new player whose protected shelf the player faces, or ''. The hint line reads it. */
+export function protectedOwner(): string {
+  const pad = padAhead()
+  return pad !== null && pad.newcomer ? pad.owner : ''
+}
+function padAhead(): { ownerId: string; owner: string; newcomer: boolean; k: number; mine: boolean; nom: string } | null {
   const t = Transform.getOrNull(engine.PlayerEntity)
   if (t === null) return null
   let base: { p: ReturnType<typeof Plot.get>; x: number; z: number } | null = null
@@ -2257,9 +2307,10 @@ export function padEnFace(): { ownerId: string; k: number; mine: boolean; nom: s
     choisi = k
   }
   if (choisi < 0) return null
+  const mine = base.p.ownerId.toLowerCase() === myClientAddress()
   return {
-    ownerId: base.p.ownerId, k: choisi,
-    mine: base.p.ownerId.toLowerCase() === myClientAddress(),
+    ownerId: base.p.ownerId, owner: base.p.ownerName, newcomer: base.p.newcomer && !mine, k: choisi,
+    mine,
     nom: nomDuCode(base.p.items[choisi])
   }
 }

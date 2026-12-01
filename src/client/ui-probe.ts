@@ -156,9 +156,13 @@ function awayProbe(): void {
     { kind: 1, name: 'Cyrus Nightwing', id: '', code: -1 },
     { kind: 0, name: 'Cyrus Nightwing', id: me, code: 411 }
   ]
+  // 'return' is the quiet night: nothing happened, the sum and the next goal are the screen.
+  if (UI_PROBE === 'return') awayView.lines = []
   awayView.gain = 128_400
+  awayView.awaySec = 8 * 3600
   awayView.capped = true
   awayView.open = true
+  if (UI_PROBE === 'return') return
   alerter('STOLEN BY CYRUS NIGHTWING  ·  sealed 8h', '#ff4dd2', HOLD_MS)
   alerterEnFile('REVENGE OPEN ON CYRUS NIGHTWING  ·  8h', '#ff6b6b', HOLD_MS)
 }
@@ -289,7 +293,7 @@ export function applyUiProbe(): void {
   if (UI_PROBE === 'vfx') { vfxProbe(); return }
   if (UI_PROBE === 'reveal') { revealProbe(); return }
   if (UI_PROBE === 'air') { airProbe(); return }
-  if (UI_PROBE === 'away') { awayProbe(); return }
+  if (UI_PROBE === 'away' || UI_PROBE === 'return') { awayProbe(); return }
   if (UI_PROBE === 'timeline') { timeline(); return }
   if (UI_PROBE === 'menu') { menuCycle(); return }
   if (!seeded) {

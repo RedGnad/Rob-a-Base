@@ -34,7 +34,7 @@ const PREFIXE = { blanc: 'icon', encre: 'encre', plaque: 'act' } as const
 */
 const VERBES = [
   'build', 'smash', 'crate', 'place', 'give', 'drop', 'recover', 'collect', 'fire',
-  'pickup', 'steal', 'up', 'fuse', 'outbid', 'buy', 'lock'
+  'pickup', 'steal', 'up', 'fuse', 'outbid', 'buy', 'lock', 'swap'
 ] as const
 
 export function ico(nom: (typeof VERBES)[number]): string {

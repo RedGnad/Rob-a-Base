@@ -46,7 +46,13 @@ const TEXTS: Record<TutorialStep, { titre: string; aide: string; verb: string; a
     Giving a piece to a neighbour completes it too. The step keeps its id, 'steal': it is the
     server's name for it.
   */
-  steal: { titre: 'Steal or gift an item', aide: "take a neighbour's item, or give them one", verb: 'steal', actions: ['voler', 'poser-objet'] }
+  steal: { titre: 'Steal or gift an item', aide: "take a neighbour's item, or give them one", verb: 'steal', actions: ['voler', 'poser-objet'] },
+  /*
+    The first defence taught (V1 scope, founder, 1 Dec 2026). It is free, it stands in every base
+    from the first minute, and no step named it. The beacon stands on the post and the head arrow
+    points home (guidage.ts); at the post the button becomes LOCK BASE and pulses.
+  */
+  lock: { titre: 'Lock your base', aide: 'go to the padlock inside your door', verb: 'lock', actions: ['verrouiller'] }
 }
 /** The steps in the server's order, from the one shared list: the two cannot disagree. */
 export const STEP_TEXTS: ReadonlyArray<{ id: TutorialStep; titre: string; aide: string; verb: string; actions: readonly string[] }> =
@@ -74,7 +80,8 @@ export function stepExpects(id: string | undefined): boolean {
 }
 
 /** The verb icon of the current step, or the collect icon once the tutorial is done. */
-export function stepVerb(): 'build' | 'crate' | 'place' | 'steal' | 'collect' {
+type StepVerb = 'build' | 'crate' | 'place' | 'steal' | 'collect' | 'lock'
+export function stepVerb(): StepVerb {
   /*
     Une fois le tutoriel fini, le disque montre le verbe de l'ETAT DE BASE, l'encaissement.
 
@@ -86,7 +93,7 @@ export function stepVerb(): 'build' | 'crate' | 'place' | 'steal' | 'collect' {
     le disque qui annoncait un verbe qui n'a jamais ete son etat de base.
   */
   if (tutoView.etape >= tutoView.total) return 'collect'
-  return STEP_TEXTS[tutoView.etape].verb as 'build' | 'crate' | 'place' | 'steal' | 'collect'
+  return STEP_TEXTS[tutoView.etape].verb as StepVerb
 }
 
 export function stepHintDue(): boolean {
@@ -101,6 +108,10 @@ export const giftView = { leftS: -1, totalS: 900 }
 export function setupTutorial(): void {
   room.onMessage('tutorial', (d) => {
     if (d.etape !== tutoView.etape) tutoView.since = Date.now()
+    // The first coins are in: the moment to say that the shelves do not stop when the player leaves.
+    if (stepAt(tutoView.etape) === 'collect' && d.etape === tutoView.etape + 1) {
+      alerterEnFile('YOUR SHELVES KEEP EARNING WHILE YOU ARE AWAY', '#ffd166', TOAST.event)
+    }
     tutoView.etape = d.etape; tutoView.total = d.total; tutoView.firstBox = d.firstBox
   })
   room.onMessage('giftProgress', (d) => { giftView.leftS = d.leftS; giftView.totalS = d.totalS })

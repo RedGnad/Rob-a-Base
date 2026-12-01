@@ -40,6 +40,7 @@ BUTTONS = [
     ('primary-disc', 'encre-outbid'), ('primary-disc', 'encre-fuse'),
     ('primary-disc', 'encre-up'), ('primary-disc', 'encre-lock'),
     ('primary-disc', 'encre-give'), ('primary-disc', 'encre-drop'),
+    ('primary-disc', 'encre-swap'),
     ('primary-disc', 'encre-recover'), ('primary-disc', 'encre-fire'),
     ('primary-disc', 'encre-build-raised'), ('primary-disc', 'encre-build-mid'),
     ('primary-disc', 'encre-smash-raised'), ('primary-disc', 'encre-smash-mid'),

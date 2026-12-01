@@ -6,8 +6,8 @@ import { Btn, SURF } from './ui-kit'
 import { theftView, doPrestige } from './theft'
 import { toyImage } from './toy'
 import { formatIncome, RARITIES, nomDuCode, rarityOf, mutationDe, itemOdds } from '../shared/loot-table'
-import { prestigeTier, incomeMultiplier, REBIRTH_MAX } from '../shared/schemas'
-import { PRESTIGE_CASH_SHARE } from '../shared/economy'
+import { prestigeTier, incomeMultiplier, REBIRTH_MAX, MAX_FLOORS, GEARS } from '../shared/schemas'
+import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE } from '../shared/economy'
 import { chooseTab } from './menu'
 
 export const prestigeView = { open: false }
@@ -104,12 +104,24 @@ export const PrestigePanel = () => {
     ? nomDuCode(theftView.prestigeEats).toUpperCase()
     : `${(exige?.name ?? '').toUpperCase()} OR BETTER`
 
+  /*
+    What this prestige opens (V1 scope, 1 Dec 2026). The shop says "needs prestige 1" on a locked
+    floor and on a locked tool; the panel that grants that prestige said neither, so the two ways
+    to grow, one more floor and one more prestige, looked unrelated.
+  */
+  const floorOpened = niveau + FLOOR_PRESTIGE_GATE
+  const opens = [
+    ...(floorOpened <= MAX_FLOORS ? [`floor ${floorOpened}`] : []),
+    ...GEARS.filter((g) => g.prestige === niveau).map((g) => g.name.toLowerCase())
+  ]
+  const ROW_H = 26
+
   return (
     <UiEntity
       uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
     >
       <UiEntity
-        uiTransform={{ width: CARTE * 2 + AIR + 44, height: 604, flexDirection: 'column', alignItems: 'center', padding: 22 }}
+        uiTransform={{ width: CARTE * 2 + AIR + 44, height: 616, flexDirection: 'column', alignItems: 'center', padding: 22 }}
         uiBackground={SKIN.panel}
       >
         {/*
@@ -239,18 +251,26 @@ export const PrestigePanel = () => {
         )}
 
         {/* What stays and what goes, one line each, no sentence. */}
-        <UiEntity uiTransform={{ width: CARTE * 2 + AIR, height: 58, flexDirection: 'column', margin: { bottom: AIR } }}>
-          <UiEntity uiTransform={{ width: '100%', height: 28, flexDirection: 'row', alignItems: 'center' }}>
+        <UiEntity uiTransform={{ width: CARTE * 2 + AIR, height: ROW_H * (opens.length > 0 ? 3 : 2), flexDirection: 'column', margin: { bottom: 12 } }}>
+          {opens.length > 0 && (
+            <UiEntity uiTransform={{ width: '100%', height: ROW_H, flexDirection: 'row', alignItems: 'center' }}>
+              <Label value="OPENS" fontSize={TYPE.caption} color={C.bonus}
+                uiTransform={{ width: 90, height: ROW_H }} textAlign="middle-left" />
+              <Label value={opens.join('  ·  ')} fontSize={TYPE.caption} color={C.name}
+                uiTransform={{ width: CARTE * 2 + AIR - 90, height: ROW_H }} textAlign="middle-left" textWrap="nowrap" />
+            </UiEntity>
+          )}
+          <UiEntity uiTransform={{ width: '100%', height: ROW_H, flexDirection: 'row', alignItems: 'center' }}>
             <Label value="KEEP" fontSize={TYPE.caption} color={KEEP}
-              uiTransform={{ width: 70, height: 28 }} textAlign="middle-left" />
+              uiTransform={{ width: 90, height: ROW_H }} textAlign="middle-left" />
             <Label value={`best ${palier.guard === 1 ? 'item' : palier.guard + ' items'}  ·  floors  ·  sentries  ·  boxes  ·  gear`} fontSize={TYPE.caption} color={C.name}
-              uiTransform={{ width: CARTE * 2 + AIR - 70, height: 28 }} textAlign="middle-left" textWrap="nowrap" />
+              uiTransform={{ width: CARTE * 2 + AIR - 90, height: ROW_H }} textAlign="middle-left" textWrap="nowrap" />
           </UiEntity>
-          <UiEntity uiTransform={{ width: '100%', height: 28, flexDirection: 'row', alignItems: 'center' }}>
+          <UiEntity uiTransform={{ width: '100%', height: ROW_H, flexDirection: 'row', alignItems: 'center' }}>
             <Label value="LOSE" fontSize={TYPE.caption} color={C.danger}
-              uiTransform={{ width: 70, height: 28 }} textAlign="middle-left" />
+              uiTransform={{ width: 90, height: ROW_H }} textAlign="middle-left" />
             <Label value={`every other item  ·  coins above ${formatIncome(cout * PRESTIGE_CASH_SHARE)}`} fontSize={TYPE.caption} color={C.name}
-              uiTransform={{ width: CARTE * 2 + AIR - 70, height: 28 }} textAlign="middle-left" textWrap="nowrap" />
+              uiTransform={{ width: CARTE * 2 + AIR - 90, height: ROW_H }} textAlign="middle-left" textWrap="nowrap" />
           </UiEntity>
         </UiEntity>
 

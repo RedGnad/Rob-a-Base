@@ -487,6 +487,10 @@ export function setupCombat(): void {
     if (d.reason === 'shielded') {
       alerter(`${String(d.hitName).toUpperCase()} IS SHIELDED AT HOME`, '#ffd166', TOAST.result)
     }
+    // A new player's base and pockets are out of reach (server/plots.ts, `newcomerSafe`).
+    if (d.reason === 'newcomer') {
+      alerter(`${String(d.hitName).toUpperCase()} IS NEW HERE  ·  SAFE FOR NOW`, '#ffd166', TOAST.result)
+    }
     // Hit six times in three seconds: safe for a moment (server/combat.ts, `immuneNow`).
     if (d.reason === 'immune') {
       alerter(`${String(d.hitName).toUpperCase()} IS SAFE FOR 3S`, '#ffd166', TOAST.result)

@@ -57,6 +57,8 @@ type Base = {
   awayLosses?: number
   /** The `lastSeen` the count belongs to: a new departure starts a new count. */
   awayLossesSince?: number
+  /** Its owner has not bought a box or robbed anyone yet: see `newcomerSafe`. Copied from the profile. */
+  newcomer: boolean
 }
 /**
   Gear set down in a base and kept with it until somebody steps on it: a mine, or a trap's plate
@@ -116,6 +118,8 @@ type Profil = {
   firstCrateFloor?: boolean
   /** Set on a brand-new account only, until its first belt purchase: that one Basic Box costs 800 (shared/tutorial.ts). */
   firstBoxCheap?: boolean
+  /** Set on a brand-new account only, until its first purchase or theft: see `newcomerSafe`. */
+  newcomer?: boolean
   questDay?: number
   /*
     Les trois quetes tirees pour la journee, ECRITES au moment du tirage.
@@ -273,13 +277,14 @@ function publish(b: Base, ici?: Set<string>): void {
       sentry and crossing a prestige did not, so those two would have shown correctly until
       the owner logged off and then quietly reverted.
     */
-    const avant = `${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}`
+    const avant = `${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}`
     b.floorsBought = pr.floorsBought ?? 0
     b.rebirths = pr.rebirths ?? 0
     b.given = pr.given ?? 0
     b.received = pr.received ?? 0
     b.skin = pr.skin ?? 0
-    if (`${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}` !== avant) {
+    b.newcomer = pr.newcomer === true
+    if (`${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}` !== avant) {
       dirtyBases.add(b.address)
     }
   }
@@ -306,10 +311,47 @@ function publish(b: Base, ici?: Set<string>): void {
   c.skin = b.skin ?? 0
   c.sentries = totalCharges(b.sentryFloors)
   c.sentryFloors = [...b.sentryFloors]
+  c.newcomer = newcomerSafe(b.address)
 }
 
-type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[] }
-const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [] }
+/*
+  A new player cannot be robbed (founder, 1 Dec 2026).
+
+  Nothing protected them: a newcomer's one piece could be taken off its stand in the middle of the
+  tutorial, with its income and the price of their first box. So a brand-new account's shelves are
+  out of reach, a shot takes neither their own piece nor their coins, and the sign says so.
+
+  It ends by what THEY do, and the rule fits in one line: until they buy a first box or rob
+  somebody. Buying is the step after the economy is understood, and robbing is joining the game
+  everybody else is playing. Two clocks keep it from becoming a vault: the beginner's forty-five
+  minutes of play, and a day of absence, after which an abandoned base is a target like another.
+*/
+const NEWCOMER_AWAY_MS = 24 * 3600_000
+export function newcomerSafe(address: string): boolean {
+  const p = profiles.get(address)
+  const flag = p !== undefined ? p.newcomer === true : bases.get(address)?.newcomer === true
+  return flag && absenceDe(address) < NEWCOMER_AWAY_MS
+}
+export function endNewcomer(address: string, why: string): void {
+  const p = profiles.get(address)
+  if (p === undefined || p.newcomer !== true) return
+  p.newcomer = undefined
+  dirtyProfiles.add(address)
+  const b = bases.get(address)
+  if (b !== undefined) publish(b)
+  void room.send('newcomerOver', {}, { to: [address] })
+  log(`${nameOf(address)} can be robbed from now on (${why})`)
+}
+/** A day of absence passes with nobody acting on it: the sign follows. Called once a minute. */
+function refreshNewcomers(): void {
+  for (const b of bases.values()) {
+    const c = Plot.getOrNull(b.entity)
+    if (c !== null && c.newcomer !== newcomerSafe(b.address)) publish(b)
+  }
+}
+
+type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomer: boolean }
+const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false }
 /** The shopfront of a base its owner carries in hand (folded while empty): put back by `placeBase`. */
 const vitrineEnMain = new Map<string, Vitrine>()
 
@@ -349,7 +391,7 @@ function createBase(
   try {
   const e = engine.addEntity()
   Transform.create(e, { position: Vector3.create(x, 0, z) })
-  Plot.create(e, { floors: 1, rebirths: 0, index: 0, ownerId: address, ownerName: name, items: arrange(items), ownerPresent: false, lockedUntil: 0, fieldUntil: 0 })
+  Plot.create(e, { floors: 1, rebirths: 0, index: 0, ownerId: address, ownerName: name, items: arrange(items), ownerPresent: false, lockedUntil: 0, fieldUntil: 0, newcomer: false })
   syncEntity(e, [Plot.componentId, Transform.componentId])
   const b: Base = { address, name, items: [...items], x, z, entity: e, lastSeen, ...vitrine }
   bases.set(address, b)
@@ -728,7 +770,8 @@ function baseDepuisBlob(key: string, value: unknown): BaseBlob | null {
       vitrine: v.floorsBought === undefined ? null : {
         floorsBought: v.floorsBought, sentries: v.sentries ?? 0,
         sentryFloors: defensesDe(v), sentryTier: v.sentryTier ?? 0, vols: v.vols ?? 0,
-        rebirths: v.rebirths ?? 0, given: v.given ?? 0, received: v.received ?? 0, skin: v.skin ?? 0, mines: Array.isArray(v.mines) ? v.mines : []
+        rebirths: v.rebirths ?? 0, given: v.given ?? 0, received: v.received ?? 0, skin: v.skin ?? 0, mines: Array.isArray(v.mines) ? v.mines : [],
+        newcomer: v.newcomer === true
       }
     }
   } catch (e) {
@@ -745,7 +788,8 @@ async function lireBase(address: string): Promise<BaseBlob | null> {
 function vitrineDe(b: Base): Vitrine {
   return {
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier,
-    rebirths: b.rebirths, given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines
+    rebirths: b.rebirths, given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines,
+    newcomer: b.newcomer
   }
 }
 
@@ -753,7 +797,7 @@ function blobDeBase(b: Base): string {
   return JSON.stringify({
     name: b.name, items: b.items, lastSeen: b.lastSeen, x: b.x, z: b.z,
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, rebirths: b.rebirths,
-    given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines,
+    given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomer: b.newcomer,
     lockedUntil: Plot.getOrNull(b.entity)?.lockedUntil ?? 0,
     awayLosses: b.awayLosses ?? 0, awayLossesSince: b.awayLossesSince ?? 0
   })
@@ -809,6 +853,7 @@ export async function welcome(address: string): Promise<void> {
   if (stocke === null) profile.firstCrateFloor = true
   // One Basic Box at 800: a new account has it, and keeps it across visits until it is used.
   if (stocke === null || stocke.firstBoxCheap === true) profile.firstBoxCheap = true
+  if (stocke === null) profile.newcomer = true
   // Arriver, c'est agir: la production part tout de suite, la regle anti-AFK compte depuis ici.
   profile.agiA = Date.now()
   profiles.set(address, profile)
@@ -1065,6 +1110,11 @@ export function noteLockUse(address: string, until: number): void {
   if (p) { p.lockUsedUntil = until; dirtyProfiles.add(address) }
 }
 
+/** Whether this player has ever pressed their lock, on any visit. */
+export function hasUsedLock(address: string): boolean {
+  return profiles.get(address)?.lockUsedUntil !== undefined
+}
+
 export function lockCooldown(address: string): number {
   const p = profiles.get(address)
   if (!p || p.lockUsedUntil === undefined) return 0
@@ -1094,6 +1144,36 @@ export function etatPrevisible(address: string): RangementResultat {
   if (!prof) return 'plein'
   if (occupe(prof.items) >= openSlots(prof.floorsBought ?? 0)) return 'plein'
   return bases.has(address) ? 'expose' : 'en-stock'
+}
+
+/** The index counts what a thing IS, rarity and mutation; a trait is what happened to it. */
+function noteSeen(address: string, code: number): void {
+  const prof = profiles.get(address)
+  const seen = code % 1000
+  if (prof === undefined || (prof.vus ?? []).includes(seen)) return
+  prof.vus = [...(prof.vus ?? []), seen]
+  dirtyProfiles.add(address)
+}
+
+/**
+ * Exchange the piece standing at `slot` for `code`, in one write: the shelf is never seen empty
+ * in between, so nothing else can take the place. Returns the piece that stood there, or null
+ * when the pedestal holds nothing, in which case nothing has changed.
+ */
+export function exchangeItem(address: string, slot: number, code: number): number | null {
+  const b = bases.get(address)
+  if (b === undefined || !Number.isInteger(slot) || slot < 0 || slot >= b.items.length) return null
+  const old = b.items[slot]
+  if (old === VIDE) return null
+  noteSeen(address, code)
+  const shelf = [...b.items]
+  shelf[slot] = code
+  b.items = shelf
+  dirtyBases.add(address)
+  const prof = profiles.get(address)
+  if (prof !== undefined) { prof.items = [...shelf]; dirtyProfiles.add(address) }
+  publish(b)
+  return old
 }
 
 /**
@@ -1129,13 +1209,7 @@ export function etatPrevisible(address: string): RangementResultat {
 export function addItem(address: string, rarity: number, ou?: number): RangementResultat {
   const prof = profiles.get(address)
   const b = bases.get(address)
-
-  // The index counts what a thing IS, rarity and mutation; a trait is what happened to it.
-  const vu = rarity % 1000
-  if (prof !== undefined && !(prof.vus ?? []).includes(vu)) {
-    prof.vus = [...(prof.vus ?? []), vu]
-    dirtyProfiles.add(address)
-  }
+  noteSeen(address, rarity)
 
   if (b !== undefined) {
     const places = openSlots(prof?.floorsBought ?? b.floorsBought)
@@ -1207,7 +1281,7 @@ function todayKey(): number {
   derniere marche est un cadeau sur la base d'un autre; et compter les objets trouves confond
   celui qui debute avec celui qui joue mal.
 */
-const DEBUTANT_S = 45 * 60
+export const DEBUTANT_S = 45 * 60
 
 function estDebutant(p: Profil): boolean {
   return (p.playedS ?? 0) < DEBUTANT_S
@@ -2252,6 +2326,9 @@ export function crediter(address: string, montant: number): void {
   those sits one place further now. A player who was on buy stays on buy; a player who had
   finished stays finished. Players below 3 had not reached collect and go through it.
 
+  Version 3 adds the lock step at the end: a player who had finished stays finished, and one
+  who was on the last step of version 2 meets the lock after it.
+
   A profile with no index at all is placed from what it owns, as before: a base, then an
   item, then coins, which only a collect or a sale can have put there.
 */
@@ -2260,7 +2337,9 @@ export function tutorialStepOf(address: string): number {
   if (!p) return 0
   if (p.tuto !== undefined) {
     if (p.tutorialVersion !== TUTORIAL_VERSION) {
-      if (p.tuto >= stepIndex('collect')) p.tuto += 1
+      const from = p.tutorialVersion ?? 1
+      if (from < 2 && p.tuto >= stepIndex('collect')) p.tuto += 1
+      if (from < 3 && p.tuto >= stepIndex('lock')) p.tuto += 1
       p.tutorialVersion = TUTORIAL_VERSION
       dirtyProfiles.add(address)
     }
@@ -2352,11 +2431,14 @@ export function startPlots(): void {
   void (async () => { try { await loadBases() } finally { pret = true } })()
 
   let acc = 0
+  let sinceNewcomers = 0
   engine.addSystem((dt: number) => {
     acc += dt
     if (acc < 1) return
     const seconds = acc
     acc = 0
+    sinceNewcomers += seconds
+    if (sinceNewcomers >= 60) { sinceNewcomers = 0; refreshNewcomers() }
     const ici = presents()
     // Une seule passe sur les avatars, partagee par tous les profils: la chercher par joueur
     // rendait la boucle quadratique pour une donnee que le moteur donne d'un coup.

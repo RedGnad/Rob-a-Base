@@ -9,7 +9,7 @@ import { room } from '../shared/messages'
 import { log } from './log'
 import { rollCrateTier, rollCrate, rollMutation, meriteAnnonce, eventTheme } from './loot'
 import { tempoDuTapis } from './events'
-import { displayName, spend, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox } from './plots'
+import { displayName, spend, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox, endNewcomer } from './plots'
 import { beltPriceFor } from '../shared/tutorial'
 import { remettreEnMain, carriesFor } from './carry'
 import { stepDone, pushTutorial } from './onboarding'
@@ -162,6 +162,7 @@ export function startBelt(): void {
     // The one cheap box is used up by this purchase, on whatever step it was made: the client is told.
     if (price !== art.price) { takeFirstBox(a); pushTutorial(a) }
     stepDone(a, 'buy')
+    endNewcomer(a, 'bought a first box')
     advanceQuest(a, 'acheter')
     pushQuests(a)
     art.vendu = true

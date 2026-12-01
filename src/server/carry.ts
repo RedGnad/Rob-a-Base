@@ -11,8 +11,8 @@ import { room } from '../shared/messages'
 import { rarityOf, mutationDe } from '../shared/loot-table'
 import { log } from './log'
 import {
-  baseDe, removeItem, addItem, displayName, presents, positionOf, crediterVente,
-  advanceQuest, pushQuests, inReach, positionObjet, recordGift, storeAlert
+  baseDe, removeItem, addItem, exchangeItem, etatPrevisible, displayName, presents, positionOf, crediterVente,
+  advanceQuest, pushQuests, inReach, positionObjet, recordGift, storeAlert, newcomerSafe
 } from './plots'
 import { stepDone } from './onboarding'
 import { rompreCape } from './gear'
@@ -117,6 +117,25 @@ function shelvedBy(owner: string, where: string): void {
   if (where === 'expose') stepDone(owner, 'shelve')
 }
 
+/*
+  A player's own piece that has nowhere left to stand is sold to them, never deleted.
+
+  Swapping at a full base puts one of the owner's pieces in their hand with every pedestal taken.
+  A player who then leaves, or whose server restarts, holds a piece their base cannot take back:
+  the first case deleted it, the second left it stuck to their hand with nothing able to free it.
+  Its sale price is what the SELL button beside it was offering. The report they read on their
+  return says so (theft.ts, `AWAY_KIND.sold`). False when their profile is not in memory: the
+  caller then leaves things as they are.
+*/
+function sellForWantOfRoom(owner: string, code: number, why: string): boolean {
+  const gain = crediterVente(owner, code)
+  if (gain <= 0) return false
+  if (positionOf(owner) !== null) void room.send('sold', { gain, rarity: rarityOf(code) }, { to: [owner] })
+  else storeAlert(owner, { type: 'sold', byName: '', code })
+  log(`carry: ${displayName(owner)} had a ${rarityOf(code)} and no room for it, sold for ${gain} (${why})`)
+  return true
+}
+
 function rentrer(address: string, quoi: { code: number; origin: string }, pourquoi: string): void {
   const aLOrigine = addItem(quoi.origin, quoi.code)
   const chezOrigine = aLOrigine !== 'plein'
@@ -145,6 +164,8 @@ function rentrer(address: string, quoi: { code: number; origin: string }, pourqu
       log(`carry: ${displayName(address)} had nowhere to put a ${rarityOf(quoi.code)}, it is on the ground (${pourquoi})`)
       return
     }
+    // Their own piece, their own full base, and they have left: sold, as the next press would have.
+    if (quoi.origin === address && sellForWantOfRoom(address, quoi.code, pourquoi)) return
     // Only when we do not even know where they were standing is it truly gone.
     void room.send('carryResult', {
       ok: false, reason: `${pourquoi}, and there was nowhere left to put it`,
@@ -222,6 +243,8 @@ export function hitCarrier(address: string, force: number): 'rien' | 'ebranle' |
   if (e === undefined) return 'rien'
   const c = Carried.getMutableOrNull(e)
   if (c === null) return 'rien'
+  // A newcomer's own piece stays in their hands, whatever hit them: a round, a bomb or a mine.
+  if (c.origin === address && newcomerSafe(address)) return 'rien'
   c.grip -= force
   if (c.grip > 0) return 'ebranle'
   /*
@@ -388,6 +411,50 @@ export function startCarry(): void {
   })
 
   /*
+    A full base is not a dead end (V1 scope, founder, 1 Dec 2026).
+
+    Every pedestal taken and a stolen piece in hand: placing was refused, selling was refused
+    because stolen goods are not sold from the hand, and the only thing left was DROP, which gave
+    the piece back. The swap keeps that rule whole. The stolen piece has been walked home and goes
+    on the shelf like any other; what comes off the shelf is the owner's, so the SELL button that
+    already stands beside their own piece applies to it, and so do the fuser, the next storey and
+    the same press again, which undoes it.
+
+    The client proposes a pedestal, the server decides the storey, as for placing down.
+  */
+  room.onMessage('swapItem', (d, ctx) => {
+    const a = ctx?.from?.toLowerCase()
+    if (!a) return
+    const refuse = (reason: string): void => {
+      void room.send('carryResult', { ok: false, reason, rarity: 0, mutation: 0 }, { to: [a] })
+    }
+    const e = portes.get(a)
+    const c = e === undefined ? null : Carried.getOrNull(e)
+    if (c === null) { refuse('you are not carrying anything'); return }
+    const p = positionOf(a)
+    if (p === null) return
+    const b = baseDe(a)
+    const t = b === undefined ? null : Transform.getOrNull(b.entity)
+    if (b === undefined || t === null) { refuse('you have no base'); return }
+    if (Math.hypot(p.x - t.position.x, p.z - t.position.z) > PLACE_RANGE) { refuse('get closer to your base'); return }
+    const slot = d?.slot
+    const storey = Math.max(0, Math.round(p.y / FLOOR_HEIGHT))
+    if (!Number.isInteger(slot) || Math.floor(slot / SLOTS_PER_FLOOR) !== storey) { refuse('not on this floor'); return }
+
+    // Read before releasing: `c` is the component's own value and `lacher` destroys the entity.
+    const code = c.code, origin = c.origin, lifted = c.repris
+    const old = exchangeItem(a, slot, code)
+    if (old === null) { refuse('nothing stands there'); return }
+    lacher(a)
+    poser(a, old, a, true)
+    void room.send('carryResult', { ok: true, reason: 'swapped', rarity: rarityOf(old), mutation: mutationDe(old) }, { to: [a] })
+    // The same credit as placing it on a free pedestal, and none for a piece off one's own shelf.
+    if (!lifted) { advanceQuest(a, 'poser'); pushQuests(a); stepDone(a, 'shelve') }
+    if (origin !== a) landedHook(a, code)
+    log(`carry: ${displayName(a)} swapped a ${rarityOf(code)} in for their ${rarityOf(old)} on floor ${storey + 1}`)
+  })
+
+  /*
     Selling from the hand, because the shelf is no longer where a decision gets made.
 
     The resale used to hang off the two-step selection that carrying replaced. It belongs
@@ -462,6 +529,11 @@ export function startCarry(): void {
         // If home cannot take it back it stays on the floor rather than evaporating.
         const ou = addItem(d.origin, d.code)
         if (ou === 'plein') {
+          // Its owner put it there and has left: nobody is coming for it, and the floor does not outlive the server.
+          if (d.droppedBy === d.origin && !ici.has(d.origin) && sellForWantOfRoom(d.origin, d.code, 'left on the floor')) {
+            engine.removeEntity(e)
+            continue
+          }
           const m = DroppedItem.getMutableOrNull(e)
           if (m !== null) m.untilMs = now + LOOT_ITEM_LIFETIME_MS
           continue
@@ -509,7 +581,10 @@ export function startCarry(): void {
       const c = Carried.getOrNull(e)
       if (c === null) { portes.delete(a); continue }
       if (!ici.has(a)) { forcerLacher(a, 'you left'); continue }
-      if (now - c.sinceMs > CARRY_TIMEOUT_MS) forcerLacher(a, 'you held it too long')
+      if (now - c.sinceMs <= CARRY_TIMEOUT_MS) continue
+      // Their own piece with no pedestal to go back to: the timeout would only throw it on the floor.
+      if (c.origin === a && etatPrevisible(a) === 'plein') continue
+      forcerLacher(a, 'you held it too long')
     }
 
     /*
@@ -540,7 +615,11 @@ export function startCarry(): void {
       orphelins.add(id)
       if (!orphelinsVus.has(id)) continue
       const home = addItem(c.origin, c.code)
-      if (home === 'plein') continue
+      if (home === 'plein') {
+        // The holder's own piece and their own full base: no later second will find it a place.
+        if (c.origin === c.holder && sellForWantOfRoom(c.origin, c.code, 'found in nobody\'s hands')) engine.removeEntity(e)
+        continue
+      }
       shelvedBy(c.origin, home)
       log(`carry: an orphaned ${rarityOf(c.code)} was found in nobody's hands and sent home`)
       engine.removeEntity(e)

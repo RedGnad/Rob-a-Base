@@ -12,7 +12,8 @@ import { poseView } from './pose'
 import { TOAST } from './theme'
 import { setSfx, replay } from './sfx'
 import { cue } from './ui-kit'
-import { REVENGE_MS, PENDING_CAP_S } from '../shared/schemas'
+import { REVENGE_MS, PENDING_CAP_S, OFFLINE_RATE } from '../shared/schemas'
+import { spokenDuration } from '../shared/duration'
 
 export const theftView = {
   alertes: [] as Array<{ id: number; t: string; c: string; ne: number; until: number; keep: boolean }>,
@@ -40,6 +41,8 @@ export const theftView = {
   basePosee: false,
   /** True once the server has answered at all: `basePosee` means nothing before it. */
   walletRecu: false,
+  /** When this player last learnt of a theft in their base, this session; 0 when they have not. The next goal reads it. */
+  robbedAt: 0,
   lockSec: 0,
   canRecover: false,
   floorPrice: 0,
@@ -130,10 +133,10 @@ export function alerterEnFile(texte: string, color: string, durationMs: number =
   through `offlineTaker` when it is already up, and reads `lastOffline` and calls `unqueue`
   when it opens second.
 */
-let lastOffline = { gain: 0, capped: false, at: 0 }
-export function lastOfflineAnnounce(): { gain: number; capped: boolean; at: number } { return lastOffline }
-let offlineTaker: ((gain: number, capped: boolean) => boolean) | null = null
-export function takeOfflineAnnounce(fn: (gain: number, capped: boolean) => boolean): void { offlineTaker = fn }
+let lastOffline = { gain: 0, capped: false, awaySec: 0, at: 0 }
+export function lastOfflineAnnounce(): { gain: number; capped: boolean; awaySec: number; at: number } { return lastOffline }
+let offlineTaker: ((gain: number, capped: boolean, awaySec: number) => boolean) | null = null
+export function takeOfflineAnnounce(fn: (gain: number, capped: boolean, awaySec: number) => boolean): void { offlineTaker = fn }
 /** Withdraw the toasts that start with `prefix`, queued or showing: a screen says it instead. */
 export function unqueue(prefix: string): void {
   for (let i = file.length - 1; i >= 0; i--) if (file[i].t.startsWith(prefix)) file.splice(i, 1)
@@ -267,6 +270,7 @@ export function setupTheft(): void {
     */
     if (d.payback) alerterEnFile(`THAT WAS ${d.byName.toUpperCase()}'S REVENGE`, '#ffd166', TOAST.event)
     else alerterEnFile(`REVENGE OPEN ON ${d.byName.toUpperCase()}  ·  ${Math.round(REVENGE_MS / 3_600_000)}h`, '#ff6b6b', TOAST.event)
+    theftView.robbedAt = Date.now()
     replay(sonneur)
     console.log(`[CLIENT] VOL SUBI: ${d.byName} -> ${r.name}`)
   })
@@ -359,6 +363,18 @@ export function setupTheft(): void {
     theftView.stealing = false
     alerter(`STEAL FAILED: ${d.reason.toUpperCase()}`, '#ff6b6b', TOAST.result)
   })
+  room.onMessage('robberyStopped', (d) => {
+    const name = d.byName.toUpperCase()
+    // The live plate has just become untrue: it goes, and what happened takes its place.
+    unqueue(`${name} IS ROBBING YOU`)
+    const line = d.how === 2 ? `${name} DROPPED YOUR ${rarity(d.rarity).name.toUpperCase()}  ·  go get it`
+      : d.how === 1 ? `${name} GAVE UP  ·  nothing taken`
+      : `${d.mine ? 'YOU' : d.stopper.toUpperCase()} STOPPED ${name}  ·  nothing taken`
+    alerter(line, '#4dd2ff', TOAST.warning, true)
+  })
+  room.onMessage('newcomerOver', () => {
+    alerterEnFile('YOUR SHELVES CAN BE ROBBED NOW', '#ffd166', TOAST.event)
+  })
   room.onMessage('beingRobbed', (d) => {
     alerter(`${d.byName.toUpperCase()} IS ROBBING YOU`, '#ff6b6b', Math.min(TOAST.event, Math.max(TOAST.warning, d.restantMs)), false)
   })
@@ -402,9 +418,9 @@ export function setupTheft(): void {
       // "banked" et non "earned": depuis le 7 Sep cette somme porte AUSSI la cagnotte laissee a
       // la deconnexion, donc elle couvre la fin de la session precedente autant que l'absence.
       // Un mot qui decrit ou l'argent etait, pas quand il a ete produit, est vrai des deux.
-      lastOffline = { gain: d.offlineGain, capped: d.offlineCapped, at: Date.now() }
-      // The away report, when it is up, says the sum on its own screen (away.tsx).
-      if (offlineTaker === null || !offlineTaker(d.offlineGain, d.offlineCapped)) {
+      lastOffline = { gain: d.offlineGain, capped: d.offlineCapped, awaySec: d.offlineSec, at: Date.now() }
+      // The return screen says the sum, when it is up or when the absence is long enough to open it (away.tsx).
+      if (offlineTaker === null || !offlineTaker(d.offlineGain, d.offlineCapped, d.offlineSec)) {
         alerterEnFile(`WELCOME BACK  ·  +${formatIncome(d.offlineGain)} banked`, '#ffd166', TOAST.event)
         if (d.offlineCapped) alerterEnFile('SILO FULL  ·  build another', '#ffd166', TOAST.event)
       }
@@ -504,7 +520,7 @@ export function setupTheft(): void {
 
   room.onMessage('siloBought', (d) => {
     cue('till.wav', 0.7)
-    alerter(`SILO ${d.silos}  ·  ${Math.round(d.capS / 60)} min banked while away`, '#4dd2ff', TOAST.result)
+    alerter(`SILO ${d.silos}  ·  earns ${spokenDuration(d.capS / OFFLINE_RATE)} while away`, '#4dd2ff', TOAST.result)
     console.log(`[CLIENT] silo ${d.silos} achete pour ${d.cost}, plafond ${d.capS}s`)
   })
 

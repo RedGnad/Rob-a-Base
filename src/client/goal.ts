@@ -1,0 +1,88 @@
+import { engine } from '@dcl/sdk/ecs'
+import { Plot, SLOTS_PER_FLOOR, MAX_FLOORS, SENTRY_TIERS, prixParCharge, occupe } from '../shared/schemas'
+import { rarity, formatIncome } from '../shared/loot-table'
+import { theftView, myClientAddress } from './theft'
+import { tutoView } from './tutorial'
+
+/*
+  THE NEXT GOAL, named in one place (V1 scope, founder, 1 Dec 2026).
+
+  Once the ground floor is full there is one thing worth saving for, and nothing on screen named
+  it: the price sat in the shop, behind a menu. A lower price alone does not help a player who
+  keeps buying boxes (simulated: 40 minutes to the second storey at 800,000, 36 at 200,000); what
+  helps is seeing the storey and how far it is. The return screen names it too, so coming back
+  starts with something to do.
+
+  The goal is the next storey, or the next prestige when the storey waits for it. `ready` is the
+  server's own rule read from the wallet, so a goal that says READY is one the server will sell.
+
+  After a theft, and until a sentry stands in the base, the goal is the first sentry: the moment a
+  player wants a defence is the moment they have just lost something, and nothing but the shop's
+  DEFEND family ever named one (founder, 1 Dec 2026). It is the cheapest tier at the shop's own
+  price, and the floor comes back as soon as it is armed.
+*/
+export type Goal = { kind: 'guard' | 'floor' | 'prestige'; title: string; have: number; need: number; ready: boolean; missing: string }
+
+/** My own base as the world shows it: its storeys, its pieces, its charges, and whether a pedestal is free. */
+function myBase(): { floors: number; pieces: number; sentries: number; full: boolean } | null {
+  const me = myClientAddress()
+  for (const [, p] of engine.getEntitiesWith(Plot)) {
+    if (p.ownerId.toLowerCase() !== me) continue
+    const pieces = occupe(p.items)
+    return { floors: p.floors, pieces, sentries: p.sentries, full: pieces >= p.floors * SLOTS_PER_FLOOR }
+  }
+  return null
+}
+
+export function nextGoal(): Goal | null {
+  if (!theftView.walletRecu || !theftView.basePosee) return null
+  const base = myBase()
+  if (base === null) return null
+  const have = theftView.coins
+  if (theftView.robbedAt > 0 && base.sentries === 0) {
+    const tier = SENTRY_TIERS[0]
+    const need = prixParCharge(base.pieces === 0 ? 0 : theftView.income / base.pieces, 0) * tier.charges
+    return { kind: 'guard', title: `ARM A ${tier.name}`, have, need, ready: have >= need, missing: '' }
+  }
+  if (base.floors < MAX_FLOORS && theftView.floorPrice > 0 && theftView.prestige >= theftView.floorNeedsPrestige) {
+    const need = theftView.floorPrice
+    return { kind: 'floor', title: `FLOOR ${base.floors + 1}`, have, need, ready: have >= need, missing: '' }
+  }
+  if (theftView.nextPrestige <= 0) return null
+  const need = theftView.nextPrestige
+  const rare = theftView.bestRarity >= theftView.minRarity
+  return {
+    kind: 'prestige', title: `PRESTIGE ${theftView.prestige + 1}`, have, need,
+    ready: have >= need && rare,
+    missing: rare ? '' : `needs a ${rarity(theftView.minRarity).name}`
+  }
+}
+
+/*
+  On the HUD the goal takes the step chip's own place, and only when it is the question: the
+  tutorial is over, and either the shelves are full, so nothing else can grow, or it can be
+  bought now. The chip and the goal are never up together, so the column is never taller.
+*/
+export function hudGoal(): Goal | null {
+  const now = Date.now()
+  // The column asks for its height row by row, several times a frame: the bases are walked once a quarter second.
+  if (now - cachedAt >= CACHE_MS) { cachedAt = now; cached = computeHudGoal() }
+  return cached
+}
+const CACHE_MS = 250
+let cachedAt = 0
+let cached: Goal | null = null
+function computeHudGoal(): Goal | null {
+  if (tutoView.etape < tutoView.total) return null
+  const goal = nextGoal()
+  if (goal === null) return null
+  return goal.ready || goal.kind === 'guard' || myBase()?.full === true ? goal : null
+}
+
+/** One line: the title, then how far, or what is missing, or that it can be bought. */
+export function goalText(goal: Goal): string {
+  if (goal.ready) return `${goal.title}  ·  READY IN THE SHOP`
+  if (goal.have >= goal.need && goal.missing !== '') return `${goal.title}  ·  ${goal.missing}`
+  return `${goal.title}  ·  ${formatIncome(goal.have)} / ${formatIncome(goal.need)}`
+}
+export function goalPct(goal: Goal): number { return Math.min(100, (goal.have / Math.max(1, goal.need)) * 100) }

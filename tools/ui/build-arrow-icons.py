@@ -1,5 +1,5 @@
 """
-The six arrow icons, redrawn around THE client's own arrow.
+The seven arrow icons, redrawn around THE client's own arrow.
 
 Why this file exists. Our arrows were a rounded rectangle topped by a sharp-cornered triangle,
 drawn in `build-hud-icon.js`. The client's own touch pad, on the SAME arc and a few pixels from
@@ -25,6 +25,7 @@ runs the chain in the right order.
 Run: node tools/ui/build-hud-icon.js && python3 tools/ui/build-arrow-icons.py
 """
 import os
+import sys
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,6 +56,10 @@ ICONS = {
                    bars=[(0.5, 0.90, 0.35, 0.045), (0.5, 0.10, 0.35, 0.045)]),
     'outbid': dict(heading='up',    box=(0.255, 0.06, 0.745, 0.58),
                    bars=[(0.5, 0.715, 0.245, 0.058), (0.5, 0.865, 0.245, 0.058)]),
+    # PLACE and PICK UP at once, over the same shelf: one piece goes down, the other comes up
+    # (V1 scope, 1 Dec 2026). The shelf under both is what tells it from a pair of plain arrows.
+    'swap':   dict(arrows=[('down', (0.10, 0.08, 0.48, 0.74)), ('up', (0.52, 0.08, 0.90, 0.74))],
+                   bars=[(0.5, 0.90, 0.40, 0.055)]),
 }
 
 
@@ -85,19 +90,21 @@ def draw(name, colour):
         d.rounded_rectangle(
             [(cx - hw) * big, (cy - hh) * big, (cx + hw) * big, (cy + hh) * big],
             radius=RADIUS * big, fill=colour)
-    x0, y0, x1, y1 = spec['box']
-    bw, bh = round((x1 - x0) * big), round((y1 - y0) * big)
-    m = arrow(spec['heading'], bw, bh)   # stretched: `m` fills the box exactly
-    ink = Image.new('RGBA', m.size, colour)
-    ink.putalpha(m)
-    im.alpha_composite(ink, (round(x0 * big) + (bw - m.width) // 2,
-                             round(y0 * big) + (bh - m.height) // 2))
+    for heading, (x0, y0, x1, y1) in spec.get('arrows', [(spec.get('heading'), spec.get('box'))]):
+        bw, bh = round((x1 - x0) * big), round((y1 - y0) * big)
+        m = arrow(heading, bw, bh)   # stretched: `m` fills the box exactly
+        ink = Image.new('RGBA', m.size, colour)
+        ink.putalpha(m)
+        im.alpha_composite(ink, (round(x0 * big) + (bw - m.width) // 2,
+                                 round(y0 * big) + (bh - m.height) // 2))
     return im.resize((N, N), Image.LANCZOS)
 
 
 if __name__ == '__main__':
+    # Names on the command line draw those alone: a full run is not byte for byte (build-icons.sh).
+    wanted = sys.argv[1:] or list(ICONS)
     for family, colour in (('icon', WHITE), ('encre', NAVY)):
-        for name in ICONS:
+        for name in wanted:
             f = f'{family}-{name}.png'
             draw(name, colour).save(os.path.join(OUT, f), optimize=True)
             print(f'wrote {f}')

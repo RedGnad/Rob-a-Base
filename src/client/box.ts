@@ -664,7 +664,7 @@ function myBasePosition(): Vector3 | null {
   return null
 }
 
-function maBasePleine(): boolean {
+export function maBasePleine(): boolean {
   const me = getPlayer()
   if (me === null) return false
   const a = me.userId.toLowerCase()

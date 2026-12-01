@@ -57,6 +57,14 @@ export const MESSAGES = {
   stealFailed: Schemas.Map({ reason: Schemas.String }),
   /** server -> the victim, live: someone is taking something right now. */
   beingRobbed: Schemas.Map({ byName: Schemas.String, rarity: Schemas.Int, restantMs: Schemas.Int }),
+  /**
+   * server -> the owner, and the shooter when it is somebody else: a robbery ended without the
+   * item. `how`: 0 a shot cut it, 1 the thief gave up or left, 2 a shot knocked the piece out of
+   * the thief's hands on the way. `mine`: the reader fired that shot.
+   */
+  robberyStopped: Schemas.Map({ byName: Schemas.String, how: Schemas.Int, stopper: Schemas.String, mine: Schemas.Boolean, rarity: Schemas.Int }),
+  /** server -> a new player: the protection of the first minutes has ended. */
+  newcomerOver: Schemas.Map({}),
 
   /** client -> server: I raised or lowered my weapon. */
   aim: Schemas.Map({ on: Schemas.Boolean, arme: Schemas.Int }),
@@ -93,6 +101,8 @@ export const MESSAGES = {
   /* Carry: lift one out of a base, put the one you hold into a base, or let go of it. */
   pickUp: Schemas.Map({ slot: Schemas.Int }),
   placeDown: Schemas.Map({ ownerId: Schemas.String, slot: Schemas.Int }),
+  /** Put the held piece on a taken pedestal of one's own base; the piece that stood there lands in the hand. */
+  swapItem: Schemas.Map({ slot: Schemas.Int }),
   dropCarried: Schemas.Map({}),
   sellCarried: Schemas.Map({}),
   /** Seconds left before the play-time crate, or -1 once it has been given. */
@@ -179,8 +189,8 @@ export const MESSAGES = {
   /**
    * server -> a returning player: everything that happened to their base while they were away,
    * oldest first, in one message so the client can show it as one screen. `kinds`: 0 theft,
-   * 1 sentry, 2 trap, 3 gift, 4 a theft that was the thief's revenge. `ids` is the other
-   * player's address when known, `codes` the item.
+   * 1 sentry, 2 trap, 3 gift, 4 a theft that was the thief's revenge, 5 a piece they were holding
+   * when they left a full base, sold. `ids` is the other player's address when known, `codes` the item.
    */
   awayReport: Schemas.Map({ kinds: Schemas.Array(Schemas.Int), names: Schemas.Array(Schemas.String), ids: Schemas.Array(Schemas.String), codes: Schemas.Array(Schemas.Int) }),
   thiefPenalty: Schemas.Map({ ms: Schemas.Int }),

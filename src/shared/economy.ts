@@ -148,12 +148,23 @@ export function fusionCost(rarity: number, inputIncome: number, expectedMut: num
  * the genre's, not a steeper one.
  */
 export const FLOOR_BASE_PRICE = 800_000
+/**
+ * The first storey a player ever buys, priced apart from the ladder (V1 scope, founder, 1 Dec 2026).
+ *
+ * The V1 scope asks for a first meaningful upgrade within an initial session. At the ladder's own
+ * 800,000 a player who fills the ground floor and then saves got there in 32 minutes (median of
+ * 6,000 simulated accounts, no theft, gift, rush or crowd), against a typical session of 15. At
+ * 200,000 the same player gets there in 14. Only this storey moves: from the third one up the
+ * ladder still starts at `FLOOR_BASE_PRICE`.
+ */
+export const FIRST_FLOOR_PRICE = 200_000
 /** 1.15 per unit of production, the genre's rate, times the six slots a floor grants. */
 export const FLOOR_PRICE_GROWTH = Math.pow(1.15, 6)
 
 /** Cost of reaching `targetFloor`, which is 2 or more. */
 export function floorCost(targetFloor: number): number {
   if (targetFloor <= 1) return 0
+  if (targetFloor === 2) return FIRST_FLOOR_PRICE
   return Math.round(FLOOR_BASE_PRICE * Math.pow(FLOOR_PRICE_GROWTH, targetFloor - 2))
 }
 

@@ -87,7 +87,7 @@ export const WelcomePanel = () => {
         </UiEntity>
         <Label
           uiTransform={{ width: '100%', height: 44 }}
-          value="EARN. STEAL. DEFEND. Top the records board."
+          value="Build a base. Collect loot. Earn coins. Rob the others."
           fontSize={TYPE.body} color={C.bonus} textAlign="middle-center" />
         {/* Shorter by thirteen characters, so it holds one line on the phone's wider font
             instead of leaving "it." alone on a second one; and a box for two lines anyway. */}
