@@ -1,6 +1,7 @@
 import { engine, AssetLoad } from '@dcl/sdk/ecs'
 import { CRATES } from '../shared/loot-table'
 import { EVENT_THEMES } from '../shared/schemas'
+import { FESTIVE } from '../shared/festive'
 
 /*
   The models the world shows within the first minute, asked for at once.
@@ -49,6 +50,7 @@ const FIRST_MINUTE: string[] = [
   'assets/toy/sentry-foot.glb', 'assets/toy/sentry-head.glb',
   // The gold steps: a piece put down mid-game may be the first to need its own.
   ...[1, 2, 3, 4].map((n) => `assets/toy/podium-${n}.glb`),
+  ...(FESTIVE ? [53, 56, 66, 75].map((lid) => `assets/toy/ribbon-${lid}.glb`) : []),
   // Les tapis de rush: derives de la table des themes plutot qu'ecrits a la main, pour qu'un
   // onzieme rush ajoute demain ne puisse pas etre oublie ici.
   ...EVENT_THEMES.map((t) => `assets/textures/mat-rush-${t.theme}.png`)

@@ -1,3 +1,4 @@
+import { FESTIVE } from '../shared/festive'
 import { GltfNodeModifiers, TextureWrapMode, engine, Transform, GltfContainer, MeshRenderer, MeshCollider, Material, PBMaterial_PbrMaterial, ColliderLayer, Entity } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector2, Vector3, Quaternion } from '@dcl/sdk/math'
 import { CENTER, SCENE_SIDE, EDGE_MARGIN, FUSION_POS, MAX_FLOORS, FLOOR_HEIGHT } from '../shared/schemas'
@@ -101,6 +102,20 @@ function pose(src: string, x: number, y: number, z: number, sc: number, ry: numb
 /** The carpet's width, taken from the reference's own render: about a third of a base. */
 const LARGEUR_RUE = 6
 
+/** One garland per wall, hung under the frieze: one shared file, four bodies. Festive builds only. */
+const GARLAND_Y = 8.3
+/** From the venue's edge to the wall's inner face, and a hand more. */
+const GARLAND_IN = 2.2
+function hangGarlands(): void {
+  const mid = SCENE_SIDE / 2, far = SCENE_SIDE - GARLAND_IN
+  const walls: Array<[number, number, number]> = [[mid, GARLAND_IN, 0], [mid, far, 180], [GARLAND_IN, mid, 90], [far, mid, 270]]
+  for (const [x, z, yaw] of walls) {
+    const e = engine.addEntity()
+    Transform.create(e, { position: Vector3.create(x, GARLAND_Y, z), rotation: Quaternion.fromEulerDegrees(0, yaw, 0) })
+    GltfContainer.create(e, { src: 'assets/Models/garland.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  }
+}
+
 export function setupDecor(): void {
   /*
     The rampart: the horizon of the whole game, in ONE object.
@@ -122,6 +137,7 @@ export function setupDecor(): void {
     visibleMeshesCollisionMask: ColliderLayer.CL_PHYSICS | ColliderLayer.CL_POINTER,
     invisibleMeshesCollisionMask: ColliderLayer.CL_NONE
   })
+  if (FESTIVE) hangGarlands()
 
   /*
     The rampart goes on up, unseen, past the top of the tallest base (founder, 19 Nov 2026).

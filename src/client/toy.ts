@@ -2,6 +2,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { Animator, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
 import { crate, mutation, rarityOf, mutationDe, crateImage, valueStep } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
+import { FESTIVE } from '../shared/festive'
 import { FLOOR_HEIGHT } from '../shared/schemas'
 import { Quaternion, Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { HUE } from './theme'
@@ -982,7 +983,7 @@ export function clearShape(parent: Entity): void {
  * a light on the belt. `chauffe` is how far along a smash it is: the whole crate heats up.
  * The artist's `crate-<id>.glb` replaces all of it through the same mount as the toys.
  */
-type Caisse = { halo: Entity | null; crateId: number; chaud: number }
+type Caisse = { halo: Entity | null; ribbon: Entity | null; crateId: number; chaud: number }
 const caisses = new Map<Entity, Caisse>()
 
 /*
@@ -1007,6 +1008,15 @@ const caisses = new Map<Entity, Caisse>()
 const CRATE_TOP = [0.53, 0.53, 0.53, 0.56, 0.66, 0.75]
 export function crateTop(crateId: number): number { return CRATE_TOP[crate(crateId).tier] ?? 0.52 }
 
+/** A ribbon round the crate, festive builds only: one shared file per lid (tools/model/build-festive.py). */
+function wrapCrate(racine: Entity, crateId: number): Entity {
+  const e = engine.addEntity()
+  Transform.create(e, { parent: racine })
+  const lid = [53, 53, 53, 56, 66, 75][crate(crateId).tier] ?? 53
+  GltfContainer.create(e, { src: `${TOY_DIR}ribbon-${lid}.glb`, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  return e
+}
+
 export function caisse(racine: Entity, crateId: number, chauffe = 0, avecHalo = true): void {
   const c = crate(crateId)
   const theme = c.theme >= 0 ? mutation(c.theme).color : null
@@ -1021,7 +1031,7 @@ export function caisse(racine: Entity, crateId: number, chauffe = 0, avecHalo = 
     */
     MeshRenderer.setBox(racine)
     Material.setPbrMaterial(racine, plastic(c.color))
-    k = { halo: eclaire && avecHalo ? part(racine, Vector3.create(0, -0.52, 0), Vector3.Zero(), 'cyl') : null, crateId, chaud: -1 }
+    k = { halo: eclaire && avecHalo ? part(racine, Vector3.create(0, -0.52, 0), Vector3.Zero(), 'cyl') : null, ribbon: FESTIVE ? wrapCrate(racine, crateId) : null, crateId, chaud: -1 }
     caisses.set(racine, k)
   }
   remonter(racine, `crate-${crateId}.glb`)
@@ -1125,6 +1135,7 @@ export function clearCrate(racine: Entity): void {
   const k = caisses.get(racine)
   if (k === undefined) return
   if (k.halo !== null) engine.removeEntity(k.halo)
+  if (k.ribbon !== null) engine.removeEntity(k.ribbon)
   demonter(racine)
   caisses.delete(racine)
 }

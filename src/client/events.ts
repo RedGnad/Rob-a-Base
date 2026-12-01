@@ -9,6 +9,7 @@ import { alerterEnFile } from './theft'
 import { plastic, TOY } from './toy'
 import { TOAST } from './theme'
 import { startRushAir, stopRushAir } from './vfx'
+import { FESTIVE, SNOW_GROUND } from '../shared/festive'
 
 /**
  * What an event looks like, which is the part that makes it one.
@@ -255,6 +256,17 @@ export function setEventFloor(entity: Entity, base: string): void { sol = entity
  * (tester, 28 Aug). Same recipe as the event mats, a fraction of their contrast.
  */
 export function groundMaterial(hex: string): PBMaterial_PbrMaterial {
+  if (FESTIVE) {
+    // A little of its own light: white in full sun still reads grey on this venue without it.
+    return {
+      ...plastic(SNOW_GROUND), roughness: 1, emissiveColor: Color3.fromHexString(SNOW_GROUND), emissiveIntensity: 0.4,
+      texture: Material.Texture.Common({
+        src: 'assets/textures/mat-snow.png',
+        wrapMode: TextureWrapMode.TWM_REPEAT,
+        tiling: Vector2.create(SCENE_SIDE / SNOW_TILE, SCENE_SIDE / SNOW_TILE)
+      })
+    }
+  }
   return {
     ...plastic(hex), roughness: 0.9,
     texture: Material.Texture.Common({
@@ -292,6 +304,8 @@ const MAILLE_SOL = 8
 */
 /** The resting checker: two 2 m tiles per repeat, the genre's stride-sized grain. */
 const MAILLE_HERBE = 4
+/** Metres per repeat of the snow: drifts a stride or two long. */
+const SNOW_TILE = 12
 
 export function setupEvents(): void {
   /*

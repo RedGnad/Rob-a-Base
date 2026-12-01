@@ -1,3 +1,4 @@
+import { FESTIVE } from '../shared/festive'
 import { engine, Entity, Transform, ParticleSystem, PBParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState, PBParticleSystem_SimulationSpace } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { crate } from '../shared/loot-table'
@@ -69,7 +70,7 @@ type Channel = 'steal' | 'crate' | 'zap' | 'fuse' | 'boss' | 'steam'
   quarters of the sprite, but only the core reads: 11% of its pixels are lit, and the first
   captures lost the Basic, Good and Rare openings entirely at five metres).
 */
-type Sprite = 'star' | 'puff' | 'flame' | 'ring' | 'streak' | 'swirl'
+type Sprite = 'star' | 'puff' | 'flame' | 'ring' | 'streak' | 'swirl' | 'flake'
 
 const SPRITES: Record<Sprite, { src: string; spark: number }> = {
   star: { src: 'assets/textures/fx-star.png', spark: 3 },
@@ -77,7 +78,9 @@ const SPRITES: Record<Sprite, { src: string; spark: number }> = {
   flame: { src: 'assets/textures/fx-flame.png', spark: 1 / 0.51 },
   ring: { src: 'assets/textures/fx-ring.png', spark: 1 / 0.72 },
   streak: { src: 'assets/textures/fx-streak.png', spark: 1 / 0.69 },
-  swirl: { src: 'assets/textures/fx-swirl.png', spark: 1 / 0.8 }
+  swirl: { src: 'assets/textures/fx-swirl.png', spark: 1 / 0.8 },
+  // A solid dot: the puff is half transparent and read as grey ash on the sky (capture, 1 Dec 2026).
+  flake: { src: 'assets/textures/fx-flake.png', spark: 1 / 0.8 }
 }
 
 type Shot = {
@@ -324,6 +327,8 @@ type Weather = {
   sprite?: Sprite
 }
 
+/** Not a mutation: the weather of a festive build at rest. */
+const SNOW = 100
 const WEATHER: Record<number, Weather> = {
   1: { rate: 54, life: 5, size: [0.08, 0.16], end: 0.8, gravity: 0.05, from: 'sky', colors: ['#ffffff', '#ffd700'] },
   5: { rate: 42, life: 3.2, size: [0.2, 0.38], end: 0.2, gravity: -0.06, from: 'ground', glow: true, colors: ['#ffb300', '#ff5722'], fade: '#b3261e', sprite: 'flame' },
@@ -334,7 +339,9 @@ const WEATHER: Record<number, Weather> = {
   10: { rate: 38, life: 3, size: [0.3, 0.55], end: 0.5, gravity: -0.09, from: 'ground', glow: true, colors: ['#ffffff', '#ffe9a8'], sprite: 'streak' },
   11: { rate: 54, life: 4.5, size: [0.1, 0.2], end: 0.9, gravity: 0.1, from: 'sky', colors: ['#ffee00', '#ff00ff'], fade: '#00ffff' },
   12: { rate: 80, life: 1.6, size: [0.3, 0.6], end: 0.6, gravity: 0.45, from: 'sky', glow: true, colors: ['#00e5ff', '#9ff6ff'], sprite: 'streak' },
-  13: { rate: 29, life: 4, size: [0.35, 0.6], end: 1.5, gravity: -0.01, from: 'air', colors: ['#86ffd0', '#e6fff6'], sprite: 'puff' }
+  13: { rate: 29, life: 4, size: [0.35, 0.6], end: 1.5, gravity: -0.01, from: 'air', colors: ['#86ffd0', '#e6fff6'], sprite: 'puff' },
+  // Snow between rushes, festive builds only (shared/festive.ts): sparse, since it never stops.
+  [SNOW]: { rate: 34, life: 6, size: [0.09, 0.17], end: 1, gravity: 0.025, from: 'sky', glow: true, colors: ['#ffffff', '#f2f7ff'], sprite: 'flake' }
 }
 
 /**
@@ -396,6 +403,7 @@ export function setupVfx(): void {
   Transform.create(a, { parent: engine.PlayerEntity, position: Vector3.create(0, LAYER.air.y, 0) })
   ParticleSystem.create(a, { ...weatherLook(WEATHER[1]), playbackState: PBParticleSystem_PlaybackState.PS_STOPPED })
   air = a
+  if (FESTIVE) startRushAir(SNOW)
 
   /*
     The rush's air is born AHEAD of a running player (founder, 20 Nov 2026).
@@ -618,7 +626,9 @@ function rageLook(): PBParticleSystem {
 
 /** Embers off `host`, the boss's root, until `stopBossRage`. A running rush keeps its air. */
 export function startBossRage(host: Entity): void {
-  if (air === null || airTheme >= 0 || bossAura) return
+  // The resting snow of a festive build gives way to the rage; a rush does not.
+  if (air === null || bossAura || (airTheme >= 0 && airTheme !== SNOW)) return
+  airTheme = -1
   const t = Transform.getMutableOrNull(air)
   if (t === null) return
   t.parent = host
@@ -635,6 +645,7 @@ export function stopBossRage(): void {
   if (t === null) return
   t.parent = engine.PlayerEntity
   t.position = Vector3.create(0, LAYER.air.y, 0)
+  if (FESTIVE) startRushAir(SNOW)
 }
 
 /** The rush's air around the player, for as long as the rush runs. */
@@ -654,6 +665,7 @@ export function stopRushAir(): void {
   const w = WEATHER[airTheme]
   airTheme = -1
   if (w !== undefined) ParticleSystem.createOrReplace(air, { ...weatherLook(w), playbackState: PBParticleSystem_PlaybackState.PS_STOPPED })
+  if (FESTIVE) startRushAir(SNOW)
 }
 
 /** Glitter around the revealed piece, in its colour, as dense as its rarity deserves. */
