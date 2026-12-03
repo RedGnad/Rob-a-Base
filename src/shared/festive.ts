@@ -13,11 +13,11 @@ export const SNOW_GROUND = '#f4f8ff'
   hat. The first player to finish keeps their name on the records board, under TOP THIEVES.
   The season marks whose count and whose first place this is: a new mark starts both again.
 
-  Its own switch, off (3 Dec 2026): the dressing went online first, the founder's word that day
-  was for the visuals. With the mission off nothing is counted, no hat is given or worn, and the
-  records board keeps its usual face.
+  Its own switch. The dressing went online first on 3 Dec 2026, the founder's word that day being
+  for the visuals; asked the same evening whether the mission should follow, he said yes. With the
+  switch off nothing is counted, no hat is given or worn, and the records board keeps its usual face.
 */
-export const FESTIVE_MISSION: boolean = false
+export const FESTIVE_MISSION: boolean = true
 export const FESTIVE_THEFTS = 10
 export const FESTIVE_BASES = 3
 export const FESTIVE_SEASON = '2026'
