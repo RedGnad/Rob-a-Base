@@ -46,6 +46,12 @@ const LIFT_POLE_L = [1, -0.1, 0.15]
 // OUTWARD, backs to the piece (founder, 2 Dec 2026). Right hand here; the left is its mirror.
 const LIFT_FINGERS = [0.12, 1, 0.05]
 const LIFT_PALM = [1, 0.1, 0.05]
+// The hand of the aim, for the same reason: with its rest roll the palm faced the ground, so the
+// weapon lay on its side and a club pointed across the chest for everybody watching (founder,
+// 3 Dec 2026, on a picture of the weapons in the hand; measured in the Explorer with markers on the
+// hand anchor). A pistol grip: fingers along the barrel, palm turned inward, thumb up.
+const AIM_FINGERS = [0, 0, 1]
+const AIM_PALM = [1, 0, 0]
 /** Share of the wrist's roll taken by the forearm: a forearm turns along its whole length. */
 const FOREARM_ROLL = 0.6
 
@@ -314,6 +320,12 @@ async function main() {
     `   residual ${(s.error * 1000).toFixed(1)} mm${s.reached ? '' : '  [OUT OF REACH, clamped]'}`)
   report('aim right', aim.R); report('aim left', aim.L)
   report('kick right', kick.R); report('kick left', kick.L)
+  // The kick keeps the grip of the aim: only the arm rises, the hand does not roll back.
+  const aimHand = turnHand('Right', aim.rot, AIM_FINGERS, AIM_PALM)
+  const kickHand = turnHand('Right', kick.rot, AIM_FINGERS, AIM_PALM)
+  console.log(`aim hand    roll ${aimHand.degrees}, kick ${kickHand.degrees} degrees; wrists moved ${((aimHand.moved + kickHand.moved) * 1000).toFixed(2)} mm`)
+  aim.rot = aimHand.rot
+  kick.rot = kickHand.rot
 
   // AIM is one held pose, looped by the scene for as long as the control is down.
   const a = write(path.join(OUT, 'aim_emote.glb'), [{ t: 0, rot: aim.rot }, { t: 1, rot: aim.rot }])
