@@ -38,6 +38,8 @@ import { setupEvents } from './events'
 import { setupToy } from './toy'
 import { setupLootUi } from './loot-ui'
 import { setupRescue } from './rescue'
+import { setupSecured } from './secured'
+import { setupPress } from './press'
 import { setupImmunity } from './immunity'
 import { setupGains } from './gains'
 import { setupPotCoins } from './pot-coins'
@@ -128,6 +130,7 @@ function setupPointerLock(): void {
 export function startClient(): void {
   console.log('[CLIENT] start')
   room.onMessage('serverLog', (d) => console.log(`[SERVER] ${d.line}`))
+  setupPress()
   setupIntent()
   setupClics()
   setupLoading()
@@ -165,6 +168,7 @@ export function startClient(): void {
   setupCombat()
   setupImmunity()
   setupRescue()
+  setupSecured()
   setupQuests()
   setupTutorial()
   setupGuidage()

@@ -168,6 +168,7 @@ function followFall(): void {
   })
   engine.addSystem(() => {
     const now = Date.now()
+    // The client's own jumps, so read from the client and not through `pressed` (press.ts, JUMP).
     if (inputSystem.isTriggered(InputAction.IA_JUMP, PointerEventType.PET_DOWN)) {
       sauts += 1
       dernierSaut = now

@@ -15,6 +15,7 @@ import { alerter, theftView } from './theft'
 import { cue, dernierTic } from './ui-kit'
 import { noterBascule } from './clics'
 import { mondeOuvert, declarerVisee } from './monde'
+import { pressed } from './press'
 import { avantDeplacement } from './deplacer'
 import { flashDamage, floatAmount, playHurt } from './juice'
 import { setAiming, setArmeIcone } from './locomotion'
@@ -656,7 +657,7 @@ function gunSystem(dt: number): void {
     that depends on a gate is not a way out. Drawing can be refused; holstering cannot, ever.
     F draws and holsters, and does nothing else (the cloak has its own row, owner, 5 Sep).
   */
-  if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN) && (combatView.aiming || mondeOuvert())) {
+  if (pressed(InputAction.IA_SECONDARY) && (combatView.aiming || mondeOuvert())) {
     degainer(!combatView.aiming)
   }
 
@@ -699,7 +700,7 @@ function gunSystem(dt: number): void {
   // click that opens the menu, a chip or SELL therefore also fired the weapon (audit, 11 Sep).
   // Every control plays `tic()` as it is pressed, before this system runs in the same frame.
   const surControle = now - dernierTic() < CLIC_UI_MS
-  const gachette = mondeOuvert() && (inputSystem.isTriggered(InputAction.IA_PRIMARY, PointerEventType.PET_DOWN)
+  const gachette = mondeOuvert() && (pressed(InputAction.IA_PRIMARY)
     || (!tactile && !surControle && inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN))
     || tap)
   if (combatView.aiming && gachette && tirer(now)) {

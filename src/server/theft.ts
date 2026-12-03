@@ -58,11 +58,24 @@ const REVENGES_KEPT = 400
 let revengesDirty = false
 function revengesChanged(): void { revengesDirty = true }
 
-/** Stolen loot reached the thief's own shelf: the most recent open entry for that code. */
+/**
+ * Stolen loot reached the thief's own shelf: the most recent open entry for that code.
+ *
+ * This is the robbery's real ending, and the thief used to hear only the `put` of tidying their
+ * own room (V1 scope 3.1: "make it clear when a robbery ... has succeeded"). They are told here,
+ * whichever way the piece landed (put down, swapped in, sent home): only a theft that has an
+ * open entry counts, so a piece picked up off the floor is not announced as a robbery.
+ */
 export function noteLanded(thief: string, code: number): void {
   for (let i = larcins.length - 1; i >= 0; i--) {
     const l = larcins[i]
-    if (l.thief === thief && l.code === code && !l.landed) { l.landed = true; return }
+    if (l.thief === thief && l.code === code && !l.landed) {
+      l.landed = true
+      if (presents().has(thief)) {
+        void room.send('stealSecured', { code, fromName: displayName(l.victim), payback: l.payback }, { to: [thief] })
+      }
+      return
+    }
   }
 }
 setLandedHook(noteLanded)

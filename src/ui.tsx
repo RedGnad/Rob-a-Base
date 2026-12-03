@@ -3,7 +3,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { engine } from '@dcl/sdk/ecs'
 import { getPlatform, isMobile } from '@dcl/sdk/platform'
 import ReactEcs, { Button, Label, ReactEcsRenderer, ScreenInsetArea, UiEntity } from '@dcl/sdk/react-ecs'
-import { InputAction, inputSystem, PointerEventType } from '@dcl/sdk/ecs'
+import { InputAction } from '@dcl/sdk/ecs'
 import { TYPE, C, HUE, TAP, SKIN, RAD, btn, lisible, largeurTexte, lignesDeTexte, FORCE_MOBILE_LAYOUT, setPhoneType } from './client/theme'
 import { Glyphs, glyphWidth } from './client/glyphs'
 import { FONT_FILES } from './client/font-metrics'
@@ -86,6 +86,8 @@ const ETATS: Record<string, () => string> = {
   plein: () => 'base full  ·  sell, fuse or buy a floor'
 }
 import { slotView, togglePlacing, placeHere, shakeMarkerText } from './client/slots'
+import { pressed } from './client/press'
+import { pressedMarker } from './client/monde'
 import { ico, ICONES_VERBES } from './client/icones'
 import { carryView, placeDown, swapDown, dropCarried, vendre } from './client/carry'
 import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, protectedOwner, shelfSale } from './client/plots'
@@ -116,18 +118,24 @@ export function setupUi() {
     setMenuIcone(questsToClaim() > 0)
 
     // The fifth control on the client's cluster, and the 1 key on a keyboard: the menu.
-    if (inputSystem.isTriggered(InputAction.IA_ACTION_3, PointerEventType.PET_DOWN)) basculerMenu()
+    if (pressed(InputAction.IA_ACTION_3)) basculerMenu()
     // A panel up means no play underneath it: the sell key and the contextual key used to
     // reach the world through the menu (owner, 6 Sep). Same rule for the trigger, in combat.ts.
     if (modale() || menuView.open) return
     // While the weapon is out this button is the trigger, and combat.ts owns it. Without
     // this, one press would fire and open the nearest crate in the same frame.
-    // Key 2 on a desktop, the chip's own binding on a phone: both arrive here, once.
-    if (inputSystem.isTriggered(InputAction.IA_ACTION_4, PointerEventType.PET_DOWN)) vendre()
+    // Key 2, the chip bound on a phone, the chip clicked on a desktop: all arrive here, once (press.ts).
+    if (pressed(InputAction.IA_ACTION_4)) vendre()
     if (combatView.aiming) return
-    if (!inputSystem.isTriggered(InputAction.IA_PRIMARY, PointerEventType.PET_DOWN)) return
+    // The E key, the central disc bound on a phone, the central disc clicked on a desktop (press.ts).
+    const key = pressed(InputAction.IA_PRIMARY)
+    // Or a press on the green marker that shows what the key would do (monde.ts, `actionMarker`):
+    // the same act with the same sound, and only while one of the marker's offers is still the button's.
+    const marker = pressedMarker()
+    if (!key && marker === null) return
     const a = nextAction()
-    if (a !== null) { sonDuVerbe(a.icon); a.action() }
+    if (a === null || (!key && marker?.includes(a.id) !== true)) return
+    sonDuVerbe(a.icon); a.action()
   })
 
   function choose(): void {
@@ -618,13 +626,13 @@ const SellChip = (props: { right?: number }) => {
     /*
       A click sells on a desktop too. The chip only had its key binding, which the desktop client
       ignores on scene UI (memo, entry 600; read again on 17 Nov 2026), so a mouse click lit the
-      chip, ticked, and sent nothing: testers said selling did nothing (playtest of 17 Nov). The
-      desktop gets the handler; the phone keeps the binding alone, which it honours, so one tap
-      never sells twice. `phone()` does not change during a session, so the handler never toggles.
+      chip, ticked, and sent nothing: testers said selling did nothing (playtest of 17 Nov). It got
+      a handler of its own on 18 Nov; since 3 Dec 2026 the control itself sees to it, for the
+      chip and for the discs alike (press.ts), and the chip only names its action.
     */
     <Btn label={mot} size={taille}
       width={phone() ? large : Math.max(290, large)} height={phone() ? TAP.menu : undefined}
-      right={props.right} bind={[InputAction.IA_ACTION_4]} onClick={phone() ? undefined : vendre} />
+      right={props.right} bind={[InputAction.IA_ACTION_4]} />
   )
 }
 

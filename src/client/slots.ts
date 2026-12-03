@@ -13,6 +13,7 @@ import { welcomeView } from './welcome'
 import { sendOrHold } from './intent'
 import { poseView } from './pose'
 import { moveTo } from './deplacer'
+import { actionMarker } from './monde'
 
 
 
@@ -230,6 +231,8 @@ export function setupSlots(): void {
   fantome = engine.addEntity()
   Transform.create(fantome, { position: Vector3.create(0, 0.08, 0), scale: Vector3.create(0, 0, 0) })
   MeshRenderer.setBox(fantome)
+  // Pressed while green, it places the base as PLACE HERE does (monde.ts, `actionMarker`). Red, it takes no press.
+  actionMarker(fantome, ['poser-base'], () => slotView.active && slotView.valid)
 
   label = engine.addEntity()
   Transform.create(label, { position: Vector3.create(0, 2.2, 0), scale: Vector3.create(0, 0, 0) })

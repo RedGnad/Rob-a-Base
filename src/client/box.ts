@@ -14,7 +14,7 @@ import { carryView } from './carry'
 import { sendOrHold } from './intent'
 import { TOAST } from './theme'
 import { preparerRevealToy, ouvrirRevealToy, fermerRevealToy, revealToyView } from './reveal-toy'
-import { clicMonde } from './monde'
+import { clicMonde, actionMarker } from './monde'
 import { puff } from './impact'
 import { LISIBLE_3D } from './texte3d'
 
@@ -715,6 +715,8 @@ function setupCrateGhost(): void {
   Transform.create(fantomeCouvercle, { parent: crateGhost, position: Vector3.create(0, 0.32, 0), scale: Vector3.create(1.04, 0.1, 1.04) })
   MeshRenderer.setBox(fantomeCouvercle)
   Material.setPbrMaterial(fantomeCouvercle, plasticDe(Color4.create(0.35, 0.95, 0.45, 0.6), 0.9))
+  // Pressed, it sets the crate down as OPEN does (monde.ts, `actionMarker`). It shows exactly while OPEN is the offer.
+  actionMarker(crateGhost, ['ouvrir-caisse'])
 
   engine.addSystem(() => {
     const t = Transform.getMutableOrNull(crateGhost)

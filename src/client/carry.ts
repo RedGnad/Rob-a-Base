@@ -14,6 +14,7 @@ import { setCarrying } from './locomotion'
 import { placeTarget, swapTarget, shelfSale } from './plots'
 import { refuseWithSound } from './box'
 import { verb } from './verb'
+import { actionMarker } from './monde'
 import { rarityShape, handShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS, podiumHeight } from './toy'
 import { TOAST } from './theme'
 import { LISIBLE_3D } from './texte3d'
@@ -61,6 +62,8 @@ let targetIndex = -1
   qu'une piece a sa vraie couleur se lirait comme une piece deja posee.
 */
 const MAT_FANTOME = plasticDe(VERT, 0.7)
+/** Whether the marker of the carried piece stands on a pedestal right now. */
+let markerUp = false
 const JEU = 0.02
 /** Air between the piece standing on a pedestal and the ghost of the one that would replace it. */
 const SWAP_GHOST_GAP = 0.15
@@ -92,6 +95,8 @@ export function setupCarry(): void {
   Transform.create(marqueur, { position: Vector3.create(0, -50, 0), scale: Vector3.Zero() })
   MeshRenderer.setBox(marqueur)
   Material.setPbrMaterial(marqueur, MAT_FANTOME)
+  // Pressed, it sets the piece down as PUT IT DOWN, GIVE IT and SWAP do (monde.ts, `actionMarker`).
+  actionMarker(marqueur, ['poser-objet', 'swap-item'], () => markerUp)
 
   engine.addSystem(() => {
     const t = Transform.getMutableOrNull(marqueur)
@@ -110,6 +115,7 @@ export function setupCarry(): void {
     const swap = verb.id === 'swap-item' ? swapTarget() : null
     const cible = verb.id === 'poser-objet' ? placeTarget() : swap
     const code = carryView.code
+    markerUp = cible !== null && code >= 0
     if (cible === null || code < 0) {
       targetIndex = -1
       if (t.scale.x !== 0) t.scale = Vector3.Zero()

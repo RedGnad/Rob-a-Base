@@ -1386,6 +1386,17 @@ export function swapTarget(): { index: number; code: number; pos: Vector3; elsew
   }
 }
 
+/**
+ * The top of the nearest pedestal holding this piece, on the storey of MY base under my feet, or
+ * null when I stand elsewhere or the shelf has not shown it yet (secured.ts waits for it).
+ */
+export function pedestalHolding(code: number): Vector3 | null {
+  const here = standingStorey()
+  if (here === null || here.p.ownerId.toLowerCase() !== myClientAddress()) return null
+  const index = nearestPedestal(here, (c) => c === code)
+  return index < 0 ? null : pedestalTop(here, index)
+}
+
 type Storey = { p: ReturnType<typeof Plot.get>; x: number; z: number; floor: number; me: Vector3 }
 
 /** The base the player stands in, nearest first, and the storey under their feet. */

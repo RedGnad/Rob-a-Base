@@ -6,6 +6,7 @@ import { TYPE, C, TAP, SKIN, RAD, largeurTexte } from './theme'
 import { Glyphs, glyphWidth } from './glyphs'
 import { sfxView, setSfx, volumeInitial, replay } from './sfx'
 import { noterServi } from './clics'
+import { clientBinds, raise } from './press'
 import { room } from '../shared/messages'
 
 /**
@@ -358,7 +359,8 @@ export const Pouce = (props: {
         opacity: props.disabled === true ? 0.42 : 1
       }}
       uiBackground={fond}
-      uiInputBinding={props.actions !== undefined && props.disabled !== true ? { actions: props.actions } : undefined}
+      // The binding where the client holds it, the raise (in the handler below) where it does not: press.ts.
+      uiInputBinding={clientBinds() && props.actions !== undefined && props.disabled !== true ? { actions: props.actions } : undefined}
       /*
         The pad clicks too, EXCEPT where the act answers for itself.
 
@@ -391,6 +393,7 @@ export const Pouce = (props: {
         if (props.disabled === true) return
         noterServi(cle); presse.set(cle, Date.now())
         if (props.silent === true) registerPress(); else tic()
+        raise(props.actions)
         props.onClick?.()
       }}
     >
@@ -612,11 +615,12 @@ export const Btn = (props: {
         pointerFilter: 'block'
       }}
       uiBackground={SKIN[props.skin ?? (props.primary === true ? 'primary' : 'secondary')]}
-      uiInputBinding={props.bind !== undefined ? { actions: props.bind } : undefined}
+      // Same rule as the disc (press.ts): bound where the client binds, raised by the handler elsewhere.
+      uiInputBinding={clientBinds() && props.bind !== undefined ? { actions: props.bind } : undefined}
       /* Meme raison que sur le disque: une prop d'evenement ne bascule jamais vers `undefined`. */
       onMouseDown={() => {
         if (!actif) return
-        noterServi(cle); presse.set(cle, Date.now()); tic(); props.onClick?.()
+        noterServi(cle); presse.set(cle, Date.now()); tic(); raise(props.bind); props.onClick?.()
       }}
     >
       <UiEntity uiTransform={{ width: '100%', height, positionType: 'absolute', position: { top: enfonce ? 3 : 0, left: 0 } }}>
