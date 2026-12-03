@@ -149,6 +149,16 @@ One context action button in the right thumb zone, whose glyph always shows the 
 
 Target: 60 fps on recommended desktop hardware, 30 fps on the Decentraland mobile app. The scene holds itself inside the mobile content limits by construction, not by hope: the server keeps a ledger of 385 objects and charges each base what it really costs, and the level of detail is driven by the same budget, so the nearest bases render in full and far ones as silhouettes. A storey is 4 merged meshes instead of 23 objects, and item models are shared. `TBD:` a frame-rate figure on a named phone at a named player count. The scene has run on the mobile app in public since 27 August and its content budget is enforced at runtime, but the measurements logged so far are desktop plus handset checks by a tester.
 
+Desktop measurement, 2 Dec 2026 (V1 scope, section 7). Device: MacBook Pro 13" M1 2020 (`MacBookPro17,1`), 8 GB RAM, macOS 14.7.3, Decentraland Explorer 1.24.4, client quality preset 2, window 2774 × 1694, local preview (scene server on the same machine). One player (one Explorer window); the other bases are absent owners. Each figure is the mean render frame rate of two 8 s samples from the Explorer's own `get_performance_stats`, camera in third person.
+
+| Viewpoint | 2 bases (141 k triangles, 530 entities) | 16 bases, the full street (485 k triangles, 2 160 entities) |
+|---|---|---|
+| Arrival, at the spawn, facing the street | 54 fps | 47 fps |
+| Inside one's own base, facing the shelf | 51 fps | 45 fps |
+| West end of the street, looking along it | 60 fps | 55 fps |
+
+At most one hiccup frame (over 50 ms) per 8 s sample. This machine is below Decentraland's published minimum for a Mac (16 GB RAM; recommended: Apple M1 Pro or M2, 32 GB; `github.com/decentraland/docs`, `player/faqs/decentraland-101.md`, read 2 Dec 2026), so these figures are a floor, not a check of the 60 fps target, which names recommended hardware. Still to measure: recommended desktop hardware, a named phone, and more than one player (a second window on this machine risks the machine itself).
+
 **Desktop-only dependencies.**
 
 None. The game was designed on the mobile client first and the desktop client runs the same code and the same pad, scaled up.
