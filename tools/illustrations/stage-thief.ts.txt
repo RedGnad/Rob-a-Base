@@ -1,0 +1,33 @@
+/*
+  TEMPORARY, never shipped: the stage for the welcome card's pictures (tools/illustrations).
+  One character who is nobody's avatar, holding a piece the way a thief does.
+*/
+import { engine, Transform, AvatarShape, GltfContainer } from '@dcl/sdk/ecs'
+import { Vector3, Quaternion, Color3 } from '@dcl/sdk/math'
+
+const BASE = 'urn:decentraland:off-chain:base-avatars:'
+
+export function setupStudio(): void {
+  const thief = engine.addEntity()
+  Transform.create(thief, { position: Vector3.create(82.5, 0, 87.2), rotation: Quaternion.fromEulerDegrees(0, -20, 0) })
+  AvatarShape.create(thief, {
+    id: 'studio-thief', name: '',
+    bodyShape: BASE + 'BaseMale',
+    wearables: ['black_jacket', 'distressed_black_Jeans', 'sport_black_shoes', 'black_sun_glasses', 'cool_hair'].map((w) => BASE + w),
+    emotes: [],
+    hairColor: Color3.create(0.12, 0.09, 0.07), skinColor: Color3.create(0.8, 0.6, 0.46), eyeColor: Color3.create(0.2, 0.2, 0.2),
+    expressionTriggerId: 'assets/animations/carry_emote.glb', expressionTriggerTimestamp: 1
+  })
+  const piece = engine.addEntity()
+  Transform.create(piece, { parent: thief, position: Vector3.create(0, 1.9, 0.05), scale: Vector3.create(2.9, 2.9, 2.9) })
+  GltfContainer.create(piece, { src: 'assets/toy/item-4-1.glb' })
+  let since = 0
+  let stamp = 1
+  engine.addSystem((dt) => {
+    since += dt
+    if (since < 0.6) return
+    since = 0
+    stamp += 1
+    AvatarShape.getMutable(thief).expressionTriggerTimestamp = stamp
+  })
+}

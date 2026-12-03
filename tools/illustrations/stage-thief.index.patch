@@ -1,0 +1,14 @@
+diff --git a/src/index.ts b/src/index.ts
+index c6e910e..2df8358 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -19,6 +19,9 @@ export function main(): void {
+       startClient()
+       const { setupUi } = await import('./ui')
+       setupUi()
++      // TEMPORARY, never shipped: the stage for the welcome card's pictures.
++      const { setupStudio } = await import('./client/studio')
++      setupStudio()
+     })
+   }
+ }
