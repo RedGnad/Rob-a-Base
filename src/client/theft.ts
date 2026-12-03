@@ -381,7 +381,7 @@ export function setupTheft(): void {
 
   room.onMessage('wallet', (d) => {
     tutoView.etape = d.tutoEtape
-    decideWelcome(d.tutoEtape, tutoView.total, d.welcomed === true)
+    decideWelcome(d.welcomed === true)
     theftView.sentries = d.sentries
     theftView.sentryPrice = d.sentryPrice
     theftView.silos = d.silos

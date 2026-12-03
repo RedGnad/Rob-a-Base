@@ -35,6 +35,15 @@ export function stepAt(index: number): TutorialStep | null {
 export const TUTORIAL_VERSION = 3
 
 /*
+  The welcome card has a version too. A player is shown the card once per version: the profile
+  keeps the last one seen. Version 1 is every card before 4 Dec 2026 (a profile that only says
+  "welcomed" saw that one); version 2 is the card of four pictures. The founder, that day: those
+  who had seen the old card had not seen the new one, so everybody sees it once, newcomers as
+  before, then never again. Raise the number when a new card should be shown to everybody once.
+*/
+export const WELCOME_VERSION = 2
+
+/*
   The first box off the belt costs 800 (founder, 20 Nov 2026).
 
   Until the Buy step is done, a Basic Box is 800 for that player and its list price (2,018) for

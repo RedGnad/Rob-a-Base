@@ -15,7 +15,7 @@ import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '..
 import { hasSomethingToRecover } from './theft'
 import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
-import { TUTORIAL_VERSION, stepIndex } from '../shared/tutorial'
+import { TUTORIAL_VERSION, WELCOME_VERSION, stepIndex } from '../shared/tutorial'
 
 const BASE_KEY = (a: string) => `base:${a}`
 const PLAYER_KEY = 'profile'
@@ -154,8 +154,10 @@ type Profil = {
   skin?: number
   /** Sound effects switched off from the menu. Absent means on. */
   sfxOff?: boolean
-  /** The title card has been seen once; it never shows again for this player. */
+  /** The title card has been seen, before it had versions: read as version 1 (shared/tutorial.ts). */
   welcomed?: boolean
+  /** The last version of the title card this player has seen; the card shows once per version. */
+  welcomeVersion?: number
   /** The last offline sum cashed, carried in the wallet tick for a while so a late client still hears it. */
   annonceHL?: { gain: number; seconds: number; at: number; capped: boolean }
   /** Bought luck: every mutation's odds doubled until this instant. */
@@ -1742,11 +1744,17 @@ export function setSfxOff(address: string, off: boolean): void {
   dirtyProfiles.add(address)
 }
 
-/** The title card was seen: a returning player is never welcomed twice (tester, 10 Sep). */
+/** The version of the title card a profile has seen: 0 for never, 1 for a card from before the versions. */
+function welcomeSeenBy(p: { welcomed?: boolean; welcomeVersion?: number }): number {
+  return p.welcomeVersion ?? (p.welcomed === true ? 1 : 0)
+}
+
+/** The title card was seen: a returning player is never shown the same card twice (tester, 10 Sep). */
 export function setWelcomed(address: string): void {
   const p = profiles.get(address)
-  if (!p || p.welcomed === true) return
+  if (!p || welcomeSeenBy(p) >= WELCOME_VERSION) return
   p.welcomed = true
+  p.welcomeVersion = WELCOME_VERSION
   dirtyProfiles.add(address)
 }
 
@@ -2559,7 +2567,8 @@ export function startPlots(): void {
         bestRarity: occupe(p.items) === 0 ? -1 : Math.max(...p.items.filter((c) => c !== VIDE).map(rarityOf)),
         multiplier: incomeMultiplier(prestige),
         tutoEtape: tutorialStepOf(address),
-        welcomed: p.welcomed === true,
+        // True once THIS version of the card has been seen: a new card is shown to everybody once.
+        welcomed: welcomeSeenBy(p) >= WELCOME_VERSION,
         sentries: p.sentries ?? 0,
         sentryPrice: sentryPrice(address),
         presents: ici.size,

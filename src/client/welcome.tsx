@@ -10,11 +10,13 @@ import { isMobile } from '@dcl/sdk/platform'
 import { STRESS_BASES } from './stress'
 
 /*
-  Shown once, to a player whose tutorial is not finished, and to nobody else. It used to open
-  at every launch for everyone; the sponsor's own line on mobile onboarding is "forcing
-  everyone to onboarding creates frustration" (Friendzone workshop 3, Mobile UX, 19 Aug), and
-  a returning player already gets WELCOME BACK. Decided on the first profile the server sends.
-  Never on a measurement build: an instrument should not have to get past a door.
+  Shown once to every player, and once more to everybody when the card itself changes: the server
+  keeps the version each profile has seen (shared/tutorial.ts, `WELCOME_VERSION`) and answers
+  with the first profile it sends. It used to open at every launch for everyone, then only for a
+  player whose tutorial was not finished; the founder widened it on 4 Dec 2026, because those who
+  had seen the old card had not seen the new one. A returning player sees it first and WELCOME
+  BACK after it (away.tsx). Never on a measurement build: an instrument should not have to get
+  past a door.
 */
 export const welcomeView = { open: false, decided: false }
 export function closeWelcome(): void {
@@ -25,13 +27,13 @@ export function closeWelcome(): void {
   Once per player, not once per session. It used to open on every session until the
   tutorial's last step was done, so a returning tester who had played, earned and shelved
   saw the title card again (10 Sep). The genre plays its intro once; an unfinished tutorial
-  resumes at its step, which the corner chip already does. The server keeps the flag with the
-  profile and sends it with the wallet; a profile from before the flag sees the card once.
+  resumes at its step, which the corner chip already does. The server keeps the version seen
+  with the profile and sends its answer with the wallet.
 */
-export function decideWelcome(tutoEtape: number, tutoTotal: number, welcomed: boolean): void {
+export function decideWelcome(welcomed: boolean): void {
   if (welcomeView.decided) return
   welcomeView.decided = true
-  welcomeView.open = STRESS_BASES <= 0 && !welcomed && tutoEtape <= tutoTotal
+  welcomeView.open = STRESS_BASES <= 0 && !welcomed
 }
 
 /*
