@@ -3,7 +3,7 @@ import { GltfNodeModifiers, TextureWrapMode, engine, Transform, GltfContainer, M
 import { Color3, Color4, Vector2, Vector3, Quaternion } from '@dcl/sdk/math'
 import { CENTER, SCENE_SIDE, EDGE_MARGIN, FUSION_POS, MAX_FLOORS, FLOOR_HEIGHT } from '../shared/schemas'
 import { TOY, plastic } from './toy'
-import { TREE_CLUSTERS } from './vegetation-clusters'
+import { POSED_TREES } from './vegetation-clusters'
 
 /**
  * The world's dressing: a toybox rim, a treeline, bushes, balloons.
@@ -102,8 +102,8 @@ function pose(src: string, x: number, y: number, z: number, sc: number, ry: numb
 /** The carpet's width, taken from the reference's own render: about a third of a base. */
 const LARGEUR_RUE = 6
 
-/** One garland per wall, hung under the frieze: one shared file, four bodies. Festive builds only. */
-const GARLAND_Y = 8.3
+/** One garland per wall, hung under the frieze, with a wreath on each tower: one shared file, four bodies. Festive builds only. */
+const GARLAND_Y = 8.9
 /** From the venue's edge to the wall's inner face, and a hand more. */
 const GARLAND_IN = 2.2
 function hangGarlands(): void {
@@ -114,6 +114,32 @@ function hangGarlands(): void {
     Transform.create(e, { position: Vector3.create(x, GARLAND_Y, z), rotation: Quaternion.fromEulerDegrees(0, yaw, 0) })
     GltfContainer.create(e, { src: 'assets/Models/garland.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
   }
+}
+
+/*
+  The great fir of the plaza (festive builds only; founder, 2 Dec 2026: a decor placed where it
+  shows most without costing frames).
+
+  The rampart is 96 m from the centre and a phone's fog starts at 76 m, so whatever hangs on the
+  wall is a desktop sight. The plaza is where every player stands and looks, so the one festive
+  object that every screen shows is here: a fir 15 m tall with its star, lit like the garlands.
+
+  Its spot is the plaza's south-east. The records board floats over the centre and turns to face
+  each viewer, so it hides whatever stands straight behind the centre: seen from the arrival
+  band, a fir due south of the belt was a green foot under the board (seen 2 Dec). Eleven metres
+  east it stands beside the board from there, and in the open from every base. Measured against
+  what is already on the plaza: 4.7 m from the pit's rim to the trunk for a skirt 4.4 m wide,
+  20 m from the fuser, 2.4 m inside the ring, so its branches end where the 2 m no-build band
+  round the plaza ends (schemas.ts, PLAZA_INTERDIT). One object, 2,420 triangles
+  (tools/model/build-fir.py). Only the trunk stops a player: the skirt starts at head height and
+  the wrapped boxes are walked round like the bushes.
+*/
+const GREAT_FIR = { x: CENTER.x + 11, z: CENTER.z - 7.5 }
+function standGreatFir(): void {
+  pose('assets/Models/festive-tree.glb', GREAT_FIR.x, 0, GREAT_FIR.z, 1, 0)
+  const trunk = engine.addEntity()
+  Transform.create(trunk, { position: Vector3.create(GREAT_FIR.x, 1.5, GREAT_FIR.z), scale: Vector3.create(1.5, 3, 1.5) })
+  MeshCollider.setCylinder(trunk, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
 }
 
 export function setupDecor(): void {
@@ -176,8 +202,11 @@ export function setupDecor(): void {
     twelve of them, and lists them in `vegetation-clusters.ts`; each is a renderer the client
     drops when it is out of view. Twelve draw calls instead of one, against a mobile ceiling
     of 2,000 (769 in the whole scene on 7 Sep).
+
+    While the festive dressing is on, snowy firs stand at the very same places, written by the
+    same tool in the same cells (founder, 2 Dec 2026): 254 triangles a tree instead of 563.
   */
-  for (const src of TREE_CLUSTERS) pose(src, 0, 0, 0, 1, 0)
+  for (const src of POSED_TREES) pose(src, 0, 0, 0, 1, 0)
   pose('assets/Models/vegetation-buissons.glb', 0, 0, 0, 1, 0)
 
   // Balloons: three bouquets around the plaza's fixtures, knee-high to head-high, and the
@@ -210,6 +239,7 @@ export function setupDecor(): void {
       pose(BALLONS[k % BALLONS.length], bx + Math.cos(a) * 1.7, 1.2 + k * 0.7 + alea() * 0.3, bz + Math.sin(a) * 1.7, 0.9 + alea() * 0.4, alea() * 360)
     }
   }
+  if (FESTIVE) standGreatFir()
   pose(SPIRALE, CENTER.x, 27, CENTER.z, 1, 0, false)
 
   /*

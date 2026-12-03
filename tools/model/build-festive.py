@@ -65,14 +65,78 @@ def ribbon(top):
     return m
 
 
-LENGTH, SPAN, SAG = 184.0, 8.0, 1.6
+"""
+The garland, bigger (founder, 2 Dec 2026: more decor on the ramparts, larger and remarkable).
+
+It was a cord 40 cm across on a wall 12 m high and 192 m long: from the plaza, 96 m away, it was a
+line. Every measure is now about three times what it was (a cord over a metre across, bulbs of
+1.2 m, bows of 3.6 m, deeper and longer swags), and each of the five towers of a wall carries a
+wreath between the wall's coping and its own frieze, 5 m across, with a bow and lights of its own.
+Still one file hung four times: more triangles, not one more object.
+"""
+LENGTH, SPAN, SAG = 184.0, 11.5, 2.7
+CORD, BULB, BOW = 0.55, 0.6, 2.2
+# Where the scene hangs it (GARLAND_Y and GARLAND_IN in client/decor.ts): the wreaths are placed from these.
+HUNG_Y, HUNG_IN = 8.9, 2.2
+# The towers of one wall, along it from its middle: (centre, wreath radius). build-rampart.py, TOWERS.
+# A corner tower shows two faces, one to each wall, that meet 1.15 m from each edge: a wreath in the
+# middle of the tower's 7 m crossed the next wall's wreath there (seen 2 Dec 2026). The two end
+# wreaths are smaller and sit 4.5 m from the edge, in the middle of the face that shows.
+WREATHS = [(-91.5, 1.6), (-48.0, 2.0), (0.0, 2.4), (48.0, 2.0), (91.5, 1.6)]
+# The middle of a tower's bare masonry, between the wall's coping (12.4 m) and the tower's frieze (17.6 m).
+WREATH_Y = 15.0
+# A tower's inner face stands 1.15 m in from the edge.
+TOWER_FACE = 1.15
+GEM = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1)]
+
+
+def gem(m, c, r, name):
+    v = [m.add(tuple(c[k] + r * e[k] for k in range(3)), e, name) for e in GEM]
+    for f in ((0, 1, 2), (1, 3, 2), (3, 4, 2), (4, 0, 2), (1, 0, 5), (3, 1, 5), (4, 3, 5), (0, 4, 5)): m.tri(v[f[0]], v[f[1]], v[f[2]])
+
+
+def bow(m, x, y, z, k):
+    """The knot, its two loops and its two tails, `k` times the first garland's."""
+    m.block((0.5 * k, 0.5 * k, 0.34 * k), (x, y, z), 0, 'red', 0.06 * k)
+    for side in (-1, 1):
+        m.block((0.62 * k, 0.42 * k, 0.22 * k), (x + side * 0.5 * k, y + 0.12 * k, z), 0, 'red', 0.08 * k)
+        m.block((0.26 * k, 0.9 * k, 0.12 * k), (x + side * 0.22 * k, y - 0.6 * k, z - 0.02 * k), 0, 'deep', 0.04 * k)
+
+
+def wreath(m, x, radius):
+    """A ring of fir against a tower, lights round it, a bow at its foot."""
+    y, tube = WREATH_Y - HUNG_Y, radius * 0.27
+    z = TOWER_FACE - HUNG_IN + tube + 0.05
+    seg, ring = 18, 6
+    rows = []
+    for s in range(seg):
+        a = 2 * math.pi * s / seg
+        ca, sa = math.cos(a), math.sin(a)
+        fat = tube * (1.0 if s % 2 else 0.86)
+        rows.append([m.add((x + (radius + fat * math.cos(t)) * ca, y + (radius + fat * math.cos(t)) * sa, z + fat * math.sin(t)),
+                           (math.cos(t) * ca, math.cos(t) * sa, math.sin(t)), 'green')
+                     for t in (2 * math.pi * k / ring for k in range(ring))])
+    for s in range(seg):
+        a, b = rows[s], rows[(s + 1) % seg]
+        for k in range(ring):
+            m.tri(a[k], b[k], a[(k + 1) % ring]); m.tri(b[k], b[(k + 1) % ring], a[(k + 1) % ring])
+    for s in range(9):
+        a = 2 * math.pi * (s + 0.5) / 9
+        if abs(a - 1.5 * math.pi) < 0.5: continue      # the bow hangs there
+        gem(m, (x + radius * math.cos(a), y + radius * math.sin(a), z + tube + 0.2), radius * 0.19, ('core', 'amber', 'mint', 'sky')[s % 4])
+    # A lit point in each loop of the bow. The right one began as an accident: the ring's light at
+    # 300 degrees stands behind that loop and its tip comes through the ribbon. The founder liked it
+    # and asked for one on each side (3 Dec 2026): the left loop gets the same light, mirrored.
+    a = 2 * math.pi * 7.5 / 9
+    gem(m, (x - radius * math.cos(a), y + radius * math.sin(a), z + tube + 0.2), radius * 0.19, 'sky')
+    bow(m, x, y - radius, z + tube + 0.25, radius * 1.15)
 
 
 def garland():
     m = S.Mesh()
     n = int(LENGTH / SPAN)
     x0 = -n * SPAN / 2
-    ring, seg = 5, 8
+    ring, seg = 6, 8
     for s in range(n):
         pts = []
         for q in range(seg + 1):
@@ -82,7 +146,7 @@ def garland():
         for i, (x, y) in enumerate(pts):
             a, b = pts[max(0, i - 1)], pts[min(seg, i + 1)]
             l = math.hypot(b[0] - a[0], b[1] - a[1]); nx, ny = -(b[1] - a[1]) / l, (b[0] - a[0]) / l
-            thick = 0.2 + (0.05 if i % 2 else 0)
+            thick = CORD + (0.12 if i % 2 else 0)
             rows.append([m.add((x + nx * math.cos(t) * thick, y + ny * math.cos(t) * thick, math.sin(t) * thick), (nx * math.cos(t), ny * math.cos(t), math.sin(t)), 'green')
                          for t in (2 * math.pi * k / ring for k in range(ring))])
         for a, b in zip(rows, rows[1:]):
@@ -90,17 +154,11 @@ def garland():
                 m.tri(a[k], b[k], a[(k + 1) % ring]); m.tri(b[k], b[(k + 1) % ring], a[(k + 1) % ring])
         for q in range(1, seg):
             x, y = pts[q]
-            name = ('core', 'amber', 'mint', 'sky')[(s * 7 + q) % 4]
-            r, c = 0.24, (x, y - 0.3, 0.2)
-            axes = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1)]
-            v = [m.add(tuple(c[k] + r * e[k] for k in range(3)), e, name) for e in axes]
-            for f in ((0, 1, 2), (1, 3, 2), (3, 4, 2), (4, 0, 2), (1, 0, 5), (3, 1, 5), (4, 3, 5), (0, 4, 5)): m.tri(v[f[0]], v[f[1]], v[f[2]])
+            gem(m, (x, y - CORD - BULB * 0.7, CORD * 0.6), BULB, ('core', 'amber', 'mint', 'sky')[(s * 7 + q) % 4])
     for s in range(n + 1):
-        x = x0 + s * SPAN
-        m.block((0.5, 0.5, 0.34), (x, 0.1, 0.1), 0, 'red', 0.06)
-        for side in (-1, 1):
-            m.block((0.62, 0.42, 0.22), (x + side * 0.5, 0.22, 0.1), 0, 'red', 0.08)
-            m.block((0.26, 0.9, 0.12), (x + side * 0.22, -0.5, 0.08), 0, 'deep', 0.04)
+        bow(m, x0 + s * SPAN, 0.2, CORD * 0.5, BOW)
+    for x, radius in WREATHS:
+        wreath(m, x, radius)
     return m
 
 

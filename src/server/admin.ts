@@ -3,6 +3,7 @@ import { Storage } from '@dcl/sdk/server'
 import { room } from '../shared/messages'
 import { nomDuCode } from '../shared/loot-table'
 import { addItem, addCrate, displayName, plotsPrets, hasProfile, marquerTousVus } from './plots'
+import { setFestiveHat } from './festive'
 import { log } from './log'
 
 /**
@@ -19,6 +20,7 @@ import { log } from './log'
  *
  *   key    admin:give
  *   value  { "to": "0x...", "items": [411, 103], "crates": [7] }
+ *          { "to": "0x...", "hat": true }      the festive hat, false takes it back (festive.ts)
  *
  * `items` are piece codes (rarity times a hundred plus mutation, see loot-table.ts), applied
  * in the order given and stopping at the first that does not fit, so a wish list can be given
@@ -29,7 +31,7 @@ const KEY = 'admin:give'
 const POLL_MS = 10_000
 
 /** `index: "all"` marks every piece as seen in the player's Index, for a showcase profile. */
-type Ordre = { to?: string; items?: number[]; crates?: number[]; index?: string }
+type Ordre = { to?: string; items?: number[]; crates?: number[]; index?: string; hat?: boolean }
 
 export function startAdmin(): void {
   timers.setInterval(() => { void appliquer() }, POLL_MS)
@@ -68,8 +70,10 @@ async function appliquer(): Promise<void> {
     caisses.push(tier)
   }
   const vus = ordre.index === 'all' ? marquerTousVus(a) : 0
+  // The hat tells the player itself, in the mission's own plate. Unchanged: already so, or the build is not festive.
+  const hat = typeof ordre.hat !== 'boolean' ? '' : !setFestiveHat(a, ordre.hat) ? 'unchanged' : ordre.hat ? 'given' : 'taken back'
   await Storage.delete(KEY)
-  log(`admin:give to ${displayName(a)}: placed [${poses.join(', ')}]${refuses.length ? `, no room for [${refuses.join(', ')}]` : ''}${caisses.length ? `, crates [${caisses.join(', ')}]` : ''}${vus > 0 ? `, index ${vus} seen` : ''}`)
+  log(`admin:give to ${displayName(a)}: placed [${poses.join(', ')}]${refuses.length ? `, no room for [${refuses.join(', ')}]` : ''}${caisses.length ? `, crates [${caisses.join(', ')}]` : ''}${vus > 0 ? `, index ${vus} seen` : ''}${hat !== '' ? `, hat ${hat}` : ''}`)
   if (poses.length > 0 || caisses.length > 0 || vus > 0) {
     const parts = [...poses, ...caisses.map((t) => `crate ${t}`)]
     if (vus > 0) parts.push(`index ${vus}/${vus}`)

@@ -164,7 +164,10 @@ type Profil = {
   luckAchats?: number
   /** What this player has fed the fusion machine so far, all of one rarity. */
   fusion?: number[]
+  /** The festive mission of one season (shared/festive.ts): thefts brought home, from whom, and the hat once earned. */
+  festive?: FestiveCount
 }
+export type FestiveCount = { season: string; thefts: number; victims: string[]; hat?: boolean }
 
 const bases = new Map<string, Base>()
 const profiles = new Map<string, Profil>()
@@ -1758,6 +1761,18 @@ export function choisirSkin(address: string, mut: number): { ok: boolean; reason
   const b = bases.get(address)
   if (b) { b.skin = mut; dirtyBases.add(address); publish(b) }
   return { ok: true }
+}
+
+/** A player's festive count, null while their profile is not loaded. */
+export function festiveOf(address: string): FestiveCount | null | undefined {
+  const p = profiles.get(address)
+  return p === undefined ? null : p.festive
+}
+export function setFestive(address: string, count: FestiveCount): void {
+  const p = profiles.get(address)
+  if (p === undefined) return
+  p.festive = count
+  dirtyProfiles.add(address)
 }
 
 export function luckUntilOf(address: string): number { return profiles.get(address)?.luckUntil ?? 0 }

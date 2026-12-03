@@ -1,7 +1,8 @@
 import { engine, Transform, MeshRenderer, Material, TextShape, TextAlignMode, Entity, Billboard, BillboardMode } from '@dcl/sdk/ecs'
 import { getPlayer } from '@dcl/sdk/players'
 import { Vector3, Color4, Color3, Quaternion } from '@dcl/sdk/math'
-import { Records, CENTER, BELT_HEIGHT } from '../shared/schemas'
+import { Records, Festive, CENTER, BELT_HEIGHT } from '../shared/schemas'
+import { FESTIVE_MISSION, FESTIVE_THEFTS, FESTIVE_BASES } from '../shared/festive'
 import { formatIncome, nomDuCode } from '../shared/loot-table'
 import { TOY, plastic, plasticDe, montable, sansOmbre } from './toy'
 import { HUE } from './theme'
@@ -233,6 +234,39 @@ function face(pivot: Entity): Face {
   return { earners, thieves, journal, surbE: cadre(pivot), surbT: cadre(pivot) }
 }
 
+/*
+  The festive strip, on the board's top edge, in a festive build only: the mission in a line, for
+  whoever arrives, and the name of the first player who finished it (founder, 1 Dec 2026: the first
+  one's name stays on TOP THIEVES), set over that column. In the world and not on the screen, so
+  the mission can be read at any time without one more thing on the HUD.
+*/
+const STRIP_H = 0.7
+const STRIP_NAME = 14
+let stripFirst: Entity | null = null
+let stripFirstText = ''
+function festiveStrip(racine: Entity): void {
+  // The cream frame stands a quarter of a metre past the plate all round; the strip sits on it.
+  const y = HAUTEUR / 2 + 0.25 + STRIP_H / 2
+  const plate = engine.addEntity()
+  Transform.create(plate, { parent: racine, position: Vector3.create(0, y, 0), scale: Vector3.create(LARGEUR + 0.5, STRIP_H, 0.12) })
+  MeshRenderer.setBox(plate)
+  Material.setPbrMaterial(plate, { ...plastic('#b3182d'), castShadows: false })
+  const pivot = engine.addEntity()
+  Transform.create(pivot, { parent: racine, position: Vector3.create(0, y, 0) })
+  entete(pivot, -LARGEUR / 2 + MARGE, 0, 3.2, '#ffffff', TextAlignMode.TAM_MIDDLE_LEFT, `SANTA HAT  ·  ${FESTIVE_THEFTS} THEFTS FROM ${FESTIVE_BASES} BASES`)
+  stripFirst = texte(pivot, LARGEUR / 2 - MARGE, 0, 3.2, '#ffd447', TextAlignMode.TAM_MIDDLE_RIGHT)
+}
+function refreshFestiveStrip(): void {
+  if (stripFirst === null) return
+  let name = ''
+  for (const [, f] of engine.getEntitiesWith(Festive)) name = f.firstName
+  const line = name === '' ? '' : `FIRST: ${name.length > STRIP_NAME ? name.slice(0, STRIP_NAME - 1) + '…' : name}`
+  if (line === stripFirstText) return
+  stripFirstText = line
+  const t = TextShape.getMutableOrNull(stripFirst)
+  if (t !== null) t.text = line
+}
+
 function journalLine(e: { t: number; kind: string; a: string; b: string; code: number }, now: number): string {
   const min = Math.max(0, Math.round((now - e.t) / 60000))
   const quand = min < 1 ? 'now' : min < 60 ? `${min}m` : min < 1440 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`
@@ -299,12 +333,14 @@ export function setupRecords(): void {
   const devant = engine.addEntity()
   Transform.create(devant, { parent: racine })
   faces.push(face(devant))
+  if (FESTIVE_MISSION) festiveStrip(racine)
 
   let acc = 0
   engine.addSystem((dt) => {
     acc += dt
     if (acc < 1) return
     acc = 0
+    refreshFestiveStrip()
     let r: ReturnType<typeof Records.get> | null = null
     for (const [, v] of engine.getEntitiesWith(Records)) r = v
     if (r === null) return

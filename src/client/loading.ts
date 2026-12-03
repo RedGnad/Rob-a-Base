@@ -1,5 +1,6 @@
 import { engine, GltfContainer, GltfContainerLoadingState, LoadingState } from '@dcl/sdk/ecs'
-import { TREE_CLUSTERS } from './vegetation-clusters'
+import { POSED_TREES } from './vegetation-clusters'
+import { FESTIVE } from '../shared/festive'
 
 /**
  * Whether the world's heavy models are in, so the interface can hold a loading screen up
@@ -55,7 +56,9 @@ const WATCHED = [
   // list the tool writes so the two cannot diverge. The old single-file name stayed here for
   // a day after the split: no entity ever carried it, the count stalled at 8 of 9, and every
   // load on every platform held the screen to the 25 s ceiling (owner, 11 Sep: "very long").
-  ...TREE_CLUSTERS,
+  ...POSED_TREES,
+  // decor.ts: the great fir of the plaza, festive builds only, in view from the first frame.
+  ...(FESTIVE ? ['assets/Models/festive-tree.glb'] : []),
   // decor.ts: the bushes, the rampart, the plaza ring, the balloon spiral and its three
   // balloons. The rampart replaced wall.glb on 30 Oct; the old name stayed here and held every
   // load to the 25 s ceiling at 19 of 20, the same fault as the tree file on 10 Sep.

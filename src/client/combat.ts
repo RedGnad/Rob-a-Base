@@ -6,6 +6,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import { isMobile } from '@dcl/sdk/platform'
 import { Color4, Color3, Vector3, Quaternion } from '@dcl/sdk/math'
 import { replay } from './sfx'
+import { FESTIVE } from '../shared/festive'
 import { DroppedCoins, SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE } from '../shared/schemas'
 import { gearView } from './gear'
 import { raidView } from './raid'
@@ -44,8 +45,8 @@ import { LISIBLE_3D } from './texte3d'
  *
  * The avatar's skeleton is only reachable through emotes, and the platform's fixed list
  * holds neither an aim nor a shot. So the scene ships its own two clips, solved against
- * the Decentraland reference rig: the arm raises into a two-handed aim and kicks on the
- * shot. The weapon is holstered until the player aims, which keeps a pistol out of every
+ * the Decentraland reference rig: the right arm raises into a one-handed aim, the hand in a
+ * pistol grip (tools/emotes/build-emotes.js), and kicks on the shot. The weapon is holstered until the player aims, which keeps a pistol out of every
  * screenshot of what is, most of the time, a game about running a base.
  */
 
@@ -250,8 +251,38 @@ function weaponItem(poignee: Entity, pos: Vector3, scale: Vector3, hex: string, 
   Material.setPbrMaterial(e, plasticDe(Color4.fromHexString(hex + 'ff'), glow))
   return e
 }
+/**
+ * The festive weapons: a candy cane for each, written in the grip's own space
+ * (tools/model/build-festive-weapons.py), so it hangs on the grip with no correction and the
+ * pistol's tip is the bore the flash and the bolt leave from.
+ */
+const FESTIVE_WEAPON: Record<ArmeType, string> = {
+  shoot: 'assets/Models/festive-gun.glb',
+  slap: 'assets/Models/festive-slap.glb',
+  taser: 'assets/Models/festive-taser.glb'
+}
+/*
+  In first person the pistol's cane is turned about its tip, the grip out to the right and down.
+  Held straight like the pistol it replaces, the eye looked along the barrel and saw only the back
+  of the crook, a striped ring (seen in the Explorer, 3 Dec 2026). The tip does not move, so the
+  flash and the bolt still leave it.
+*/
+const VIEW_CANE_TURN = Quaternion.fromEulerDegrees(-8, -16, 30)
 function modeleArme(poignee: Entity, type: ArmeType, contour = true): Entity[] {
   const V = Vector3.create
+  if (FESTIVE) {
+    const cane = engine.addEntity()
+    GltfContainer.create(cane, { src: FESTIVE_WEAPON[type], visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    // The view model of the pistol is turned about its tip: see VIEW_CANE_TURN.
+    if (contour || type !== 'shoot') {
+      Transform.create(cane, { parent: poignee })
+      return [cane]
+    }
+    const tip = engine.addEntity()
+    Transform.create(tip, { parent: poignee, position: BOUCHE, rotation: VIEW_CANE_TURN })
+    Transform.create(cane, { parent: tip, position: Vector3.scale(BOUCHE, -1) })
+    return [tip, cane]
+  }
   if (type === 'slap') {
     return [
       weaponItem(poignee, V(0, -0.10, 0), V(0.04, 0.24, 0.04), '#7a4a2a'),                 // handle

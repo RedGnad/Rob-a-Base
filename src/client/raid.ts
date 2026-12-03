@@ -1,3 +1,4 @@
+import { FESTIVE } from '../shared/festive'
 import {
   engine, Transform, MeshRenderer, MeshCollider, Material, TextShape, Billboard, BillboardMode,
   PointerEvents, PointerEventType, InputAction, AudioSource, Entity, ColliderLayer, Animator, GltfContainer
@@ -71,7 +72,14 @@ const WINDUP_GRACE_MS = 700
   The pointer sphere stays the target for both: a skinned mesh cannot be a collider (protocol),
   and the shots already resolve against the server's disc, not against the drawn body.
 */
-const MONSTERS = ['assets/Models/boss-bluedemon.glb', 'assets/Models/boss-mushroomking.glb', 'assets/Models/boss-yeti.glb']
+/*
+  The festive raid is always the Yeti, in a red hat (founder, 2 Dec 2026: a Christmas boss, from
+  what the game already has). The hat is in the file itself, bound to the head joint
+  (tools/model/build-festive-boss.py): the same rig and clips, so nothing below changes.
+*/
+const MONSTERS = FESTIVE
+  ? ['assets/Models/boss-yeti-festive.glb']
+  : ['assets/Models/boss-bluedemon.glb', 'assets/Models/boss-mushroomking.glb', 'assets/Models/boss-yeti.glb']
 /**
  * About 3.5 m tall, twice a player. At 4 m it towered from the plaza, but the boss holds 2.8 m
  * from its prey, and the weapon's first person view saw nothing but its belly (capture, 3 Nov).
@@ -92,7 +100,11 @@ const HIT_REACT_EVERY_MS = 2_000
 const DEATH_MODEL_MS = 800
 /** Over the toy's ball, or over the monster's head (about 1.9 m above its middle at MODEL_SCALE). */
 const LABELS_TOY = { title: 2.6, gauge: 2.2, line: 1.85 }
-const LABELS_MONSTER = { title: 3.1, gauge: 2.7, line: 2.35 }
+/*
+  The festive Yeti's hat rises 1.2 m over its head, and from a player's height it stood in front
+  of the name and of the middle of the life bar (seen 2 Dec 2026): the three lines go up by as much.
+*/
+const LABELS_MONSTER = FESTIVE ? { title: 4.3, gauge: 3.9, line: 3.55 } : { title: 3.1, gauge: 2.7, line: 2.35 }
 
 function disc(color: Color4, glow: number): Parameters<typeof Material.setPbrMaterial>[1] {
   return {

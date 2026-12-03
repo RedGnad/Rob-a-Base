@@ -40,6 +40,7 @@ import { setupLootUi } from './loot-ui'
 import { setupRescue } from './rescue'
 import { setupSecured } from './secured'
 import { setupPress } from './press'
+import { setupFestiveHat } from './festive-hat'
 import { setupImmunity } from './immunity'
 import { setupGains } from './gains'
 import { setupPotCoins } from './pot-coins'
@@ -169,6 +170,7 @@ export function startClient(): void {
   setupImmunity()
   setupRescue()
   setupSecured()
+  setupFestiveHat()
   setupQuests()
   setupTutorial()
   setupGuidage()

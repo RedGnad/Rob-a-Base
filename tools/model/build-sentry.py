@@ -152,10 +152,11 @@ def png(colour):
     return out.getvalue()
 
 
-def write(name, m):
+def write(name, m, lit=('core',), dim=0.12):
     base = png(lambda n, c: c)
     # A little of every colour fed back, so the toy keeps its colours in a shaded corner; the core shines.
-    glow = png(lambda n, c: c if n == 'core' else tuple(int(v * 0.12) for v in c))
+    # `lit` names the colours that shine in full and `dim` is the share the others feed back.
+    glow = png(lambda n, c: c if n in lit else tuple(int(v * dim) for v in c))
     parts = [b''.join(struct.pack('<3f', *v) for v in m.p), b''.join(struct.pack('<3f', *v) for v in m.n),
              b''.join(struct.pack('<2f', *v) for v in m.t), b''.join(struct.pack('<H', v) for v in m.i), base, glow]
     views, blob = [], b''

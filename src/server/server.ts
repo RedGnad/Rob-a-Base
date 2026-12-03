@@ -13,6 +13,7 @@ import { log, flushLog, replayLog } from './log'
 import { startTheft, lockOnArrival, arrivalDone, arrivalOver } from './theft'
 import { startBelt } from './belt'
 import { startRecords } from './records'
+import { startFestive } from './festive'
 import { startFuser } from './fusion'
 import { startRaid } from './raid'
 import { startAdmin } from './admin'
@@ -48,6 +49,7 @@ export function startServer(): void {
   startEvents()
   startBelt()
   startRecords()
+  startFestive()
   startFuser()
   startRaid()
   startAdmin()

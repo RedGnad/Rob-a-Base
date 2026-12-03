@@ -19,11 +19,13 @@ import { bankPot } from './collect'
 import { remettreEnMain, carriesFor, forcerLacher, arracherDesMains, setLandedHook, setHomeHook } from './carry'
 import { rarityOf, mutationDe, itemName } from '../shared/loot-table'
 import { log } from './log'
+import { festiveTheftLanded, pushFestive } from './festive'
+import { stepAt } from '../shared/tutorial'
 import {
   nearbyBases, lockOf, setLock, noteLockUse, removeItem, addItem,
   displayName, storeAlert, takeAlerts, coinsOf, tenterRebirth, prestigeOf,
   placeBase, basePoints, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, raiseKeepOutField,
-  WORLD_RESET_MARK
+  WORLD_RESET_MARK, tutorialStepOf
 } from './plots'
 
 /*
@@ -74,6 +76,8 @@ export function noteLanded(thief: string, code: number): void {
       if (presents().has(thief)) {
         void room.send('stealSecured', { code, fromName: displayName(l.victim), payback: l.payback }, { to: [thief] })
       }
+      // After the robbery's own answer, so the mission's count reads as its second line.
+      festiveTheftLanded(thief, l.victim)
       return
     }
   }
@@ -224,11 +228,19 @@ export function delivrerAlertes(address: string): void {
 const clientPret = new Set<string>()
 const serveurPret = new Set<string>()
 const accueillis = new Set<string>()
+/** Who arrived with no base standing and has not been told the festive mission yet. */
+const missionOwed = new Set<string>()
 function accueillir(address: string): void {
   if (!clientPret.has(address) || !serveurPret.has(address) || accueillis.has(address)) return
   accueillis.add(address)
   delivrerAlertes(address)
   pushRevenges(address)
+  // The mission is said once the tutorial is over, its last steps being the first theft itself, and
+  // to a player whose base stands: without one the screen is busy saying where to build, so the
+  // line waits for the base (`claimSlot`).
+  if (stepAt(tutorialStepOf(address)) !== null) return
+  if (baseDe(address) !== undefined) pushFestive(address)
+  else missionOwed.add(address)
 }
 /** The server finished the player's arrival: profile loaded, shield dropped. */
 export function arrivalDone(address: string): void {
@@ -238,7 +250,7 @@ export function arrivalDone(address: string): void {
 }
 /** Gone: the next arrival is a new one. */
 export function arrivalOver(address: string): void {
-  clientPret.delete(address); serveurPret.delete(address); accueillis.delete(address)
+  clientPret.delete(address); serveurPret.delete(address); accueillis.delete(address); missionOwed.delete(address)
 }
 
 /** Has `cible` taken something from `moi` recently enough to owe them an open door? */
@@ -678,6 +690,7 @@ export function startTheft(): void {
     */
     if (r.reason !== undefined) refus(a, 'built-nearby', r.reason)
     stepDone(a, 'place')
+    if (missionOwed.delete(a)) pushFestive(a)
   })
 
   timers.setInterval(() => {

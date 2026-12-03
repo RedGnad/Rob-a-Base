@@ -592,6 +592,15 @@ export const Records = engine.defineComponent('basetycoon::records', {
   thieves: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, value: Schemas.Float })),
   journal: Schemas.Array(Schemas.Map({ t: Schemas.Int64, kind: Schemas.String, a: Schemas.String, b: Schemas.String, code: Schemas.Int }))
 })
+/**
+ * The festive mission as everyone sees it (shared/festive.ts): which of the players here wear the
+ * hat, and who earned it first. Written by the server only, and only in a festive build.
+ */
+export const Festive = engine.defineComponent('basetycoon::festive', {
+  hats: Schemas.Array(Schemas.String),
+  firstId: Schemas.String,
+  firstName: Schemas.String
+})
 export const RECORDS_TOP = 8
 export const JOURNAL_SHOWN = 10
 export const JOURNAL_KEPT = 40

@@ -65,6 +65,8 @@ export const MESSAGES = {
   robberyStopped: Schemas.Map({ byName: Schemas.String, how: Schemas.Int, stopper: Schemas.String, mine: Schemas.Boolean, rarity: Schemas.Int }),
   /** server -> the thief: the stolen piece is on their own shelf, the robbery worked. `payback`: it was a revenge. */
   stealSecured: Schemas.Map({ code: Schemas.Int64, fromName: Schemas.String, payback: Schemas.Boolean }),
+  /** server -> one player: their festive mission (shared/festive.ts). `landed`: a theft has just counted. */
+  festive: Schemas.Map({ thefts: Schemas.Int, bases: Schemas.Int, hat: Schemas.Boolean, landed: Schemas.Boolean }),
   /** server -> everyone: a round saved a piece. `id` the thief, `by` the shooter, where each stood, and the piece. */
   rescue: Schemas.Map({ id: Schemas.String, by: Schemas.String, code: Schemas.Int64, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float, fromX: Schemas.Float, fromZ: Schemas.Float }),
   /** server -> a new player: the protection of the first minutes has ended. */

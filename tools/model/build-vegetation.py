@@ -19,9 +19,11 @@ derive. Le client se contente maintenant de poser les deux modeles a l'origine.
     python3 tools/model/build-vegetation.py
 """
 import importlib.util
+import json
 import math
 import os
 import re
+import struct
 
 from PIL import Image
 
@@ -359,18 +361,58 @@ TREE_CELL = 48.0
 CLUSTERS_TS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'client', 'vegetation-clusters.ts')
 
 
-def write_tree_clusters(arbre, img_arbre, places):
-    """One GLB per occupied cell, and the TypeScript list the client poses them from."""
+def write_tree_clusters(model, image, places, prefix):
+    """One GLB per occupied cell, named `<prefix>-<x>-<z>.glb`; returns the served paths."""
     cells = {}
     for (x, y, z, sc, ry) in places:
-        q = instancier(arbre, x, y, z, sc, ry)
+        q = instancier(model, x, y, z, sc, ry)
         q['tuile'] = 0
         cells.setdefault((int(x // TREE_CELL), int(z // TREE_CELL)), []).append(q)
     names = []
     for (gx, gz) in sorted(cells):
-        name = f'vegetation-trees-{gx}-{gz}.glb'
-        ecrire(name, cells[(gx, gz)], img_arbre, {0: (0.0, 0.0, 1.0, 1.0)})
+        name = f'{prefix}-{gx}-{gz}.glb'
+        ecrire(name, cells[(gx, gz)], image, {0: (0.0, 0.0, 1.0, 1.0)})
         names.append(name)
+    print(f'-> {len(names)} {prefix} clusters for {len(places)} trees')
+    return names
+
+
+def add_glow(name, png):
+    """Gives a merged file an emissive picture laid out like its colour picture: the lit cells shine.
+
+    The merge writes one material with a colour texture and nothing else, which is right for a
+    tree and wrong for a tree with lights on it. The firs carry lit baubles and a star
+    (tools/model/build-fir.py), whose glow picture is the palette again with every unlit cell
+    black, so it lands on the same UVs.
+    """
+    path = os.path.join(OUT, name)
+    raw = open(path, 'rb').read()
+    jl = struct.unpack('<I', raw[12:16])[0]
+    doc = json.loads(raw[20:20 + jl])
+    blob = bytearray(raw[20 + jl + 8:20 + jl + 8 + doc['buffers'][0]['byteLength']])
+    while len(blob) % 4:
+        blob.append(0)
+    doc['bufferViews'].append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(png)})
+    blob.extend(png)
+    while len(blob) % 4:
+        blob.append(0)
+    doc['buffers'][0]['byteLength'] = len(blob)
+    doc['images'].append({'bufferView': len(doc['bufferViews']) - 1, 'mimeType': 'image/png'})
+    doc['textures'].append({'sampler': 0, 'source': len(doc['images']) - 1})
+    for mat in doc['materials']:
+        mat['emissiveTexture'] = {'index': len(doc['textures']) - 1}
+        mat['emissiveFactor'] = [1, 1, 1]
+    js = json.dumps(doc, separators=(',', ':')).encode()
+    while len(js) % 4:
+        js += b' '
+    with open(path, 'wb') as f:
+        f.write(b'glTF' + struct.pack('<II', 2, 12 + 8 + len(js) + 8 + len(blob)))
+        f.write(struct.pack('<I', len(js)) + b'JSON' + js)
+        f.write(struct.pack('<I', len(blob)) + b'BIN\x00' + bytes(blob))
+
+
+def write_cluster_list(lists):
+    """The TypeScript lists the client poses the clusters from, one constant per kind of tree."""
     stale = os.path.join(OUT, 'vegetation-arbres.glb')
     if os.path.exists(stale):
         os.remove(stale)
@@ -378,18 +420,35 @@ def write_tree_clusters(arbre, img_arbre, places):
     with open(CLUSTERS_TS, 'w') as f:
         f.write('// Written by tools/model/build-vegetation.py: the tree cluster files it produced,\n')
         f.write('// one per occupied 48 m cell. Do not edit by hand; run the tool.\n')
-        f.write('export const TREE_CLUSTERS = [\n')
-        for name in names:
-            f.write(f"  'assets/Models/{name}',\n")
-        f.write(']\n')
-    print(f'-> {len(names)} tree clusters for {len(places)} trees, list written to {os.path.relpath(CLUSTERS_TS)}')
+        f.write("import { FESTIVE } from '../shared/festive'\n")
+        for const, names in lists:
+            f.write('\n')
+            if const == 'FIR_CLUSTERS':
+                f.write('// The festive dressing: snowy firs at the same places (tools/model/build-fir.py).\n')
+            f.write(f'export const {const} = [\n')
+            for name in names:
+                f.write(f"  'assets/Models/{name}',\n")
+            f.write(']\n')
+        # decor.ts poses this list and loading.ts waits for it: one expression for both, so the
+        # loading screen can never wait for a file nobody poses (the 25 s hold of 10 Sep).
+        f.write('\n// The trees the scene poses, and the loading screen waits for.\n')
+        f.write('export const POSED_TREES = FESTIVE ? FIR_CLUSTERS : TREE_CLUSTERS\n')
+    print(f'-> lists written to {os.path.relpath(CLUSTERS_TS)}')
 
 
 if __name__ == '__main__':
     arbre, img_arbre = primitive_de(os.path.join(OUT, 'tree.glb'))
     # La couronne de la place est retiree: les arbres restent sur les bords, decision
     # du proprietaire une fois la vegetation enfin visible (3 Sep).
-    write_tree_clusters(arbre, img_arbre, placer_arbres())
+    places = placer_arbres()
+    trees = write_tree_clusters(arbre, img_arbre, places, 'vegetation-trees')
+    # The snowy firs stand where the round trees stand: the same draw, so the same seed state.
+    fir, img_fir = primitive_de(os.path.join(HERE, 'source', 'fir-snow.glb'))
+    firs = write_tree_clusters(fir, img_fir, places, 'vegetation-firs')
+    glow = open(os.path.join(HERE, 'source', 'fir-snow-glow.png'), 'rb').read()
+    for name in firs:
+        add_glow(name, glow)
+    write_cluster_list([('TREE_CLUSTERS', trees), ('FIR_CLUSTERS', firs)])
 
     # Le semis des buissons repart de la graine: sans ca, toucher au tirage des arbres deplace
     # toute la vegetation basse par ricochet, et chaque retouche des arbres coute une relecture
