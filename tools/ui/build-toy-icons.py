@@ -246,6 +246,11 @@ def ui_icone(nom, hexcol):
         # No pool of light in the centre: on the panel and in the shop it read as a hole
         # punched through the star (owner, 4 Sep). A star is one shape.
         poly(pts)
+    elif nom == 'coin':
+        # One coin seen from the front: the rim, and the lit face inside it. The stack of three
+        # (act-collect) is the pile that waits; this is the single piece that flies to the counter.
+        ell((30, 30, 226, 226))
+        ell((66, 66, 190, 190), light)
     elif nom == 'luck':
         for dx, dy in ((0, -46), (46, 0), (0, 46), (-46, 0)):
             ell((cx + dx - 48, cy + dy - 48, cx + dx + 48, cy + dy + 48))
@@ -449,6 +454,8 @@ UI_ICONES = [
     # an amber padlock and an amber star, and at forty pixels a fourth was one too many.
     ('silo', '#48b89f'),
     ('prestige', '#f5a524'), ('luck', '#6cc72e'),
+    # The gold of the coin stack on the action button (ACT_ICONES, 'collect'): the same money.
+    ('coin', '#e8a81f'),
     ('gear-0', '#e06a4a'), ('gear-1', '#4dd2ff'), ('gear-2', '#f2b45a'),
     ('gear-3', '#b48cf0'), ('gear-4', '#ff7a9c'), ('gear-5', '#ffd24a'),
     ('gear-6', '#7de8c8'), ('gear-7', '#9aa9c4'),

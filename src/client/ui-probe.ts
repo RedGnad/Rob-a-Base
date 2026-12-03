@@ -12,6 +12,9 @@ import { awayView, revengeView } from './away'
 import { TOAST } from './theme'
 import { chooseTab, closeMenu } from './menu'
 import { welcomeView } from './welcome'
+import { beltView } from './belt'
+import { openPrestige } from './prestige-ui'
+import { openFuser, fuserPanelView } from './fusion-ui'
 import { questsView } from './quests-ui'
 import { giftView, tutoView, STEP_TEXTS } from './tutorial'
 import { raidView } from './raid'
@@ -25,7 +28,7 @@ import { engine, Entity, Transform, MeshRenderer } from '@dcl/sdk/ecs'
 import { sentryLight } from './lights'
 import { FLOOR_HEIGHT, EVENT_THEMES } from '../shared/schemas'
 import { caisse } from './toy'
-import { crate, rarity } from '../shared/loot-table'
+import { crate, rarity, crateSummary } from '../shared/loot-table'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 
 const HOLD_MS = 3_600_000
@@ -296,6 +299,9 @@ export function applyUiProbe(): void {
   if (UI_PROBE === 'away' || UI_PROBE === 'return') { awayProbe(); return }
   if (UI_PROBE === 'timeline') { timeline(); return }
   if (UI_PROBE === 'menu') { menuCycle(); return }
+  // The two cards a player opens by hand, held open on the real state of the account.
+  if (UI_PROBE === 'prestige') { if (!welcomeView.open && !awayView.open) openPrestige(); return }
+  if (UI_PROBE === 'fuser') { if (!welcomeView.open && !awayView.open && !fuserPanelView.open) openFuser(); return }
   if (!seeded) {
     seeded = true
     // Real lines with the longest name the board has shown; the stack keeps two, never more.
@@ -317,6 +323,10 @@ export function applyUiProbe(): void {
     raidView.active = false
     raidView.nextS = 506
   }
+  // A crate worth announcing, in its own colour.
+  beltView.annonce = `${crate(4).name} on the belt!  ${crateSummary(4)}`
+  beltView.annonceColor = crate(4).color
+  beltView.annonceJusqua = Date.now() + 5000
   giftView.leftS = 320
   giftView.totalS = 900
   gearView.cloakLeftS = 45

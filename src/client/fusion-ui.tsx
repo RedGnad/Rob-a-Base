@@ -4,7 +4,10 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { TYPE, C, TAP, SKIN, lisible, TOAST } from './theme'
 import { Glyphs } from './glyphs'
-import { Btn, SURF, Defilant } from './ui-kit'
+import { Btn, Defilant } from './ui-kit'
+import { PieceDisc } from './piece'
+import { toyImage } from './toy'
+import { active } from './layout'
 import { Plot, FUSION_NEEDS, VIDE, poidsDesMutations, LUCK_MULT, incomeMultiplier } from '../shared/schemas'
 import { RARITIES, MUTATIONS, rarityOf, mutationDe, traitsDe, itemIncome, nomDuCode, formatIncome, expectedMutationMult } from '../shared/loot-table'
 import { fusionCost } from '../shared/economy'
@@ -31,30 +34,42 @@ import { fuserView } from './fusion'
   open the panel, so the head of every line had already gone by (owner, 9 Sep). The open
   instant is the origin every `Defilant` in here is given.
 */
-export const fuserPanelView = { open: false, ouvertA: 0 }
-export function openFuser(): void { fuserPanelView.open = true; fuserPanelView.ouvertA = Date.now() }
+export const fuserPanelView = { open: false, openedAt: 0 }
+export function openFuser(): void { fuserPanelView.open = true; fuserPanelView.openedAt = Date.now() }
 export function closeFuser(): void { fuserPanelView.open = false }
 
-const RANG = 84
 /*
-  The text column's width, stated once because the sliding line has to know it.
+  The card's measures. The text column's width is stated once because the sliding line has to
+  know it: a marquee needs the exact box it is read through, pass it '100%' and the overflow is
+  unknown, so the travel is unknown.
 
-  A marquee needs the exact box it is read through: pass it '100%' and the overflow is
-  unknown, so the travel is unknown. The column and the line therefore share this number
-  rather than each carrying their own copy of 500.
+  A row shows the fusion before it says it: the pieces that go in, each on its rarity's disc
+  (client/piece.tsx), then the piece of the next rung. An empty disc is a piece still missing.
 */
-const COLONNE_TEXTE = 500
-
+const CARD_W = 940
+const PAD = 22
+const TITLE_H = 56
+const CAPTION_H = 30
+const ROW_MAX = 84
+const CARD_MARGIN = 20
+const DISC_IN = 48
+const DISC_OUT = 56
+const DISC_GAP = 6
+const ARROW_W = 28
+const PICTURES_W = FUSION_NEEDS * DISC_IN + (FUSION_NEEDS - 1) * DISC_GAP + ARROW_W + DISC_OUT
+const PICTURES_GAP = 14
+const BUTTON_COL = 300
+const TEXT_W = CARD_W - 2 * PAD - PICTURES_W - PICTURES_GAP - BUTTON_COL
 /** The player's toys: what the machine already holds for them first, then the shelves. */
-function miens(): { hopper: number[]; etagere: number[] } {
-  const moi = myClientAddress()
-  let etagere: number[] = []
+function mine(): { hopper: number[]; shelf: number[] } {
+  const me = myClientAddress()
+  let shelf: number[] = []
   for (const [, p] of engine.getEntitiesWith(Plot)) {
-    if (p.ownerId.toLowerCase() !== moi) continue
-    etagere = p.items.filter((c) => c !== VIDE)
+    if (p.ownerId.toLowerCase() !== me) continue
+    shelf = p.items.filter((c) => c !== VIDE)
     break
   }
-  return { hopper: [...fuserView.codes], etagere }
+  return { hopper: [...fuserView.codes], shelf }
 }
 
 /**
@@ -62,11 +77,11 @@ function miens(): { hopper: number[]; etagere: number[] } {
  * Named on the row, because a fusion that eats a Lava Rare +2 among three Rares must say so
  * before the button, not after (the prestige learned this on 27 Aug).
  */
-function choix(m: { hopper: number[]; etagere: number[] }, r: number): number[] {
-  const dedans = m.hopper.filter((c) => rarityOf(c) === r)
-  const sur = m.etagere.filter((c) => rarityOf(c) === r)
+function taken(m: { hopper: number[]; shelf: number[] }, r: number): number[] {
+  const inside = m.hopper.filter((c) => rarityOf(c) === r)
+  const onShelf = m.shelf.filter((c) => rarityOf(c) === r)
     .sort((x, y) => itemIncome(x, PRODUCTION_PER_RARITY) - itemIncome(y, PRODUCTION_PER_RARITY))
-  return [...dedans, ...sur].slice(0, FUSION_NEEDS)
+  return [...inside, ...onShelf].slice(0, FUSION_NEEDS)
 }
 
 /**
@@ -78,61 +93,75 @@ function choix(m: { hopper: number[]; etagere: number[] }, r: number): number[] 
  * list where every other entry is a mutation's proper name, capitalised, and "plain" read as a
  * qualifier rather than as one of the names.
  */
-const SANS_MUTATION = 'Normal'
-function nomCourt(code: number): string {
+const NO_MUTATION = 'Normal'
+function shortName(code: number): string {
   const n = traitsDe(code)
   const mu = mutationDe(code)
-  const nom = mu > 0 ? (MUTATIONS[mu]?.name ?? SANS_MUTATION) : SANS_MUTATION
-  return n > 0 ? `${nom} +${n}` : nom
+  const label = mu > 0 ? (MUTATIONS[mu]?.name ?? NO_MUTATION) : NO_MUTATION
+  return n > 0 ? `${label} +${n}` : label
 }
 
 /** The chance each fed mutation passes on, from the same weights the server rolls with. */
-function chances(pris: number[]): string {
-  const pousses = pris.map(mutationDe).filter((m) => m > 0)
-  if (pousses.length === 0) return 'no mutation'
-  const poids = poidsDesMutations(0, eventView.theme, theftView.luckSec > 0 ? LUCK_MULT : 1, pousses)
-  const total = poids.reduce((a, b) => a + b, 0)
-  return [...new Set(pousses)]
-    .map((m) => `${MUTATIONS[m]?.name ?? ''} ${Math.round((poids[m] / total) * 100)}%`)
+function chances(fedIn: number[]): string {
+  const fed = fedIn.map(mutationDe).filter((m) => m > 0)
+  if (fed.length === 0) return 'no mutation'
+  const weights = poidsDesMutations(0, eventView.theme, theftView.luckSec > 0 ? LUCK_MULT : 1, fed)
+  const total = weights.reduce((a, b) => a + b, 0)
+  return [...new Set(fed)]
+    .map((m) => `${MUTATIONS[m]?.name ?? ''} ${Math.round((weights[m] / total) * 100)}%`)
     .join(', ')
 }
 
 export const FusionPanel = () => {
   if (!fuserPanelView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
-  const m = miens()
-  const fusibles = RARITIES.slice(0, RARITIES.length - 1)
+  const m = mine()
+  const fusable = RARITIES.slice(0, RARITIES.length - 1)
+  /*
+    The card is as tall as its rows, and never taller than the screen. Six rows of 84 with the
+    title, the two rules and BACK come to 790, on a phone canvas of 720: the rows give way first,
+    then the names under them, and the pictures stay.
+  */
+  const small = active.h < 800
+  const backH = small ? TAP.menu : TAP.height
+  const hopperH = m.hopper.length > 0 ? backH + 8 : 0
+  const fixed = 2 * PAD + TITLE_H + 2 * CAPTION_H + hopperH + 12 + backH
+  const rowH = Math.min(ROW_MAX, Math.floor((active.h - 2 * CARD_MARGIN - fixed) / fusable.length))
+  const names = rowH >= 70
+  const buttonH = Math.min(TAP.menu, rowH - 6)
+  const slots: number[] = []
+  for (let i = 0; i < FUSION_NEEDS; i++) slots.push(i)
   return (
     <UiEntity
       uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
     >
       <UiEntity
-        uiTransform={{ width: 940, height: 150 + fusibles.length * RANG + TAP.height + 40 + (m.hopper.length > 0 ? TAP.height + 8 : 0), flexDirection: 'column', alignItems: 'center', padding: 22 }}
+        uiTransform={{ width: CARD_W, height: fixed + fusable.length * rowH, flexDirection: 'column', alignItems: 'center', padding: PAD }}
         uiBackground={SKIN.panel}
       >
-        <UiEntity uiTransform={{ width: '100%', height: 56 }}>
-          <Glyphs value="FUSER" size={TYPE.title} role="bonus" />
+        <UiEntity uiTransform={{ width: '100%', height: TITLE_H }}>
+          <Glyphs value="FUSER" size={TYPE.title} role="name" align="center" box={CARD_W - 2 * PAD} />
         </UiEntity>
         <Label
           value={`${FUSION_NEEDS} toys of one rarity fuse into one of the next, cheapest first`}
           fontSize={TYPE.caption} color={C.dim}
-          uiTransform={{ width: '100%', height: 30 }} textAlign="middle-center" textWrap="nowrap" />
+          uiTransform={{ width: '100%', height: CAPTION_H }} textAlign="middle-center" textWrap="nowrap" />
         <Label
           value="a fed mutation may pass on  ·  traits are lost"
           fontSize={TYPE.caption} color={C.dim}
-          uiTransform={{ width: '100%', height: 30 }} textAlign="middle-center" textWrap="nowrap" />
+          uiTransform={{ width: '100%', height: CAPTION_H }} textAlign="middle-center" textWrap="nowrap" />
         {/* What the machine already holds for this player, and the way back out of it. */}
         {m.hopper.length > 0 && (
-          <UiEntity uiTransform={{ width: '100%', height: TAP.height + 8, flexDirection: 'row', alignItems: 'center' }}>
+          <UiEntity uiTransform={{ width: '100%', height: hopperH, flexDirection: 'row', alignItems: 'center' }}>
             <Defilant value={`in the fuser for you: ${m.hopper.map(nomDuCode).join(', ')}`}
-              fontSize={TYPE.caption} color={Color4.fromHexString('#ffd166ff')} width={600} height={TAP.height}
-              depuis={fuserPanelView.ouvertA} />
-            <UiEntity uiTransform={{ width: 280, height: TAP.menu, justifyContent: 'flex-end' }}>
-              <Btn label="TAKE BACK" width={260} height={TAP.menu} onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', {}) }); closeFuser() }} />
+              fontSize={TYPE.caption} color={C.name} width={600} height={backH}
+              depuis={fuserPanelView.openedAt} />
+            <UiEntity uiTransform={{ width: 280, height: buttonH, justifyContent: 'flex-end' }}>
+              <Btn label="TAKE BACK" width={260} height={buttonH} onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', {}) }); closeFuser() }} />
             </UiEntity>
           </UiEntity>
         )}
-        {fusibles.map((r) => {
-          const total = m.hopper.filter((c) => rarityOf(c) === r.id).length + m.etagere.filter((c) => rarityOf(c) === r.id).length
+        {fusable.map((r) => {
+          const total = m.hopper.filter((c) => rarityOf(c) === r.id).length + m.shelf.filter((c) => rarityOf(c) === r.id).length
           /*
             The price is computed here, not fetched: the formula is shared, so the button
             tells the truth without a round trip and without another field in the messages.
@@ -140,32 +169,49 @@ export const FusionPanel = () => {
             the piece coming out, and the owner's prestige, because a price read off the
             rarity alone is wrong by the whole multiplier stack.
           */
-          const pris = choix(m, r.id)
-          const pousses = pris.map(mutationDe).filter((mu) => mu > 0)
-          const poidsSortie = poidsDesMutations(0, -1, theftView.luckSec > 0 ? LUCK_MULT : 1, pousses)
-          let revenuEntrees = 0
-          for (const c of pris) revenuEntrees += itemIncome(c, PRODUCTION_PER_RARITY)
-          const prix = fusionCost(r.id, revenuEntrees, expectedMutationMult(poidsSortie), incomeMultiplier(theftView.prestige))
-          const paye = theftView.coins >= prix
-          const assez = total >= FUSION_NEEDS
+          const fedIn = taken(m, r.id)
+          const fed = fedIn.map(mutationDe).filter((mu) => mu > 0)
+          const outWeights = poidsDesMutations(0, -1, theftView.luckSec > 0 ? LUCK_MULT : 1, fed)
+          let incomeIn = 0
+          for (const c of fedIn) incomeIn += itemIncome(c, PRODUCTION_PER_RARITY)
+          const price = fusionCost(r.id, incomeIn, expectedMutationMult(outWeights), incomeMultiplier(theftView.prestige))
+          const canPay = theftView.coins >= price
+          const enough = total >= FUSION_NEEDS
+          const next = r.id + 1
           return (
-            <UiEntity key={r.id} uiTransform={{ width: '100%', height: RANG, flexDirection: 'row', alignItems: 'center' }}>
+            <UiEntity key={r.id} uiTransform={{ width: '100%', height: rowH, flexDirection: 'row', alignItems: 'center' }}>
+              {/*
+                The pieces the server would take, as the shelf shows them, then what they become.
+                The piece of the next rung is the plain one: its mutation is a draw, said in the
+                line beside. A Secret this player has never held stays the mystery piece (toy.ts).
+              */}
+              <UiEntity uiTransform={{ width: PICTURES_W, height: DISC_OUT, flexDirection: 'row', alignItems: 'center', margin: { right: PICTURES_GAP } }}>
+                {slots.map((i) => (
+                  <PieceDisc key={`in-${i}`} code={fedIn[i] ?? r.id * 100} size={DISC_IN}
+                    right={i < FUSION_NEEDS - 1 ? DISC_GAP : 0} empty={fedIn[i] === undefined} />
+                ))}
+                <Label value=">" fontSize={TYPE.body} color={C.dim}
+                  uiTransform={{ width: ARROW_W, height: DISC_OUT }} textAlign="middle-center" />
+                <PieceDisc code={next * 100} size={DISC_OUT} picture={toyImage(next, 0, theftView.bestRarity >= next)} />
+              </UiEntity>
               {/* The text column clips: nothing it holds may ever run under the button beside it. */}
-              <UiEntity uiTransform={{ width: COLONNE_TEXTE, height: RANG, flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' }}>
+              <UiEntity uiTransform={{ width: TEXT_W, height: rowH, flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' }}>
                 <Label value={`${total}  ${r.name}${total === 1 ? '' : 's'}`} fontSize={TYPE.body}
                   color={Color4.fromHexString(lisible(r.color) + 'ff')}
                   uiTransform={{ width: '100%', height: 40 }} textAlign="middle-left" textWrap="nowrap" />
-                <Defilant value={pris.length > 0 ? `${pris.map(nomCourt).join(' · ')}   ·   ${chances(pris)}` : 'none on your shelves'}
-                  fontSize={TYPE.caption} color={C.dim} width={COLONNE_TEXTE} height={30}
-                  depuis={fuserPanelView.ouvertA} />
+                {names && (
+                  <Defilant value={fedIn.length > 0 ? `${fedIn.map(shortName).join(' · ')}   ·   ${chances(fedIn)}` : 'none on your shelves'}
+                    fontSize={TYPE.caption} color={C.dim} width={TEXT_W} height={30}
+                    depuis={fuserPanelView.openedAt} />
+                )}
               </UiEntity>
-              <UiEntity uiTransform={{ width: 380, height: TAP.menu, justifyContent: 'flex-end' }}>
-                <Btn label={!assez ? `${FUSION_NEEDS} NEEDED` : `FUSE  ${formatIncome(prix)}`}
-                  width={360} height={TAP.menu} primary={assez && paye}
+              <UiEntity uiTransform={{ width: BUTTON_COL, height: buttonH, justifyContent: 'flex-end' }}>
+                <Btn label={!enough ? `${FUSION_NEEDS} NEEDED` : `FUSE  ${formatIncome(price)}`}
+                  width={BUTTON_COL - 10} height={buttonH} primary={enough && canPay}
                   onClick={() => {
                     // A press that cannot act says why: a silent button is pressed again (owner, 4 Sep).
-                    if (!assez) { alerter(`NEED ${FUSION_NEEDS} ${r.name.toUpperCase()}S  ·  you have ${total}`, '#ffd166', TOAST.result); return }
-                    if (!paye) { alerter(`NOT ENOUGH COINS  ·  ${formatIncome(Math.ceil(prix - theftView.coins))} MORE`, '#ffd166', TOAST.result); return }
+                    if (!enough) { alerter(`NEED ${FUSION_NEEDS} ${r.name.toUpperCase()}S  ·  you have ${total}`, '#ffd166', TOAST.result); return }
+                    if (!canPay) { alerter(`NOT ENOUGH COINS  ·  ${formatIncome(Math.ceil(price - theftView.coins))} MORE`, '#ffd166', TOAST.result); return }
                     sendOrHold(() => { void room.send('fuseFromBase', { rarity: r.id }) })
                     closeFuser()
                   }} />
@@ -173,8 +219,8 @@ export const FusionPanel = () => {
             </UiEntity>
           )
         })}
-        <UiEntity uiTransform={{ width: '100%', height: TAP.height, flexDirection: 'row', justifyContent: 'center', margin: { top: 12 } }}>
-          <Btn label="BACK" width={220} onClick={closeFuser} />
+        <UiEntity uiTransform={{ width: '100%', height: backH, flexDirection: 'row', justifyContent: 'center', margin: { top: 12 } }}>
+          <Btn label="BACK" width={220} height={backH} onClick={closeFuser} />
         </UiEntity>
       </UiEntity>
     </UiEntity>

@@ -113,6 +113,91 @@ export function liveAmounts(): Array<{ id: number; amount: number; loss: boolean
 
 
 /*
+  THE GAIN TRAVELS TO THE COUNTER.
+
+  A sum that counts up on a card and a balance that is simply bigger afterwards are two facts
+  the player has to join alone. The genre joins them: coin pictures burst out of the gain, then
+  run to the counter, and the counter swells when the first one lands, not before (our juice
+  report of 3 Nov 2026, "Pieces et revenus": Roblox coin-collecting effects, a burst then the
+  run, 40 ms apart, everything under a second because every moving picture is rewritten each
+  frame). Kept for a success only: an effect on every action lowered felt competence, on
+  success alone it raised it (Kao et al., CHI 2024, 1,699 players).
+
+  Until the first coin lands the counter stands at what the player had before the gain
+  (`heldBack`), so the swell is the arrival and not an echo of it. Everything here is read off
+  the clock from one start time: nothing can stay held if a frame is missed or the HUD is not
+  drawn. Positions are in the interface's own units, from the top left of the HUD layer.
+*/
+const COIN_STAGGER_MS = 40
+const COIN_BURST_MS = 240
+const COIN_RUN_MS = 300
+const COIN_FIRST_LANDS_MS = COIN_BURST_MS + COIN_RUN_MS
+/** At most twelve, the report's ceiling: 11 x 40 + 540 = 980 ms, under the second. */
+export const COINS_MAX = 12
+
+type Point = { x: number; y: number }
+type CoinFlight = { serial: number; startedAt: number; amount: number; from: Point; to: Point; mid: Point[]; landed: boolean }
+let coinFlight: CoinFlight | null = null
+let coinFlights = 0
+
+/**
+ * Send `count` coins from `from` to `to`. `zone` is the layer's size: each coin first jumps to a
+ * point of its own in the middle 40 percent of the screen. `amount` is what the counter holds
+ * back until the first coin lands.
+ */
+export function flyCoins(amount: number, count: number, from: Point, to: Point, zone: { w: number; h: number }): void {
+  if (amount <= 0 || count <= 0) return
+  const n = Math.min(COINS_MAX, Math.round(count))
+  const mid: Point[] = []
+  for (let i = 0; i < n; i++) {
+    mid.push({ x: zone.w * (0.3 + 0.4 * Math.random()), y: zone.h * (0.3 + 0.4 * Math.random()) })
+  }
+  coinFlights += 1
+  coinFlight = { serial: coinFlights, startedAt: Date.now(), amount, from, to, mid, landed: false }
+}
+
+/** How many flights have started: the counter re-reads its starting point when this changes. */
+export function coinFlightSerial(): number { return coinFlights }
+
+/** What is still on its way to the counter and not to be shown in it yet. */
+export function heldBack(): number {
+  if (coinFlight === null) return 0
+  return Date.now() - coinFlight.startedAt < COIN_FIRST_LANDS_MS ? coinFlight.amount : 0
+}
+
+const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3)
+const easeIn = (t: number): number => t * t
+
+/**
+ * The coins in the air right now. Read once a frame by the HUD, which is also the clock of the
+ * landing: the coin sound plays here the first time a coin is found arrived, and the flight is
+ * dropped once the last one is.
+ */
+export function liveCoins(): Array<{ key: string; x: number; y: number; size: number }> {
+  const f = coinFlight
+  if (f === null) return []
+  const elapsed = Date.now() - f.startedAt
+  // A landing nobody saw (the HUD was away, a journey began) is not rung seconds late.
+  if (!f.landed && elapsed >= COIN_FIRST_LANDS_MS) { f.landed = true; if (elapsed < COIN_FIRST_LANDS_MS + 300) playCash() }
+  if (elapsed >= (f.mid.length - 1) * COIN_STAGGER_MS + COIN_FIRST_LANDS_MS) { coinFlight = null; return [] }
+  const out: Array<{ key: string; x: number; y: number; size: number }> = []
+  for (let i = 0; i < f.mid.length; i++) {
+    const t = elapsed - i * COIN_STAGGER_MS
+    if (t < 0 || t >= COIN_FIRST_LANDS_MS) continue
+    const key = `coin${f.serial}-${i}`
+    if (t < COIN_BURST_MS) {
+      const k = easeOut(t / COIN_BURST_MS)
+      out.push({ key, x: f.from.x + (f.mid[i].x - f.from.x) * k, y: f.from.y + (f.mid[i].y - f.from.y) * k, size: 40 + 20 * k })
+    } else {
+      const k = easeIn((t - COIN_BURST_MS) / COIN_RUN_MS)
+      out.push({ key, x: f.mid[i].x + (f.to.x - f.mid[i].x) * k, y: f.mid[i].y + (f.to.y - f.mid[i].y) * k, size: 60 - 22 * k })
+    }
+  }
+  return out
+}
+
+
+/*
   The sound channel, shared.
 
   Juice is a stack, and the references list sound alongside flash and floating text rather

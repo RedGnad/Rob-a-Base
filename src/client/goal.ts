@@ -1,6 +1,7 @@
 import { engine } from '@dcl/sdk/ecs'
-import { Plot, SLOTS_PER_FLOOR, MAX_FLOORS, SENTRY_TIERS, prixParCharge, occupe } from '../shared/schemas'
-import { rarity, formatIncome } from '../shared/loot-table'
+import { Plot, SLOTS_PER_FLOOR, MAX_FLOORS, SENTRY_TIERS, prixParCharge, occupe, VIDE } from '../shared/schemas'
+import { rarity, formatIncome, itemIncome } from '../shared/loot-table'
+import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { theftView, myClientAddress } from './theft'
 import { tutoView } from './tutorial'
 
@@ -34,6 +35,32 @@ function myBase(): { floors: number; pieces: number; sentries: number; full: boo
   return null
 }
 
+/*
+  My best earners, for the return card: the pieces standing in my base now, best first, each with
+  the coins a second its own shelf label shows (client/plots.ts writes the same `itemIncome` on
+  the same table). The playtest of 17 Nov found players slow to see that a shelved piece earns;
+  the card that hands over the night's sum is where the pieces that made it are named.
+  Walked at most twice a second: the card asks every frame.
+*/
+export type Earner = { code: number; income: number }
+const EARNERS_MS = 500
+let earnersAt = 0
+let earners: Earner[] = []
+export function topEarners(n: number): Earner[] {
+  const now = Date.now()
+  if (now - earnersAt >= EARNERS_MS) {
+    earnersAt = now
+    earners = []
+    const me = myClientAddress()
+    for (const [, p] of engine.getEntitiesWith(Plot)) {
+      if (p.ownerId.toLowerCase() !== me) continue
+      for (const code of p.items) if (code !== VIDE) earners.push({ code, income: itemIncome(code, PRODUCTION_PER_RARITY) })
+      break
+    }
+    earners.sort((a, b) => b.income - a.income)
+  }
+  return earners.slice(0, n)
+}
 export function nextGoal(): Goal | null {
   if (!theftView.walletRecu || !theftView.basePosee) return null
   const base = myBase()

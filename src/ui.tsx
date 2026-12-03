@@ -13,7 +13,7 @@ import { intentEnAttente } from './client/intent'
 import { strip, row, topBand, noticeBand, active, BAND, THUMB, STACK_GAP, clientEdges, decalageCentre, setReference, zoneEcran, zoneRenderer, MENU_W, MENU_PAD } from './client/layout'
 import { forceDuTir, GEARS, CARRY_STOLEN_SHARE, PENDING_CAP_S } from './shared/schemas'
 import { Btn, CloseBtn, SoundBtn, Pouce, Barre, SURF, pctAnime, cue, tic } from './client/ui-kit'
-import { damageFlashAlpha, liveAmounts } from './client/juice'
+import { damageFlashAlpha, liveAmounts, liveCoins, heldBack, coinFlightSerial } from './client/juice'
 import { BUILD } from './client/build-stamp'
 import { view } from './client/setup'
 import { toyImage } from './client/toy'
@@ -38,7 +38,7 @@ import { verb } from './client/verb'
 import { volView } from './client/locomotion'
 import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb } from './client/tutorial'
 import { WelcomePanel, welcomeView, closeWelcome } from './client/welcome'
-import { AwayPanel, awayView, closeAway, revengeOn } from './client/away'
+import { AwayPanel, awayView, closeAway, revengeOn, awayPictures } from './client/away'
 import { RARITIES, itemName, itemColor, mutation, formatIncome, formatSolde, prixDeRevente, crate, nomDuCode } from './shared/loot-table'
 import { applyUiProbe, probeStatus } from './client/ui-probe'
 
@@ -655,9 +655,9 @@ const SellChip = (props: { right?: number }) => {
   The living counter's state: what is drawn chases what is true, and each arrival is kept
   long enough to float up and disappear. Module state, read by pure render functions.
 */
-let compteurVu = -1
-/** Quand le compteur a ete rafraichi pour la derniere fois: le rattrapage se mesure en temps. */
-let compteurA = 0
+let balanceDrawn = -1
+/** When the counter was last refreshed: the catch-up is measured in time. */
+let balanceDrawnAt = 0
 let gainA = 0
 /*
   Le solde ne bouge que sur des EVENEMENTS, donc chaque hausse merite son nombre flottant.
@@ -668,8 +668,15 @@ let gainA = 0
   d'objet: elle est retiree plutot que gardee au cas ou, un calcul qui ne corrige plus rien
   finissant toujours par corriger quelque chose par erreur.
 */
-function compteurAffiche(): number {
-  const vrai = theftView.coins
+let flightSeen = 0
+function shownBalance(): number {
+  /*
+    A gain on its way is not in the counter yet (client/juice.ts, "the gain travels"): while the
+    coins fly, the counter stands at the balance from before them, set there at once when the
+    flight starts, and the rise below begins when the first coin lands.
+  */
+  const actual = Math.max(0, theftView.coins - heldBack())
+  if (coinFlightSerial() !== flightSeen) { flightSeen = coinFlightSerial(); balanceDrawn = actual; return actual }
   /*
     Le saut sec est reserve a ce qui n'est PAS un gain.
 
@@ -686,10 +693,10 @@ function compteurAffiche(): number {
     un prestige. Une hausse, quelle que soit sa taille, est un gain et se joue: l'interpolation
     converge en une trentaine d'images quel que soit l'ecart, donc rien ne rampe.
   */
-  if (compteurVu < 0 || compteurVu - vrai > Math.max(1000, vrai * 0.5)) { compteurVu = vrai; return vrai }
+  if (balanceDrawn < 0 || balanceDrawn - actual > Math.max(1000, actual * 0.5)) { balanceDrawn = actual; return actual }
   // Toute hausse relance le coup de pouce. Le MONTANT du gain n'est plus retenu: il n'avait
   // qu'un lecteur, le petit "+X", et il est parti avec lui.
-  if (vrai > compteurVu) gainA = Date.now()
+  if (actual > balanceDrawn) gainA = Date.now()
   /*
     Le rattrapage se compte en SECONDES, pas en images.
 
@@ -704,12 +711,12 @@ function compteurAffiche(): number {
     donne le meme mouvement a toutes les cadences. Tau vaut cent millisecondes, ce qui reproduit
     le reglage d'origine a soixante images par seconde, sans le trahir ailleurs.
   */
-  const maintenant = Date.now()
-  const dt = compteurA === 0 ? 16 : Math.min(200, maintenant - compteurA)
-  compteurA = maintenant
-  compteurVu = compteurVu + (vrai - compteurVu) * (1 - Math.exp(-dt / 100))
-  if (Math.abs(vrai - compteurVu) < Math.max(2, vrai * 0.0002)) compteurVu = vrai
-  return Math.round(compteurVu)
+  const now = Date.now()
+  const dt = balanceDrawnAt === 0 ? 16 : Math.min(200, now - balanceDrawnAt)
+  balanceDrawnAt = now
+  balanceDrawn = balanceDrawn + (actual - balanceDrawn) * (1 - Math.exp(-dt / 100))
+  if (Math.abs(actual - balanceDrawn) < Math.max(2, actual * 0.0002)) balanceDrawn = actual
+  return Math.round(balanceDrawn)
 }
 /*
   Le seul reste de l'arrivee d'argent: le gros nombre qui enfle un instant.
@@ -847,6 +854,12 @@ const Prechauffe = () => (
       <UiEntity key={n}
         uiTransform={{ width: 2, height: 2, positionType: 'absolute', position: { left: 0, top: 0 } }}
         uiBackground={{ texture: { src: `assets/ui/${n}` }, textureMode: 'stretch' }} />
+    ))}
+    {/* The return card's pictures, which depend on the player: their best pieces, their night's log. */}
+    {awayPictures().map((n) => (
+      <UiEntity key={`away-${n}`}
+        uiTransform={{ width: 2, height: 2, positionType: 'absolute', position: { left: 0, top: 0 } }}
+        uiBackground={{ texture: { src: `assets/ui/${n}.png` }, textureMode: 'stretch' }} />
     ))}
   </UiEntity>
 )
@@ -2187,7 +2200,7 @@ const uiComponent = () => {
             uiTransform={{ width: largeurTexte(`${tutoView.etape + 1}/${tutoView.total}`, TYPE.caption), height: 32, margin: { right: 12 } }} textWrap="nowrap" />
           <Label
             value={STEP_TEXTS[tutoView.etape]?.titre ?? ''}
-            fontSize={TYPE.body} color={C.bonus}
+            fontSize={TYPE.body} color={C.name}
             uiTransform={{ width: largeurTexte(STEP_TEXTS[tutoView.etape]?.titre ?? '', TYPE.body), height: 40 }} textWrap="nowrap" />
         </UiEntity>
         {stepHintLines() > 0 && (
@@ -2211,7 +2224,8 @@ const uiComponent = () => {
       const g = hudGoal()
       if (g === null) return null
       const text = goalText(g)
-      const colour = g.ready ? C.money : C.bonus
+      // Gold once it can be bought, white until then, the bar in gold: the return card's own strip (away.tsx).
+      const colour = g.ready ? C.money : C.name
       return (
         <UiEntity
           uiTransform={{
@@ -2226,7 +2240,7 @@ const uiComponent = () => {
         >
           <Label value={text} fontSize={TYPE.caption} color={colour}
             uiTransform={{ width: '100%', height: 26 }} textAlign="middle-left" textWrap="nowrap" />
-          <Barre hauteur={8} couleur={colour} pct={goalPct(g)} />
+          <Barre hauteur={8} couleur={C.money} pct={goalPct(g)} />
         </UiEntity>
       )
     })()}
@@ -2362,7 +2376,7 @@ const uiComponent = () => {
       */}
       <UiEntity uiTransform={{ width: '100%', height: TYPE.hero + 6 }}>
         <Glyphs
-          value={formatSolde(compteurAffiche())}
+          value={formatSolde(shownBalance())}
           size={Math.round(TYPE.hero * (1 + poussee() * 0.09))} role="money" align="center" box={strip(760).width} />
       </UiEntity>
       {/*
@@ -2445,6 +2459,19 @@ const uiComponent = () => {
     )}
 
     {/*
+      The gain on its way to the counter (client/juice.ts, "the gain travels"). Drawn after the
+      counter, so each coin lands ON it.
+    */}
+    {liveCoins().map((c) => (
+      <UiEntity key={c.key}
+        uiTransform={{
+          width: Math.round(c.size), height: Math.round(c.size), positionType: 'absolute',
+          position: { left: Math.round(c.x - c.size / 2), top: Math.round(c.y - c.size / 2) }
+        }}
+        uiBackground={{ texture: { src: 'assets/ui/ui-coin.png' }, textureMode: 'stretch' }} />
+    ))}
+
+    {/*
       The crate being earned by simply being here, and how much of it is left.
 
       Nothing said this was coming: the game took fifteen minutes of somebody's attention and
@@ -2514,9 +2541,9 @@ const uiComponent = () => {
       >
         <Label
           value={`FREE BOX IN ${Math.floor(giftView.leftS / 60)}:${String(giftView.leftS % 60).padStart(2, '0')}`}
-          fontSize={TYPE.caption} color={C.bonus}
+          fontSize={TYPE.caption} color={C.name}
           uiTransform={{ width: '100%', height: 26 }} textAlign="middle-left" textWrap="nowrap" />
-        <Barre hauteur={8} couleur={C.bonus}
+        <Barre hauteur={8} couleur={C.money}
           pct={(1 - giftView.leftS / Math.max(1, giftView.totalS)) * 100} />
       </UiEntity>
     )}
@@ -2542,8 +2569,9 @@ const uiComponent = () => {
           }}
           uiBackground={SKIN.panel}
         >
+          {/* In the crate's own colour, which the view has always carried (belt.ts): orange is the warning's. */}
           <Label value={beltView.annonce} fontSize={TYPE.label}
-            color={C.bonus} textWrap="nowrap" />
+            color={Color4.fromHexString(lisible(beltView.annonceColor) + 'ff')} textWrap="nowrap" />
         </UiEntity>
       </Centre>
     )}
@@ -2866,8 +2894,17 @@ const ModalLayer = () => (
     )}
     <ScreenInsetArea>
       <UiEntity uiTransform={{ width: '100%', height: '100%' }}>
-        <WelcomePanel />
-        <AwayPanel />
+        {/*
+          A card under the loading picture is drawn, and waits. Its moment (the discs of the
+          title card landing, the night's sum counting up with its sound) used to start at the
+          first draw, and the wallet that opens both cards arrives before the picture goes: the
+          moment was played to nobody. Not drawing the card until then is no answer either: the
+          client lays a new card down over two or three frames, and the title arrived in pieces
+          (both seen frame by frame in the Explorer, 3 Dec 2026). So the card is told it is
+          hidden: it builds itself at rest and starts its clock when the picture goes.
+        */}
+        <WelcomePanel hidden={loadingShown()} />
+        <AwayPanel hidden={loadingShown()} />
         <PrestigePanel />
         <FusionPanel />
       </UiEntity>
