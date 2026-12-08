@@ -169,6 +169,8 @@ export const MESSAGES = {
   floorBought: Schemas.Map({ floors: Schemas.Int, cost: Schemas.Int64 }),
 
   /** The offline cap, bought one silo at a time (see `siloCost` in shared/economy.ts). */
+  /** TEMPORARY, for the V1 playtest: a client's frame rate over the last minute (src/client/frame-rate.ts). */
+  frameRate: Schemas.Map({ average: Schemas.Float, worst: Schemas.Float, phone: Schemas.Boolean, build: Schemas.String, minute: Schemas.Int }),
   /** TEMPORARY: the interface trace, one line per received press (src/client/clics.ts). */
   uiTrace: Schemas.Map({
     lines: Schemas.String, build: Schemas.String, phone: Schemas.Boolean,

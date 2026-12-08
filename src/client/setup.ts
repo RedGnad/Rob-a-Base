@@ -47,6 +47,7 @@ import { setupPotCoins } from './pot-coins'
 import { setupPreload } from './preload'
 import { setupIntent } from './intent'
 import { setupClics } from './clics'
+import { setupFrameRate } from './frame-rate'
 import { setupLoading } from './loading'
 
 export const view = {
@@ -134,6 +135,7 @@ export function startClient(): void {
   setupPress()
   setupIntent()
   setupClics()
+  setupFrameRate()
   setupLoading()
   setupTouchHud()
   if (!isMobile()) setupPointerLock()

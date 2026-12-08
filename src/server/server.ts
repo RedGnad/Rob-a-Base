@@ -18,6 +18,7 @@ import { startFuser } from './fusion'
 import { startRaid } from './raid'
 import { startAdmin } from './admin'
 import { startTrace } from './trace'
+import { startFrameRate } from './frame-rate'
 
 /*
   The template's tap counter was deleted here on 25 Aug.
@@ -54,6 +55,7 @@ export function startServer(): void {
   startRaid()
   startAdmin()
   startTrace()
+  startFrameRate()
   runConvoys()
   sweepConvoys()
   startCombat()
