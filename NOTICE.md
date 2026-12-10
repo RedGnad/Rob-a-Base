@@ -13,6 +13,13 @@ licensed under the Apache License, Version 2.0. They are rasterised by
 `tools/ui/build-thumb-icons.py` so the scene's jump disc shows exactly the pictures the client
 would have shown. Details in `tools/ui/vendor/joypad/NOTICE.md`.
 
+## Tutorial pointing hand
+
+`assets/ui/hand-pointer.png` is built by `tools/ui/build-hand-icon.py` from the "hand-pointing"
+icon of Phosphor Icons (https://github.com/phosphor-icons/core, `assets/regular/hand-pointing.svg`,
+main branch, fetched 10 December 2026), Copyright (c) 2023 Phosphor Icons, released under the MIT
+License. The source and the licence text ship in `tools/ui/vendor/phosphor/`.
+
 ## Particle sprites
 
 `assets/textures/fx-*.png` are built by `tools/vfx/build-particle-textures.py` from six
