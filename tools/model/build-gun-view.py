@@ -16,10 +16,14 @@ through the shared writer, which negates X for the engine's handedness, and ship
 gun; the owner saw the barrel drift off the bullet's line (6 Sep). Nothing here is rewritten.
 
     python3 tools/model/build-gun-view.py
+    python3 tools/model/build-gun-view.py festive-gun.glb festive-gun-view.glb
+
+The second form cuts the festive snow blaster the same way (tools/model/build-festive-gun.py).
 """
 import json
 import os
 import struct
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.abspath(os.path.join(HERE, '..', '..', 'assets', 'Models'))
@@ -78,18 +82,21 @@ def write_glb(path, js, b):
     return total
 
 
-def main():
-    js, b = load(SRC)
+def main(src=SRC, dst=DST):
+    js, b = load(src)
     prims = js['meshes'][0]['primitives']
     # The body is the primitive whose normals point outward; the hull is the inverted one.
     body = max(prims, key=lambda p: outward_share(js, b, p))
     js['meshes'][0]['primitives'] = [body]
-    size = write_glb(DST, js, b)
-    P0 = acc(*load(SRC), body['attributes']['POSITION'])
-    P1 = acc(*load(DST), body['attributes']['POSITION'])
+    size = write_glb(dst, js, b)
+    P0 = acc(*load(src), body['attributes']['POSITION'])
+    P1 = acc(*load(dst), body['attributes']['POSITION'])
     assert P0[:16] == P1[:16], 'the body moved: the cut must not touch a single vertex'
-    print(f'gun-view.glb  {size / 1024:.1f} Ko  body only, {len(acc(js, b, body["indices"])) // 3} triangles, vertices identical to gun.glb')
+    print(f'{os.path.basename(dst)}  {size / 1024:.1f} Ko  body only, {len(acc(js, b, body["indices"])) // 3} triangles, vertices identical to {os.path.basename(src)}')
 
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) == 3:
+        main(os.path.join(MODELS, sys.argv[1]), os.path.join(MODELS, sys.argv[2]))
+    else:
+        main()

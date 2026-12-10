@@ -7,8 +7,6 @@ candy canes. Nothing but the held model changes: reach, cooldown, sound and HUD 
 Each cane is a striped tube along a path drawn in a plane through the hand, written in the grip's
 own space (client/combat.ts: the holder's origin is where the hand closes, +Z is where the barrel
 points, +Y is up out of the fist), so the scene hangs it on the grip with no correction:
-- the pistol is a cane held by its crook: the straight part is the barrel and ends exactly on the
-  bore (BOUCHE in combat.ts), so the flash and the bolt leave the tip of the candy;
 - the slap is a tall red cane held by its foot, the club it is. Its crook turns to the holder's
   left and a little forward: turned straight ahead it pointed away from the eye in first person
   and the cane read as a plain pole (seen in the Explorer, 3 Dec 2026);
@@ -17,9 +15,12 @@ The three differ by shape and colour because a player must see which weapon is i
 (tester, 28 Aug: "I still see a gun").
 
 The client mirrors X on import (combat.ts, on the pistol's skewed slide), so what must stand at -X
-in the hand is written at +X here: the pistol's plane, on the bore, and the slap's crook.
+in the hand is written at +X here: the slap's crook.
 
-Writes assets/Models/festive-gun.glb, festive-slap.glb and festive-taser.glb.
+The pistol stopped being a cane on 10 Dec 2026: it is the snow blaster, written by
+tools/model/build-festive-gun.py.
+
+Writes assets/Models/festive-slap.glb and festive-taser.glb.
 
     python3 tools/model/build-festive-weapons.py
 """
@@ -31,8 +32,6 @@ S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S)
 # The lit ball is a deep cyan: the glow adds the colour to itself, and a pale one burnt to white.
 S.PALETTE = [('red', '#e2263b'), ('white', '#fbf7f0'), ('green', '#1f9a4a'), ('core', '#1fb4e6')]
 SEG = 12
-# The bore at the muzzle, from the grip (BOUCHE in client/combat.ts), with X mirrored back.
-BORE = (0.0232, 0.0884, 0.2485)
 
 
 def arc(centre, radius, a0, a1, step):
@@ -113,19 +112,6 @@ def ball(m, centre, radius, name, rings=6, seg=10):
             m.tri(a[s], a[t], b[s]); m.tri(a[t], b[t], b[s])
 
 
-def gun():
-    """Held by the crook: the fist closes on the crook's end, the straight part is the barrel."""
-    m = S.Mesh()
-    r, crook = 0.017, 0.042
-    step = 2 * math.pi * r / SEG
-    top = BORE[1]
-    path = join(line((BORE[2], top), (-0.035, top), step),
-                arc((-0.035, top - crook), crook, 90, 270, step),
-                line((-0.035, top - 2 * crook), (0.004, top - 2 * crook), step))
-    tube(m, path, r, ('red', 'white'), origin=(BORE[0], 0.0, 0.0))
-    return m
-
-
 def slap():
     """A club: the foot in the fist, the crook up, to the holder's left and a little forward."""
     m = S.Mesh()
@@ -151,6 +137,6 @@ def taser():
 
 
 if __name__ == '__main__':
-    for name, mesh in (('festive-gun', gun()), ('festive-slap', slap()), ('festive-taser', taser())):
+    for name, mesh in (('festive-slap', slap()), ('festive-taser', taser())):
         S.write(name, mesh)
         shutil.move(os.path.join(S.OUT, name + '.glb'), os.path.join(S.ROOT, 'assets', 'Models', name + '.glb'))
