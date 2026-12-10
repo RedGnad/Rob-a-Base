@@ -112,6 +112,38 @@ function chances(fedIn: number[]): string {
     .join(', ')
 }
 
+/** What fusing three of rarity `r` would cost this player now: the server's own formula. */
+function priceOf(m: { hopper: number[]; shelf: number[] }, r: number): number {
+  const fedIn = taken(m, r)
+  const fed = fedIn.map(mutationDe).filter((mu) => mu > 0)
+  const outWeights = poidsDesMutations(0, -1, theftView.luckSec > 0 ? LUCK_MULT : 1, fed)
+  let incomeIn = 0
+  for (const c of fedIn) incomeIn += itemIncome(c, PRODUCTION_PER_RARITY)
+  return fusionCost(r, incomeIn, expectedMutationMult(outWeights), incomeMultiplier(theftView.prestige))
+}
+
+/*
+  What the fuser could make for this player right now, or -1: the highest rarity they own three
+  of, below the top, that they can pay for.
+
+  The machine used to wait to be found, and in the playtest nobody touched it before the founder
+  named it (10 Dec 2026). It now calls the player at the moment it has something for them: the
+  fuse step (step-card.tsx) until their first fusion, the porthole in the colour of what it would
+  make (fusion.ts) for good. Refreshed twice a second by the machine's system.
+*/
+export const fuserOffer = { from: -1 }
+export function refreshFuserOffer(): void {
+  const m = mine()
+  let best = -1
+  for (const r of RARITIES.slice(0, RARITIES.length - 1)) {
+    const total = m.hopper.filter((c) => rarityOf(c) === r.id).length + m.shelf.filter((c) => rarityOf(c) === r.id).length
+    if (total < FUSION_NEEDS || r.id <= best) continue
+    if (theftView.coins < priceOf(m, r.id)) continue
+    best = r.id
+  }
+  fuserOffer.from = best
+}
+
 export const FusionPanel = () => {
   if (!fuserPanelView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
   const m = mine()
@@ -170,11 +202,7 @@ export const FusionPanel = () => {
             rarity alone is wrong by the whole multiplier stack.
           */
           const fedIn = taken(m, r.id)
-          const fed = fedIn.map(mutationDe).filter((mu) => mu > 0)
-          const outWeights = poidsDesMutations(0, -1, theftView.luckSec > 0 ? LUCK_MULT : 1, fed)
-          let incomeIn = 0
-          for (const c of fedIn) incomeIn += itemIncome(c, PRODUCTION_PER_RARITY)
-          const price = fusionCost(r.id, incomeIn, expectedMutationMult(outWeights), incomeMultiplier(theftView.prestige))
+          const price = priceOf(m, r.id)
           const canPay = theftView.coins >= price
           const enough = total >= FUSION_NEEDS
           const next = r.id + 1

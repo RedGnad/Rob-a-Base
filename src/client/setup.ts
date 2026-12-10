@@ -22,6 +22,8 @@ import { setupStress } from './stress'
 import { setupSlots } from './slots'
 import { setupQuests } from './quests-ui'
 import { setupTutorial } from './tutorial'
+import { setupStepCard } from './step-card'
+import { setupMerchant } from './merchant'
 import { setupGuidage } from './guidage'
 import { setupDecor } from './decor'
 import { setupTravel } from './travel'
@@ -37,6 +39,8 @@ import { setupGear } from './gear'
 import { setupEvents } from './events'
 import { setupToy } from './toy'
 import { setupLootUi } from './loot-ui'
+import { setupPiles } from './piles'
+import { setupFloorProbes } from './floor'
 import { setupRescue } from './rescue'
 import { setupSecured } from './secured'
 import { setupPress } from './press'
@@ -159,6 +163,8 @@ export function startClient(): void {
   setupEvents()
   setupToy()
   setupLootUi()
+  setupFloorProbes()
+  setupPiles()
   setupGains()
   setupPotCoins()
   setupPreload()
@@ -175,6 +181,8 @@ export function startClient(): void {
   setupFestiveHat()
   setupQuests()
   setupTutorial()
+  setupStepCard()
+  setupMerchant()
   setupGuidage()
   setupDecor()
   setupTravel()

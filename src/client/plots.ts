@@ -10,14 +10,21 @@ import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIn
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
 import { emettreGain } from './gains'
 import { syncPotSlots, potCoinHeight, potCoinLanded, potCoinCount } from './pot-coins'
+import { pileCoinCount } from './piles'
 
 const INCOME_UI = PRODUCTION_PER_RARITY
 /** The elevator's local spot in a base (its +x, -z corner); shared by the model and the ride. */
 const ASC_X = BASE_SIDE / 2 - 1.1
 const ASC_Z = -BASE_SIDE / 2 + 1.1
-/** The sentry stands behind the shelves, on their middle line, facing the door (client/sentry.ts). */
-const SENTRY_X = -STAIRWELL_WIDTH / 2
-const SENTRY_Z = -BASE_SIDE / 2 + 1.35
+/*
+  The sentry's corner: the back one on the right as one walks in (the door is +z, so the right hand
+  facing in is -x), across from the lift's. Hung from the ceiling there, or on the top storey, which
+  has no ceiling, standing on the corner tower among its merlons (founder, 9 Dec 2026; client/sentry.ts).
+*/
+const SENTRY_X = -BASE_SIDE / 2 + 1.3
+const SENTRY_Z = -BASE_SIDE / 2 + 1.3
+/** The corner tower's top: its cap stands 0.2 over the wall (tools/model/build-storey.js, `fort`). */
+const SENTRY_TOWER_TOP = 0.2
 
 
 function goUpOneFloor(v: View): void {
@@ -97,6 +104,10 @@ type View = {
   vuLabel: string; vuBouclier: string
   /** What the facade sign last spelled: name, rank and presence. Its letters are rebuilt only when this changes. */
   vuEnseigne: string
+  /** The lift's light on the floor (lift-N.glb), beside the invisible box `ascenseur` that takes the click. */
+  lift: Entity; vuLift: string
+  /** The gate's portcullis and its countdown, at the ground floor's door (see `tenirLaPorte`). */
+  gateBars: Entity; gateTime: Entity; vuPorte: string
   floors: Floor[]; items: Entity[]; ascenseur: Entity; enseigne: Entity; signature: string; sigItems: readonly number[] | null; sigSentries: readonly number[] | null; ownerId: string
   /** The base's root: at its centre, turned to face the belt; every part is a child in base-local metres. */
   racine: Entity
@@ -722,9 +733,12 @@ const FLOAT_AMPLITUDE = 0.22
   button and clashed with the venue, where everything but text is a body (owner, 4 Sep).
   Its state is a gesture: shackle raised while the lock is ready, seated while the base is
   sealed; smaller and still while it recharges. Two files, one object, swapped by `src`.
+  Bigger since 9 Dec 2026: it stays on its post, at 1.8 times its first size, so it reads
+  from the door (founder: « le cadenas doit revenir sur son pilone, juste le faire plus gros »).
 */
 const LOCK_OPEN = 'assets/toy/lock-open.glb'
 const LOCK_SHUT = 'assets/toy/lock-shut.glb'
+const LOCK_PADLOCK_SCALE = 1.8
 /** The padlock's foot above the slab: just over the post's top (0.24 + 1.0). */
 const LOCK_PADLOCK_Y = 1.32
 const LOCK_SPIN_MS = 9000
@@ -751,6 +765,33 @@ export function lockPostInReach(): boolean {
 export function lockPostPoint(): Vector3 | null { return lockPostWorld }
 
 function mmss(s: number): string { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+
+/*
+  THE GATE (founder, 9 Dec 2026, boards validated). A sealed base is read from the street at the
+  door a thief walks to: the portcullis drops into the doorway and the time left shows under the
+  lintel. The red glass round the building stays the seal (founder, 18 and 20 Nov); the bars say
+  the same thing in the shape every player reads as "shut". The padlock stays on its post inside,
+  bigger (founder, same day). Cost: the bars and the text, only while the base is sealed.
+*/
+/** "0:39", "12:05", and past the hour "2h 51" (a seal lasts up to hours: 171:46 read as a clock gone wrong). */
+function gateClock(s: number): string {
+  if (s < 3600) return mmss(s)
+  const m = Math.floor(s / 60)
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}`
+}
+function tenirLaPorte(v: View, sealedUntil: number, now: number): void {
+  const sealed = sealedUntil > now
+  const etat = sealed ? `s|${gateClock(Math.ceil((sealedUntil - now) / 1000))}` : 'o'
+  if (etat === v.vuPorte) return
+  const avant = v.vuPorte
+  v.vuPorte = etat
+  if (avant === '' || avant.startsWith('s') !== sealed) {
+    const tb = Transform.getMutableOrNull(v.gateBars)
+    if (tb !== null) tb.scale = sealed ? Vector3.One() : Vector3.Zero()
+  }
+  const t = TextShape.getMutableOrNull(v.gateTime)
+  if (t !== null) t.text = sealed ? etat.slice(2) : ''
+}
 
 let lockHex = ''
 function tenirLePave(racine: Entity, lockedUntil: number, hex: string, skin: number): void {
@@ -786,10 +827,11 @@ function tenirLePave(racine: Entity, lockedUntil: number, hex: string, skin: num
     MeshRenderer.setBox(lockPost)
     lockHex = ''
     lockEmblem = engine.addEntity()
-    Transform.create(lockEmblem, { parent: racine, position: Vector3.create(dx, y + LOCK_PADLOCK_Y, dz), scale: Vector3.One() })
+    const k = LOCK_PADLOCK_SCALE
+    Transform.create(lockEmblem, { parent: racine, position: Vector3.create(dx, y + LOCK_PADLOCK_Y, dz), scale: Vector3.create(k, k, k) })
     GltfContainer.create(lockEmblem, { src: LOCK_OPEN, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
     lockLine = engine.addEntity()
-    Transform.create(lockLine, { parent: racine, position: Vector3.create(dx, y + 2.05, dz), scale: Vector3.create(0.5, 0.5, 0.5) })
+    Transform.create(lockLine, { parent: racine, position: Vector3.create(dx, y + 2.6, dz), scale: Vector3.create(0.5, 0.5, 0.5) })
     Billboard.create(lockLine, { billboardMode: BillboardMode.BM_Y })
     TextShape.create(lockLine, { text: '', fontSize: 2.6, textColor: Color4.White(), ...LISIBLE_3D })
     // The tap lands on a tall invisible box around the whole post, easier to hit than a plane.
@@ -814,7 +856,7 @@ function tenirLePave(racine: Entity, lockedUntil: number, hex: string, skin: num
     const g = GltfContainer.getMutableOrNull(lockEmblem as Entity)
     if (g !== null) g.src = state === 'ready' ? LOCK_OPEN : LOCK_SHUT
     const te = Transform.getMutableOrNull(lockEmblem as Entity)
-    if (te !== null) { const k = recharging ? 0.75 : 1; te.scale = Vector3.create(k, k, k) }
+    if (te !== null) { const k = (recharging ? 0.75 : 1) * LOCK_PADLOCK_SCALE; te.scale = Vector3.create(k, k, k) }
     if (recharging) {
       if (Tween.has(lockEmblem as Entity)) { Tween.deleteFrom(lockEmblem as Entity); TweenSequence.deleteFrom(lockEmblem as Entity) }
     } else spinLoop(lockEmblem as Entity, LOCK_SPIN_MS)
@@ -1108,6 +1150,16 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
     position: Vector3.create(0, (MAX_FLOORS * FLOOR_HEIGHT) / 2, 0),
     scale: Vector3.create(0, 0, 0)
   })
+  const lift = engine.addEntity()
+  Transform.create(lift, { parent: racine, position: Vector3.create(ASC_X, 0, ASC_Z), scale: Vector3.Zero() })
+  const gateBars = engine.addEntity()
+  Transform.create(gateBars, { parent: racine, position: Vector3.create(0, 0, BASE_SIDE / 2), scale: Vector3.Zero() })
+  const gateTime = engine.addEntity()
+  Transform.create(gateTime, {
+    parent: racine,
+    position: Vector3.create(0, 2.75, BASE_SIDE / 2 + 0.45),
+    rotation: Quaternion.fromEulerDegrees(0, 180, 0)
+  })
   // The glass of a sealed base, beside the force field of a base closed to one player (see the shield pass).
   const glass = engine.addEntity()
   Transform.create(glass, {
@@ -1190,16 +1242,23 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
   const items: Entity[] = []
   for (let k = 0; k < SLOTS_PER_FLOOR; k++) items.push(createPedestal(racine, k))
   parentCourant = null
-  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, racine, lockSeen: -1 }
+  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, racine, lockSeen: -1 }
   if (!loin) garnirBase(v)
   return v
 }
 
 /** The parts of a base only its full view carries: lift, door, floating texts. The facade sign is on every level. */
 function garnirBase(v: View): void {
-  MeshRenderer.setBox(v.ascenseur)
-  MeshCollider.setBox(v.ascenseur)
-  Material.setPbrMaterial(v.ascenseur, { ...plastic(TOY.elevator, 0.5), metallic: 0.85, roughness: 0.25 })
+  /*
+    The lift is light on the floor now, not a bar (founder, 9 Dec 2026): lift-N.glb, one mesh and
+    one material like the bar it replaces. The box stays, invisible and for the pointer only, so
+    the click still lands anywhere on the column and the player can walk into the light.
+  */
+  MeshCollider.setBox(v.ascenseur, ColliderLayer.CL_POINTER)
+  v.vuLift = ''
+  GltfContainer.createOrReplace(v.gateBars, { src: 'assets/Models/portcullis.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  TextShape.createOrReplace(v.gateTime, { text: '', fontSize: 3.2, textColor: Color4.fromHexString('#ffd23fff'), ...LISIBLE_3D })
+  v.vuPorte = ''
   PointerEvents.createOrReplace(v.ascenseur, {
     pointerEvents: [{ eventType: PointerEventType.PET_DOWN, eventInfo: { showFeedback: false, button: InputAction.IA_POINTER, hoverText: 'Go up' } }]
   })
@@ -1229,6 +1288,8 @@ function depouillerBase(v: View): void {
   }
   if (PointerEvents.has(v.ascenseur)) PointerEvents.deleteFrom(v.ascenseur)
   if (TextShape.has(v.gain)) TextShape.deleteFrom(v.gain)
+  for (const e of [v.lift, v.gateBars]) if (GltfContainer.has(e)) GltfContainer.deleteFrom(e)
+  if (TextShape.has(v.gateTime)) TextShape.deleteFrom(v.gateTime)
   // The sign stays: it belongs to every level now.
 }
 
@@ -1258,6 +1319,7 @@ function destroyView(v: View): void {
   engine.removeEntity(v.door)
   engine.removeEntity(v.glass)
   engine.removeEntity(v.ascenseur)
+  for (const e of [v.lift, v.gateBars, v.gateTime]) engine.removeEntity(e)
   for (const e of v.floors) {
     /*
       The ramp goes with its children, because `removeEntity` does not take them.
@@ -1733,9 +1795,10 @@ export function setupPlots(): void {
       une base basse derriere une tour peut encore rentrer, et la refuser gaspillerait la place.
     */
     // + 1: the sign's plate, one shared file.
-    let mats = DECOR_MATERIALS + variantes.size + 1 + socles.size + flaques.size + glyphes.size + 1 + (potCoinCount() > 0 ? 1 : 0)
-    // The coins that wait over your pieces: one shared file, one draw each (pot-coins.ts).
-    let draws = DECOR_DRAWS + potCoinCount()
+    let mats = DECOR_MATERIALS + variantes.size + 1 + socles.size + flaques.size + glyphes.size + 1 + (potCoinCount() + pileCoinCount() > 0 ? 1 : 0)
+    // The coins that wait over your pieces and the piles on the plaza: one shared file, one draw
+    // each (pot-coins.ts, piles.ts).
+    let draws = DECOR_DRAWS + potCoinCount() + pileCoinCount()
     for (const r of rangs) { mats += r.loin.mats; draws += r.loin.draws }
     const complets = new Set<number>()
     for (const r of rangs) {
@@ -1816,7 +1879,8 @@ export function setupPlots(): void {
       // Arrays are replaced whole on a network update and yielded by reference each frame, so
       // identity is the change test; the scalars make a short string. The 250-character join
       // per base per frame this replaces was a third of the scene tick at sixteen bases (5 Sep).
-      const sig = `${p.ownerId}|${p.ownerName}|${p.ownerPresent}|${p.floors}|${p.given}|${p.received}|${p.rebirths}|${p.skin}`
+      // `monBase` is in it: the player's address can arrive after the first pass, and the lift is the owner's alone.
+      const sig = `${p.ownerId}|${p.ownerName}|${p.ownerPresent}|${p.floors}|${p.given}|${p.received}|${p.rebirths}|${p.skin}|${monBase}`
       const structurel = sig !== v.signature || v.sigItems !== p.items || v.sigSentries !== p.sentryFloors
       /*
         Ne prendre le mutable QUE si la valeur a change.
@@ -1849,9 +1913,22 @@ export function setupPlots(): void {
             moment ou elle sert (proprietaire, 3 Sep).
           */
           const h = p.floors * FLOOR_HEIGHT
-          const utile = p.floors > 1
-          ta.scale = utile ? Vector3.create(0.5, h, 0.5) : Vector3.Zero()
-          ta.position = Vector3.create(BASE_SIDE / 2 - 1.1, h / 2, -BASE_SIDE / 2 + 1.1)
+          /*
+            And only in the owner's own base (founder, 9 Dec 2026): nobody else may ride it ("NOT YOUR
+            ELEVATOR"), so on a neighbour's floor the light would invite a ride that is refused, and
+            it would cost a draw call a base for nothing. Gone with its click box, like a one-storey base's.
+          */
+          const utile = p.floors > 1 && monBase
+          ta.scale = utile ? Vector3.create(1.3, h, 1.3) : Vector3.Zero()
+          ta.position = Vector3.create(ASC_X, h / 2, ASC_Z)
+          const src = utile ? `assets/Models/lift-${Math.min(p.floors, MAX_FLOORS)}.glb` : ''
+          if (!v.loin && src !== v.vuLift) {
+            v.vuLift = src
+            const tl = Transform.getMutableOrNull(v.lift)
+            if (tl !== null) tl.scale = utile ? Vector3.One() : Vector3.Zero()
+            if (utile) GltfContainer.createOrReplace(v.lift, { src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+            else if (GltfContainer.has(v.lift)) GltfContainer.deleteFrom(v.lift)
+          }
         }
         /*
           Charges PER STOREY on the sign, ground floor first, not one total. The counterplay
@@ -1989,8 +2066,11 @@ export function setupPlots(): void {
             */
             const k = n === 0 ? 0 : SENTRY_SCALE_MIN + (SENTRY_SCALE_MAX - SENTRY_SCALE_MIN) * Math.min(1, n / SENTRY_MAX_CHARGES)
             ts.scale = Vector3.create(k, k, k)
-            ts.position = Vector3.create(ts.position.x, e * FLOOR_HEIGHT + SLAB_THICKNESS, ts.position.z)
-            armSentry(v.floors[e].sentry, n > 0 && !v.loin, p.ownerId)
+            const hang = e < p.floors - 1
+            ts.position = hang
+              ? Vector3.create(SENTRY_X, (e + 1) * FLOOR_HEIGHT - 0.01, SENTRY_Z)
+              : Vector3.create(-BASE_SIDE / 2, (e + 1) * FLOOR_HEIGHT + SENTRY_TOWER_TOP, -BASE_SIDE / 2)
+            armSentry(v.floors[e].sentry, n > 0 && !v.loin, p.ownerId, hang)
             // A guarded storey throws its cyan on the floor: the defence reads before the rule does.
             sentryLight(v.floors[e].sentry, n > 0 && !v.loin)
           }
@@ -2071,6 +2151,8 @@ export function setupPlots(): void {
       } else if (sealed && !monBase) {
         warnAtWall(p.ownerId, t.position.x, t.position.z, p.floors, () => `SEALED  ·  opens in ${shortDuration(Number(p.lockedUntil) - now)}`)
       }
+
+      if (!v.loin) tenirLaPorte(v, sealed ? Number(p.lockedUntil) : 0, now)
 
       // The lock pad: the one control of the base that is a thing on its floor.
       /*

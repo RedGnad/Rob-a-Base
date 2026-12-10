@@ -9,7 +9,8 @@ import { remonter, demonter, itemFile } from './toy'
 import { combatView } from './combat'
 
 /*
-  The stolen piece, carried over the head in both hands (V1 scope; founder, 1 Dec 2026).
+  A carried piece, over the head in both hands (V1 scope; founder, 1 Dec 2026, for the stolen
+  piece; every piece since 9 Dec 2026, client/carry.ts).
 
   It first hung turning above the name tag: "too high, neither thought out nor moving". Measured in
   the Explorer the same evening, with an empty entity on each anchor and the avatar lifting
@@ -21,9 +22,9 @@ import { combatView } from './combat'
   where a hand bone would roll it about. On a client that does not play the pose it still stands
   on the head and runs with the body.
 
-  And it has weight: a spring tips it back when the thief starts, forward when they stop, sideways
+  And it has weight: a spring tips it back when the carrier starts, forward when they stop, sideways
   when they turn, and each step lifts it. All of it is the piece's own local transform, from the
-  carrier's position, so every client draws it for every thief without a message.
+  carrier's position, so every client draws it for every carrier without a message.
 */
 const LIFT_CLIP = 'assets/animations/carry_emote.glb'
 /** From the spine anchor to the palms: 1.80 of wrist, a tenth of hand, less 1.26 of spine. */
@@ -91,7 +92,7 @@ const LEAN_MAX = 26
 /** Metres of ground per full cycle of two steps, at any speed. */
 const STRIDE_M = 2.6
 
-export function setupTrophies(myAddress: () => string, carriesStolen: () => boolean): void {
+export function setupTrophies(myAddress: () => string, carriesPiece: () => boolean): void {
   engine.addSystem((dt) => {
     if (raised.size === 0 || dt <= 0) return
     const step = Math.min(dt, 0.05)
@@ -142,7 +143,7 @@ export function setupTrophies(myAddress: () => string, carriesStolen: () => bool
   let wait = 0
   engine.addSystem((dt) => {
     if (isMobile()) return
-    const want = carriesStolen() && !combatView.aiming
+    const want = carriesPiece() && !combatView.aiming
     if (want === lifting) { wait = 0; return }
     wait += dt
     if (want && wait < 0.12) return

@@ -1,7 +1,9 @@
 import { engine, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
-import { DroppedCoins, LOOT_LIFETIME_MS } from '../shared/schemas'
+import { DroppedCoins, DroppedItem, LOOT_LIFETIME_MS, SAME_STOREY, DROP_KIND } from '../shared/schemas'
+import { log } from './log'
+import { displayName } from './plots'
 
 /**
  * Coins on the ground, which two different parts of the game now need to make.
@@ -46,6 +48,9 @@ export function dropAt(from: string, amount: number, at: { x: number; y: number;
       const t = Transform.getOrNull(e)
       if (t === null) continue
       if (Math.sqrt((t.position.x - x) ** 2 + (t.position.z - z) ** 2) > FUSION) continue
+      // Not onto the pile of another storey: coins knocked loose upstairs stay upstairs. A pile
+      // below a jump is within reach, and the coins fall onto it, as they would.
+      if (Math.abs(t.position.y - at.y) > SAME_STOREY) continue
       const m = DroppedCoins.getMutableOrNull(e)
       if (m === null) continue
       m.amount += valeur
@@ -69,4 +74,37 @@ export function dropAt(from: string, amount: number, at: { x: number; y: number;
     DroppedCoins.create(e, { amount: valeur, droppedBy: from, untilMs: now + LOOT_LIFETIME_MS })
     syncEntity(e, [DroppedCoins.componentId, Transform.componentId])
   }
+}
+
+/*
+  The floor under a pile or a dropped piece, as the player it fell from measured it.
+
+  The published point is the height of the player it fell from, which is the floor when they were
+  standing and the air when they were jumping or gliding: their coins hung there for the whole life
+  of the pile (filmed 10 Dec 2026). This server has no scene to look at, so the client of that player
+  measures the floor with a ray and reports it (client/floor.ts). Accepted only from that player,
+  only for a thing still at the published height, and only for a floor below it: a report can move
+  a thing down to where it would have fallen, never up and never sideways.
+*/
+const FALL_MAX_M = 80
+
+export function settleOnFloor(from: string, kind: number, x: number, y: number, z: number, floor: number): boolean {
+  if (![x, y, z, floor].every(Number.isFinite)) return false
+  if (floor > y + 0.05 || y - floor > FALL_MAX_M || floor < -0.5) return false
+  const at = (e: ReturnType<typeof engine.addEntity>, droppedBy: string): boolean => {
+    if (droppedBy !== from) return false
+    const t = Transform.getOrNull(e)
+    if (t === null) return false
+    if (Math.abs(t.position.x - x) > 0.01 || Math.abs(t.position.z - z) > 0.01 || Math.abs(t.position.y - y) > 0.01) return false
+    Transform.getMutable(e).position = Vector3.create(t.position.x, floor, t.position.z)
+    // The one place this server takes a position from a client: kept in the log.
+    log(`${displayName(from)} put their ${kind === DROP_KIND.item ? 'piece' : 'coins'} on the floor: ${y.toFixed(2)} -> ${floor.toFixed(2)}`)
+    return true
+  }
+  if (kind === DROP_KIND.item) {
+    for (const [e, d] of engine.getEntitiesWith(DroppedItem)) if (at(e, d.droppedBy)) return true
+  } else {
+    for (const [e, c] of engine.getEntitiesWith(DroppedCoins)) if (at(e, c.droppedBy)) return true
+  }
+  return false
 }

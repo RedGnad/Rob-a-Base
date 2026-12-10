@@ -1,11 +1,12 @@
 import { engine, Transform, GltfContainer, AudioSource, Entity } from '@dcl/sdk/ecs'
-import { Vector3, Quaternion } from '@dcl/sdk/math'
+import { Vector3 } from '@dcl/sdk/math'
 import { room } from '../shared/messages'
 import { PENDING_CAP_S } from '../shared/schemas'
 import { theftView, pendingShown } from './theft'
 import { sendOrHold } from './intent'
 import { replay, volumeInitial } from './sfx'
 import { currentStep } from './tutorial'
+import { COIN_MODEL, COIN_THICKNESS, COIN_SPIN_TURNS_PER_S, STAGGER_MS, STAGGER_MAX_MS, coinSpin, flightPose } from './coin-flight'
 
 /*
   The pot, seen where it is made (founder, 19 Nov 2026).
@@ -40,19 +41,16 @@ import { currentStep } from './tutorial'
   so walking into it then collects real money. Once, until the first collect of the session.
 */
 
-const COIN = 'assets/Models/coin.glb'
+// The coin, its spin and its flight are shared with the coins dropped on the plaza (coin-flight.ts).
+const COIN = COIN_MODEL
 /** The coin's thickness against its diameter, the same as the rising coin's. */
-const THICKNESS = 0.14
+const THICKNESS = COIN_THICKNESS
 /** Where the waiting coin hangs over the top of its piece: the rising coin ends its climb here. */
 export const POT_COIN_LIFT = 0.72
-const SPIN_TURNS_PER_S = 0.55
+const SPIN_TURNS_PER_S = COIN_SPIN_TURNS_PER_S
 const BOB_M = 0.04
 const APPEAR_MS = 280
 const BUMP_MS = 240
-const HOP_MS = 130
-const FLY_MS = 470
-const STAGGER_MS = 35
-const STAGGER_MAX_MS = 420
 /** Past this distance a coin is not flown across the field: it pops where it is. */
 const FAR_M = 35
 const POP_MS = 160
@@ -161,13 +159,7 @@ function flyAll(now: number): void {
   if (list.length > 0) lastFlight = now
 }
 
-function spin(now: number, turnsPerS: number, phase: number): Quaternion {
-  // Standing on its edge (90 on X) and turning about the WORLD vertical, like the rising coin.
-  return Quaternion.multiply(
-    Quaternion.fromEulerDegrees(0, ((now / 1000) * turnsPerS * 360 + (phase * 180) / Math.PI) % 360, 0),
-    Quaternion.fromEulerDegrees(90, 0, 0)
-  )
-}
+const spin = coinSpin
 
 /** Overshoot then settle: the coin arrives a touch too big and comes back, as anything alive does. */
 function easeOutBack(k: number): number {
@@ -217,26 +209,12 @@ export function setupPotCoins(): void {
           if (k >= 1) { t.scale = Vector3.Zero(); w.flight = null }
           continue
         }
-        if (age < HOP_MS) {
-          // Anticipation: a hop and a stretch, so the eye is on the coin before it leaves.
-          const k = age / HOP_MS
-          t.position = Vector3.create(f.x, f.y + 0.18 * Math.sin((k * Math.PI) / 2), f.z)
-          t.scale = Vector3.create(size * 0.9, size * THICKNESS, size * 1.2)
-          t.rotation = spin(now, SPIN_TURNS_PER_S * 2, w.phase)
-          continue
-        }
-        const k = Math.min(1, (age - HOP_MS) / FLY_MS)
-        const e = k * k
-        // An arc that ends in the player's chest, read every frame so it follows a moving player.
-        const tx = me.position.x, ty = me.position.y + 1.1, tz = me.position.z
-        const sx = f.x, sy = f.y + 0.18, sz = f.z
-        const cx = (sx + tx) / 2, cy = Math.max(sy, ty) + 1.2, cz = (sz + tz) / 2
-        const a = (1 - e) * (1 - e), b = 2 * (1 - e) * e, c = e * e
-        t.position = Vector3.create(a * sx + b * cx + c * tx, a * sy + b * cy + c * ty, a * sz + b * cz + c * tz)
-        const shrink = e < 0.6 ? 1 : 1 - 0.7 * ((e - 0.6) / 0.4)
-        t.scale = Vector3.create(size * shrink, size * shrink * THICKNESS, size * shrink)
-        t.rotation = spin(now, SPIN_TURNS_PER_S * 3, w.phase)
-        if (k >= 1) { t.scale = Vector3.Zero(); t.position = Vector3.create(w.x, w.y, w.z); w.flight = null }
+        // The hop, then the arc into the chest, read every frame so it follows a moving player.
+        const pose = flightPose(age, Vector3.create(f.x, f.y, f.z), me.position, size, now, w.phase)
+        if (pose === null) { t.scale = Vector3.Zero(); t.position = Vector3.create(w.x, w.y, w.z); w.flight = null; continue }
+        t.position = pose.position
+        t.scale = pose.scale
+        t.rotation = pose.rotation
         continue
       }
       // The collect step: the coin lands now rather than with the first rising coin (header).

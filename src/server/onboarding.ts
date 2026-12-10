@@ -2,9 +2,10 @@ import { room } from '../shared/messages'
 import { log } from './log'
 import {
   addCrate, cratesOf, tutorialStepOf, advanceTutorial, displayName, firstBoxAvailable,
-  playedTime, addPlayedTime, giftsTaken, markGiftTaken, hasUsedLock, endNewcomer, DEBUTANT_S
+  playedTime, addPlayedTime, giftsTaken, markGiftTaken, hasUsedLock, endNewcomer, DEBUTANT_S,
+  crediter, coinsOf
 } from './plots'
-import { TUTORIAL_STEPS, TutorialStep, stepIndex, stepAt } from '../shared/tutorial'
+import { TUTORIAL_STEPS, TutorialStep, stepIndex, stepAt, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
 
 /**
  * Un escalier de cadeaux, dont la premiere marche est a deux minutes.
@@ -66,13 +67,33 @@ export function pushTutorial(address: string): void {
 export function stepDone(address: string, step: TutorialStep): void {
   if (tutorialStepOf(address) !== stepIndex(step)) return
   advanceTutorial(address)
+  // Paid before the next step is pushed, so the client has the reward in hand when it opens the next card.
+  const reward = STEP_REWARDS[step]
+  crediter(address, reward)
+  void room.send('stepReward', { step, coins: reward, balance: Math.floor(coinsOf(address)) }, { to: [address] })
   // A player who found the lock by themselves has nothing to be taught about it.
   if (stepAt(tutorialStepOf(address)) === 'lock' && hasUsedLock(address)) advanceTutorial(address)
   pushTutorial(address)
   const next = stepAt(tutorialStepOf(address))
   log(next === null
-    ? `tutorial: ${displayName(address)} did '${step}', tutorial finished`
-    : `tutorial: ${displayName(address)} did '${step}', reached step ${stepIndex(next) + 1}/${TUTORIAL_STEPS.length} '${next}'`)
+    ? `tutorial: ${displayName(address)} did '${step}', paid ${reward}, tutorial finished`
+    : `tutorial: ${displayName(address)} did '${step}', paid ${reward}, reached step ${stepIndex(next) + 1}/${TUTORIAL_STEPS.length} '${next}'`)
+}
+
+/**
+ * A fusion was made. The first one after the seven steps is the fuse step done: paid and logged
+ * like the seven, so the playtest log shows who found the fuser and when. One made during the
+ * seven closes the step unpaid: the player found the machine alone.
+ */
+export function fusedBy(address: string, firstFusion: boolean): void {
+  if (!firstFusion) return
+  if (stepAt(tutorialStepOf(address)) !== null) {
+    log(`tutorial: ${displayName(address)} fused before the end of the steps, the '${FUSE_STEP}' step is skipped`)
+    return
+  }
+  crediter(address, FUSE_STEP_REWARD)
+  void room.send('stepReward', { step: FUSE_STEP, coins: FUSE_STEP_REWARD, balance: Math.floor(coinsOf(address)) }, { to: [address] })
+  log(`tutorial: ${displayName(address)} did '${FUSE_STEP}', paid ${FUSE_STEP_REWARD}`)
 }
 
 /** On arrival, the step a player stands on, logged when the tutorial is not finished. */

@@ -19,6 +19,10 @@ import { STRESS_BASES } from './stress'
   past a door.
 */
 export const welcomeView = { open: false, decided: false }
+/** The card again, from the menu's question mark: nothing is saved, it was seen already. */
+export function reopenWelcome(): void {
+  welcomeView.open = true
+}
 export function closeWelcome(): void {
   welcomeView.open = false
   void room.send('welcomeSeen', { seen: true })

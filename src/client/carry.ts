@@ -6,7 +6,7 @@ import { stealBurst } from './vfx'
 import { serverNow } from './clock'
 import { sendOrHold } from './intent'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
-import { Carried } from '../shared/schemas'
+import { Carried, CARRY_GRIP } from '../shared/schemas'
 import { itemColor, rarity, rarityOf, mutationDe, traitsDe, nomDuCode, tailleAffichee } from '../shared/loot-table'
 import { room } from '../shared/messages'
 import { myClientAddress, alerter } from './theft'
@@ -15,7 +15,7 @@ import { placeTarget, swapTarget, shelfSale } from './plots'
 import { refuseWithSound } from './box'
 import { verb } from './verb'
 import { actionMarker } from './monde'
-import { rarityShape, handShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS, podiumHeight } from './toy'
+import { rarityShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS, podiumHeight } from './toy'
 import { TOAST } from './theme'
 import { LISIBLE_3D } from './texte3d'
 import { Trophy, raiseTrophy, dropTrophy, setupTrophies, trophySize } from './trophy'
@@ -28,16 +28,61 @@ import { Trophy, raiseTrophy, dropTrophy, setupTrophies, trophySize } from './tr
  * in front of the person they took it from, is the clearest thing this game has to show, and
  * it is worth nothing if only the thief can see it.
  *
- * `AvatarAttach` takes an `avatarId`, so the item rides the right player's hand on every
- * client. The bone is animated, which would be a defect for something you aim with and is
- * exactly right for something you are carrying: it swings as they run.
+ * `AvatarAttach` takes an `avatarId`, so the item rides the right player's avatar on every
+ * client.
+ *
+ * Every piece is carried the same way, whoever it belongs to: the real model, in both hands over
+ * the head (trophy.ts). One's own piece used to be a twenty-centimetre silhouette in the right
+ * hand, so the Galaxy the crate had just shown became a grey stand-in the moment it was picked up
+ * (founder, 9 Dec 2026: "on porte une piece dans tout les cas"). What still tells a thief apart
+ * is everything around the piece: the red ring, the column of light, the glitter of the lift and
+ * the slower walk, which stay for stolen goods alone.
  */
 
 export const carryView = { code: -1, name: '', vole: false }
 /** The thief's column of light, in metres: above the tallest tower, under the boss's sixty. */
 const COLONNE_H = 50
 
-const vues = new Map<number, { corps: Entity; etiquette: Entity; anneau: Entity | null; colonne: Entity | null; trophy: Trophy | null }>()
+const vues = new Map<number, { etiquette: Entity; anneau: Entity | null; colonne: Entity | null; trophy: Trophy; prise: Entity | null; reste: Entity | null; vuPrise: number }>()
+
+/*
+  The grip, as a bar under the carried piece's name (founder, 9 Dec 2026: he shot a thief again and
+  again and never saw the piece fall). A landed round showed only the hit-marker, so nothing said the
+  piece was three rounds from falling, or one. The bar appears at the first round that lands and
+  empties a quarter a round (CARRY_GRIP, server/carry.ts); everybody sees it, the thief included, who
+  learns to run. Two boxes, only on a carrier who has been hit.
+*/
+const PRISE_W = 0.9
+const PRISE_H = 0.11
+const PRISE_FOND = plasticDe(Color4.fromHexString('#1b2236ff'), 0.4)
+const PRISE_PLEIN = plasticDe(Color4.fromHexString('#ffd23fff'), 1.6)
+function tenirLaPrise(v: { etiquette: Entity; prise: Entity | null; reste: Entity | null; vuPrise: number }, grip: number, code: number): void {
+  const pct = Math.max(0, Math.min(1, grip / CARRY_GRIP))
+  if (Math.abs(pct - v.vuPrise) < 0.001) return
+  v.vuPrise = pct
+  if (pct >= 0.999) return
+  if (v.prise === null) {
+    const prise = engine.addEntity()
+    Transform.create(prise, { parent: v.etiquette, position: Vector3.create(0, 0.45 + trophySize(code) - 0.22, 0) })
+    Billboard.create(prise, { billboardMode: BillboardMode.BM_Y })
+    const fond = engine.addEntity()
+    Transform.create(fond, { parent: prise, scale: Vector3.create(PRISE_W + 0.06, PRISE_H + 0.06, 0.02) })
+    MeshRenderer.setBox(fond)
+    Material.setPbrMaterial(fond, PRISE_FOND)
+    const reste = engine.addEntity()
+    Transform.create(reste, { parent: prise })
+    MeshRenderer.setBox(reste)
+    Material.setPbrMaterial(reste, PRISE_PLEIN)
+    v.prise = prise
+    v.reste = reste
+  }
+  const t = Transform.getMutableOrNull(v.reste as Entity)
+  if (t !== null) {
+    // Anchored on the left edge, toward the camera so it is never inside the backing.
+    t.position = Vector3.create(-PRISE_W / 2 + (PRISE_W * pct) / 2, 0, -0.02)
+    t.scale = Vector3.create(Math.max(0.001, PRISE_W * pct), PRISE_H, 0.03)
+  }
+}
 
 /*
   The marker that says where it will land, before it lands.
@@ -90,7 +135,7 @@ function chestOf(address: string): Vector3 | null {
 }
 
 export function setupCarry(): void {
-  setupTrophies(myClientAddress, () => carryView.code >= 0 && carryView.vole)
+  setupTrophies(myClientAddress, () => carryView.code >= 0)
   marqueur = engine.addEntity()
   Transform.create(marqueur, { position: Vector3.create(0, -50, 0), scale: Vector3.Zero() })
   MeshRenderer.setBox(marqueur)
@@ -162,28 +207,7 @@ export function setupCarry(): void {
         const r = rarityOf(c.code)
         const teinte = Color4.fromHexString(itemColor(r, mutationDe(c.code)) + 'ff')
 
-        const corps = engine.addEntity()
-        // A toy in a hand reads at about a fifth of a metre; a third looked like a suitcase.
-        Transform.create(corps, { position: Vector3.create(0, 0.12, 0.16), scale: Vector3.create(0.2, 0.2, 0.2) })
-        const mat = plasticDe(teinte, 1.1)
-        /*
-          La piece doit etre MONTEE, sinon la main est vide.
-
-          `rarityShape` ne dessine plus de silhouette pour les raretes zero a cinq: depuis que
-          le jeu d'echecs existe, ces paliers ont un vrai modele et l'ancienne silhouette ne
-          faisait que clignoter avant son arrivee. Le socle, lui, monte ce modele; la main ne le
-          montait pas, alors elle ne dessinait plus rien du tout, pour toutes les raretes sauf
-          le Secret qui garde son etoile. On ne voyait plus qu'on tenait quelque chose
-          (proprietaire, 2 Sep, apres une fusion). C'est le meme geste qu'au socle et qu'au
-          fantome de pose: monter, puis teindre.
-        */
-        // Both hands are under the stolen piece itself (trophy.ts); the silhouette is for one's own.
         const stolen = c.origin.toLowerCase() !== c.holder.toLowerCase()
-        if (!stolen) handShape(corps, r, mat)
-        AvatarAttach.create(corps, {
-          avatarId: c.holder,
-          anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND
-        })
 
         /*
           Named above the head, so a witness knows what is being walked off with.
@@ -203,7 +227,7 @@ export function setupCarry(): void {
           anchorPointId: AvatarAnchorPointType.AAPT_NAME_TAG
         })
         const etiquette = engine.addEntity()
-        Transform.create(etiquette, { parent: porteEtiquette, position: Vector3.create(0, stolen ? 0.45 + trophySize(c.code) : 0.4, 0), scale: Vector3.create(0.34, 0.34, 0.34) })
+        Transform.create(etiquette, { parent: porteEtiquette, position: Vector3.create(0, 0.45 + trophySize(c.code), 0), scale: Vector3.create(0.34, 0.34, 0.34) })
         Billboard.create(etiquette, { billboardMode: BillboardMode.BM_Y })
         TextShape.create(etiquette, {
           text: nomDuCode(c.code),
@@ -223,9 +247,8 @@ export function setupCarry(): void {
           toy off your own shelf is tidying, and costs a fifth of the speed, not a half.
         */
         let anneau: Entity | null = null
-        let trophy: Trophy | null = null
-        if (c.origin.toLowerCase() !== c.holder.toLowerCase()) {
-          trophy = raiseTrophy(c.holder, c.code)
+        const trophy = raiseTrophy(c.holder, c.code)
+        if (stolen) {
           anneau = engine.addEntity()
           Transform.create(anneau, { position: Vector3.create(0, 0.06, 0), scale: Vector3.create(1.5, 0.03, 1.5) })
           MeshRenderer.setCylinder(anneau, 0.5, 0.5)
@@ -280,19 +303,18 @@ export function setupCarry(): void {
         }
 
         // The holder is what is kept: removing it with its children takes the text along.
-        vues.set(id, { corps, etiquette: porteEtiquette, anneau, colonne, trophy })
+        vues.set(id, { etiquette: porteEtiquette, anneau, colonne, trophy, prise: null, reste: null, vuPrise: 1 })
       }
+      const vue = vues.get(id)
+      if (vue !== undefined) tenirLaPrise(vue, c.grip, c.code)
     }
 
     for (const [id, v] of [...vues]) {
       if (vivants.has(id)) continue
-      demonter(v.corps)
-      clearShape(v.corps)
-      engine.removeEntity(v.corps)
       engine.removeEntityWithChildren(v.etiquette)
       if (v.anneau !== null) engine.removeEntity(v.anneau)
       if (v.colonne !== null) engine.removeEntityWithChildren(v.colonne)
-      if (v.trophy !== null) dropTrophy(v.trophy)
+      dropTrophy(v.trophy)
       vues.delete(id)
     }
 

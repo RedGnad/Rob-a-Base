@@ -64,7 +64,8 @@ export function currentStep(): TutorialStep | null {
 }
 
 /** `since`: when the current step began, on this clock; the hint line waits on it. */
-export const tutoView = { etape: 0, total: STEP_TEXTS.length as number, since: Date.now(), firstBox: false }
+/** `known`: the server has said where this player stands; before that `etape` is only the default. */
+export const tutoView = { etape: 0, total: STEP_TEXTS.length as number, since: Date.now(), firstBox: false, known: false }
 
 /*
   The help sentence is not shown at once. It appears after a while on the same step, the
@@ -112,7 +113,7 @@ export function setupTutorial(): void {
     if (stepAt(tutoView.etape) === 'collect' && d.etape === tutoView.etape + 1) {
       alerterEnFile('YOUR SHELVES KEEP EARNING WHILE YOU ARE AWAY', '#ffd166', TOAST.event)
     }
-    tutoView.etape = d.etape; tutoView.total = d.total; tutoView.firstBox = d.firstBox
+    tutoView.etape = d.etape; tutoView.total = d.total; tutoView.firstBox = d.firstBox; tutoView.known = true
   })
   room.onMessage('giftProgress', (d) => { giftView.leftS = d.leftS; giftView.totalS = d.totalS })
   room.onMessage('timeGift', (d) => {

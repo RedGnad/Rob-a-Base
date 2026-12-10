@@ -9,6 +9,8 @@ import { myClientAddress } from './theft'
 import { rushAgeS } from './events'
 import { lockPostPoint } from './plots'
 import { carryView } from './carry'
+import { fuserFront } from './fusion'
+import { fuseStepGuiding } from './step-card'
 
 /**
  * The step beacon: where to go, said without a word.
@@ -41,6 +43,20 @@ function maBase(): Vector3 | null {
   return null
 }
 
+/*
+  The fuse step's WHERE (step-card.tsx, `fuseStepGuiding`): the beacon on the ground in front of
+  the porthole, where the button becomes the fuser's, and the head arrow beyond eight metres. In
+  the playtest nobody touched the fuser before the founder named it (10 Dec 2026). A rush's first
+  moments keep the belt, as they do for everyone past the seven.
+*/
+export function fuserCalls(): boolean {
+  if (!fuseStepGuiding()) return false
+  const rush = rushAgeS()
+  return !(rush >= 0 && rush < RUSH_BEACON_S)
+}
+/** Within this distance of the fuser's front the head arrow steps aside: the beacon is in view. */
+const FUSER_NEAR_M = 8
+
 function cible(): Vector3 | null {
   /*
     A rush points at the belt for its first moments, for everyone past the tutorial. The
@@ -51,7 +67,8 @@ function cible(): Vector3 | null {
   const rush = rushAgeS()
   const step = currentStep()
   if (step === null) {
-    return rush >= 0 && rush < RUSH_BEACON_S ? Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z) : null
+    if (rush >= 0 && rush < RUSH_BEACON_S) return Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z)
+    return fuserCalls() ? fuserFront() : null
   }
   if (step === 'place') {
     /*
@@ -186,12 +203,13 @@ function setupHeadArrow(): void {
     */
     const step = currentStep()
     const placing = step === 'place' && slotView.active && slotView.auto && !slotView.valid
-    const me = placing || step === 'buy' || step === 'lock' ? Transform.getOrNull(engine.PlayerEntity) : null
+    const calling = fuserCalls()
+    const me = placing || step === 'buy' || step === 'lock' || calling ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null
     if (me !== null && placing) spot = nearestFreeSquare()
     else if (me !== null) {
-      const goal = step === 'lock' ? lockPostPoint() : CENTER
-      const near = step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
+      const goal = calling ? fuserFront() : step === 'lock' ? lockPostPoint() : CENTER
+      const near = calling ? FUSER_NEAR_M : step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
       if (goal !== null && Math.hypot(goal.x - me.position.x, goal.z - me.position.z) > near) spot = goal
     }
     if (me === null || spot === null) {

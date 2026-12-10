@@ -1,0 +1,353 @@
+import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
+import { TYPE, C, TAP, SKIN } from './theme'
+import { Glyphs, glyphWidth } from './glyphs'
+import { Btn, cue } from './ui-kit'
+import { active, zoneRenderer, BAND } from './layout'
+import { room } from '../shared/messages'
+import { formatIncome, RARITIES } from '../shared/loot-table'
+import { TUTORIAL_STEPS, TutorialStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
+import { tutoView, STEP_TEXTS } from './tutorial'
+import { theftView } from './theft'
+import { flyCoins } from './juice'
+import { welcomeView } from './welcome'
+import { awayView } from './away'
+import { prestigeView } from './prestige-ui'
+import { fuserPanelView, fuserOffer } from './fusion-ui'
+import { menuView, chooseTab } from './menu'
+import { boxView } from './box'
+import { combatView } from './combat'
+import { revealToyView } from './reveal-toy'
+
+/*
+  THE TUTORIAL AS A SEQUENCE OF MOMENTS (founder, 9 Dec 2026, after the playtest of that day).
+
+  The seven steps already existed, as a chip in the corner and a pulsing button. Testers asked for
+  "a step-by-step onboarding, with steps", for coins and dopamine at each success, and for a hand
+  that shows where to press: a chip in a corner does not read as a tutorial. So each step is now
+  three beats, in this order and never two at once:
+
+  1. A card opens over the world: the step's number among the seven, its picture, its name, one
+     line, and what it pays. One button, GO. The world goes on behind it (it is shared, nothing
+     can pause it), and a newcomer is already out of reach of thieves (server, `newcomerSafe`).
+  2. Once the card is closed, the hand lies on the one control that does the step, whenever that
+     control offers it (ui.tsx, the pad). Where the player must walk first, the head arrow and the
+     beacon already lead; the hand waits for the button.
+  3. The step done pays at once (server/onboarding.ts): a gold amount pops in the middle of the
+     screen with the reward sound, its coins fly to the counter, and the next card opens after.
+
+  The last step ends on a card of its own that hands the player over to the daily goals, which
+  testers had not found in the menu.
+
+  A card never opens over another moment: the title card, the return card, the prestige and
+  fusion panels, the menu, a crate being opened, a weapon raised, a theft under way. It waits,
+  and the same rule holds for the celebration. Each card is shown once per session; pressing the
+  step chip in the corner opens the current one again (ui.tsx).
+*/
+
+type Card = { title: string; line: string }
+
+/** The card's words. The title and the picture are the chip's own (client/tutorial.ts), so what the corner says and the card says agree. */
+const CARDS: Record<TutorialStep, Card> = {
+  place: { title: 'Place your base', line: 'Walk onto a free square and build there.' },
+  open: { title: 'Open your box', line: 'Your first box waits in your base. Smash it!' },
+  shelve: { title: 'Shelve your piece', line: 'Put it on a stand in your base: it earns coins.' },
+  collect: { title: 'Collect your coins', line: 'Your stand has been earning. Cash it in!' },
+  buy: { title: 'Buy a box', line: 'Boxes ride the belt. Grab one before it falls.' },
+  steal: { title: 'Steal or gift an item', line: "Take a neighbour's piece home, or give them one." },
+  lock: { title: 'Lock your base', line: 'The padlock inside your door keeps thieves out.' }
+}
+const LAST_CARD: Card = { title: 'All set!', line: 'New goals every day, in the menu. Go and get them.' }
+
+/** Where `index` equal to the number of steps means the closing card. */
+export const stepCardView = {
+  open: false,
+  index: -1,
+  /** When the card was first drawn on screen, for its entrance; 0 until then. */
+  drawnAt: 0
+}
+
+/** Card indexes already shown in this session. */
+const shown = new Set<number>()
+/** Steps done and paid, waiting for their moment, oldest first. */
+const pending: Array<{ step: string; coins: number }> = []
+/** The celebration on screen, if any. */
+let party: { step: string; coins: number; at: number; flown: boolean } | null = null
+/** A step was paid in this session: the closing card is owed once the tutorial is over (the lock step can be skipped, so it is not tied to one step). */
+let paidThisSession = false
+
+/*
+  THE FUSE STEP, the one step outside the seven (shared/tutorial.ts, `FUSE_STEP`).
+
+  Same three beats as the seven: its card, then the beacon, the head arrow (guidage.ts), the
+  chip in the corner and the hand on the fuser's button (ui.tsx), then the reward when the
+  server pays the first fusion. It opens only when it applies: the seven are done, the player has
+  never fused, and the fuser has something for them they can pay for (fusion-ui.tsx,
+  `fuserOffer`). If that stops being true, selling a piece or spending the coins, the step folds
+  away until it is true again. The card waits a minute after the closing card, so a player who
+  finishes the seven with three of a kind is not handed two cards in a row.
+*/
+export const FUSE_CARD = 100
+const FUSE_AFTER_LAST_MS = 60_000
+let fuseNotBefore = 0
+
+function fuseCard(): Card {
+  const from = RARITIES[fuserOffer.from]
+  const to = RARITIES[fuserOffer.from + 1]
+  return {
+    title: 'Fuse 3 of a kind',
+    line: from !== undefined && to !== undefined ? `Your 3 ${from.name}s become 1 ${to.name} at the fuser.` : 'Three of a kind become one better at the fuser.'
+  }
+}
+
+/** The fuse step applies now: past the seven, never fused, and the fuser has something to make. */
+export function fuseStepOpen(): boolean {
+  return tutoView.known && tutoView.etape >= tutoView.total && !theftView.fusedOnce && fuserOffer.from >= 0
+}
+/** Its guidance runs once its card has been seen in this session, as the seven's does after theirs. */
+export function fuseStepGuiding(): boolean {
+  return fuseStepOpen() && shown.has(FUSE_CARD)
+}
+
+const POP_MS = 280
+const FLY_AT_MS = 950
+const PARTY_MS = 1700
+
+/** Anything else on screen that a card or a celebration must not cover. */
+function busy(loading: boolean): boolean {
+  return loading || welcomeView.open || awayView.open || prestigeView.open || fuserPanelView.open || menuView.open
+    || boxView.phase !== 'idle' || combatView.aiming || theftView.stealing
+    // The piece's name and income stay up after the crate is done; a success popped over them (Explorer, 9 Dec 2026).
+    || Date.now() < boxView.resultatJusqua || revealToyView.visible
+}
+
+function stepAtIndex(i: number): TutorialStep | null { return TUTORIAL_STEPS[i] ?? null }
+
+export function openStepCard(index: number): void {
+  stepCardView.open = true
+  stepCardView.index = index
+  stepCardView.drawnAt = 0
+  shown.add(index)
+}
+
+export function closeStepCard(): void {
+  if (!stepCardView.open) return
+  const last = stepCardView.index === TUTORIAL_STEPS.length
+  stepCardView.open = false
+  // The closing card hands over to the goals: its button and its veil both open them.
+  if (last) { chooseTab('goals'); fuseNotBefore = Date.now() + FUSE_AFTER_LAST_MS }
+}
+
+/** Reopen the card of the step the player stands on (the corner chip's press). */
+export function reopenStepCard(): void {
+  if (tutoView.known && tutoView.etape < tutoView.total) openStepCard(tutoView.etape)
+  else if (fuseStepOpen()) openStepCard(FUSE_CARD)
+}
+
+/**
+ * Coins paid for a step and not yet on their way: the counter leaves them out until the flight
+ * leaves (ui.tsx, `shownBalance`), when the flight's own hold takes over. Without it the counter
+ * climbed by the reward while the amount was still popping in the middle (Explorer, 9 Dec 2026).
+ */
+export function rewardHeld(): number {
+  let held = 0
+  for (const p of pending) held += p.coins
+  if (party !== null && !party.flown) held += party.coins
+  return held
+}
+
+/** The hand may show: the tutorial runs and nothing of this file is on screen. */
+export function handAllowed(): boolean {
+  const teaching = (tutoView.known && tutoView.etape < tutoView.total) || fuseStepGuiding()
+  return teaching && !stepCardView.open && party === null && pending.length === 0
+}
+
+export function setupStepCard(): void {
+  room.onMessage('stepReward', (d) => {
+    const fuse = d.step === FUSE_STEP
+    const step = d.step as TutorialStep
+    if (!fuse && !TUTORIAL_STEPS.includes(step)) return
+    // The purse after the reward, so the counter's starting point is right when the coins leave.
+    theftView.coins = Math.max(theftView.coins, Math.floor(d.balance))
+    pending.push({ step: d.step, coins: Math.floor(d.coins) })
+    // The fuse step owes no closing card: that one ends the seven.
+    if (fuse) theftView.fusedOnce = true
+    else paidThisSession = true
+    // A card left open over a step just done would teach what is already done.
+    if (stepCardView.open && (fuse ? stepCardView.index === FUSE_CARD : stepCardView.index <= TUTORIAL_STEPS.indexOf(step))) stepCardView.open = false
+  })
+}
+
+/** Once a frame, from the panel: what should be on screen now. */
+function decide(loading: boolean): void {
+  const now = Date.now()
+  if (party !== null) {
+    const t = now - party.at
+    if (!party.flown && t >= FLY_AT_MS) {
+      party.flown = true
+      const zone = zoneRenderer()
+      flyCoins(party.coins, coinCount(party.coins), { x: zone.w / 2, y: zone.h / 2 }, { x: zone.w / 2, y: BAND.top + TYPE.hero / 2 }, zone)
+    }
+    if (t >= PARTY_MS) party = null
+    return
+  }
+  if (stepCardView.open || busy(loading) || !theftView.walletRecu) return
+  const next = pending.shift()
+  if (next !== undefined) {
+    party = { step: next.step, coins: next.coins, at: now, flown: false }
+    cue('reward.wav', 0.8)
+    return
+  }
+  if (!tutoView.known) return
+  if (tutoView.etape >= tutoView.total) {
+    if (paidThisSession && !shown.has(TUTORIAL_STEPS.length)) { openStepCard(TUTORIAL_STEPS.length); return }
+    if (fuseStepOpen() && !shown.has(FUSE_CARD) && now >= fuseNotBefore) openStepCard(FUSE_CARD)
+    return
+  }
+  if (!shown.has(tutoView.etape)) openStepCard(tutoView.etape)
+}
+
+/** Six coins for the small rewards, twelve for the first box's price and more. */
+function coinCount(coins: number): number {
+  return coins >= 800 ? 12 : coins >= 500 ? 10 : 6
+}
+
+/** Ease out with an overshoot, the title card's own (welcome.tsx). */
+function overshoot(t: number): number {
+  if (t <= 0) return 0
+  if (t >= 1) return 1
+  const k = 1.70158
+  return 1 + (k + 1) * Math.pow(t - 1, 3) + k * Math.pow(t - 1, 2)
+}
+
+function sizes(): { small: boolean; cardW: number; pad: number; disc: number; title: number; line: number; amount: number; seg: number } {
+  const small = active.h < 800
+  return small
+    ? { small, cardW: 640, pad: 22, disc: 104, title: 44, line: TYPE.label, amount: 40, seg: 10 }
+    : { small, cardW: 860, pad: 30, disc: 140, title: 58, line: TYPE.body, amount: 52, seg: 12 }
+}
+
+const RISE = 40
+const ENTER_MS = 340
+const BREATH_MS = 1000
+
+/** The card. Drawn in the modal layer, under the veil's rule like every other card (ui.tsx). */
+export const StepCardPanel = (props: { hidden: boolean }) => {
+  decide(props.hidden)
+  return (
+    <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 } }}>
+      {stepCardView.open && !props.hidden && <TheCard />}
+      {party !== null && !props.hidden && <Party />}
+    </UiEntity>
+  )
+}
+
+const TheCard = () => {
+  if (stepCardView.drawnAt === 0) stepCardView.drawnAt = Date.now()
+  const z = sizes()
+  const inner = z.cardW - 2 * z.pad
+  const total = TUTORIAL_STEPS.length
+  const i = stepCardView.index
+  const fuse = i === FUSE_CARD
+  const step = fuse ? null : stepAtIndex(i)
+  const card = fuse ? fuseCard() : step === null ? LAST_CARD : CARDS[step]
+  const icon = fuse ? 'fuse' : step === null ? 'collect' : (STEP_TEXTS.find((x) => x.id === step)?.verb ?? 'collect')
+  const reward = fuse ? FUSE_STEP_REWARD : step === null ? 0 : STEP_REWARDS[step]
+  const t = Date.now() - stepCardView.drawnAt
+  const k = overshoot(t / ENTER_MS)
+  const breath = t <= ENTER_MS ? 1 : 1 + 0.06 * (0.5 - 0.5 * Math.cos((2 * Math.PI * ((t - ENTER_MS) % BREATH_MS)) / BREATH_MS))
+  const title = card.title.toUpperCase()
+  // The title holds one line: a long one comes down a size rather than wrap.
+  const titleSize = Math.min(z.title, Math.floor(z.title * inner / Math.max(1, glyphWidth(title, z.title))))
+  const amount = `+${formatIncome(reward)}`
+  const coin = Math.round(z.amount * 1.05)
+  const amountW = coin + 12 + glyphWidth(amount, z.amount)
+  const segGap = 8
+  const segW = Math.floor((Math.min(inner, z.small ? 420 : 520) - segGap * (total - 1)) / total)
+  return (
+    <UiEntity
+      uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center' }}
+    >
+      <UiEntity
+        uiTransform={{
+          width: z.cardW, flexDirection: 'column', alignItems: 'center', padding: z.pad,
+          margin: { top: Math.round((1 - k) * RISE) }, opacity: Math.max(0, Math.min(1, k)), pointerFilter: 'block'
+        }}
+        uiBackground={SKIN.panel}
+      >
+        {/* Where the player stands among the seven: done in gold, this one in white, the rest dim. */}
+        {step !== null && (
+          <UiEntity uiTransform={{ width: inner, flexDirection: 'column', alignItems: 'center' }}>
+            <Label value={`STEP ${i + 1} OF ${total}`} fontSize={TYPE.caption} color={C.dim}
+              uiTransform={{ width: inner, height: 28 }} textAlign="middle-center" textWrap="nowrap" />
+            <UiEntity uiTransform={{ height: z.seg, flexDirection: 'row', margin: { top: 6 } }}>
+              {TUTORIAL_STEPS.map((s, n) => (
+                <UiEntity key={`seg-${s}`}
+                  uiTransform={{ width: segW, height: z.seg, margin: { right: n < total - 1 ? segGap : 0 }, borderRadius: z.seg / 2 }}
+                  uiBackground={{ color: n < i ? C.money : n === i ? C.name : C.inset }} />
+              ))}
+            </UiEntity>
+          </UiEntity>
+        )}
+        <UiEntity
+          uiTransform={{ width: z.disc, height: z.disc, margin: { top: z.small ? 14 : 22 }, justifyContent: 'center', alignItems: 'center' }}
+          uiBackground={SKIN.primaryDisc}
+        >
+          <UiEntity uiTransform={{ width: Math.round(z.disc * 0.58), height: Math.round(z.disc * 0.58) }}
+            uiBackground={{ texture: { src: `assets/ui/encre-${icon}.png` }, textureMode: 'stretch' }} />
+        </UiEntity>
+        <UiEntity uiTransform={{ width: inner, height: titleSize + 6, margin: { top: z.small ? 12 : 18 } }}>
+          <Glyphs value={title} size={titleSize} role="name" align="center" box={inner} shadow />
+        </UiEntity>
+        <Label value={card.line} fontSize={z.line} color={C.dim}
+          uiTransform={{ width: inner, height: z.small ? 34 : 44, margin: { top: 6 } }} textAlign="middle-center" textWrap="nowrap" />
+        {reward > 0 && (
+          <UiEntity uiTransform={{ width: inner, height: z.amount + 8, margin: { top: z.small ? 10 : 14 }, justifyContent: 'center', alignItems: 'center', flexDirection: 'row' }}>
+            <UiEntity uiTransform={{ width: coin, height: coin, margin: { right: 12 } }}
+              uiBackground={{ texture: { src: 'assets/ui/ui-coin.png' }, textureMode: 'stretch' }} />
+            <UiEntity uiTransform={{ width: amountW - coin - 12, height: z.amount + 4 }}>
+              <Glyphs value={amount} size={z.amount} role="money" shadow />
+            </UiEntity>
+          </UiEntity>
+        )}
+        {/* The box is the button at its fullest breath, so the card never changes height with it. */}
+        <UiEntity uiTransform={{ width: 320 * 1.06, height: Math.round(TAP.height * 1.06), margin: { top: z.small ? 12 : 20 }, justifyContent: 'center', alignItems: 'center' }}>
+          <Btn label={fuse || step !== null ? 'GO' : 'SEE GOALS'} width={320} primary scale={breath} onClick={closeStepCard} />
+        </UiEntity>
+      </UiEntity>
+    </UiEntity>
+  )
+}
+
+/*
+  The success. No veil and no press: it is a moment, not a question. A check on the game's gold
+  disc and the amount pop in the middle of the screen, the reward sound plays with them, and the
+  coins leave from there for the counter a beat later, the return card's own flight (juice.ts).
+  Effects on success alone raise felt competence where effects on every action lower it (Kao et
+  al., CHI 2024), which is why the steps get this and the actions inside them do not.
+*/
+const Party = () => {
+  if (party === null) return null
+  const z = sizes()
+  const t = Date.now() - party.at
+  const k = overshoot(t / POP_MS)
+  const fade = t < FLY_AT_MS ? 1 : Math.max(0, 1 - (t - FLY_AT_MS) / 300)
+  const amount = `+${formatIncome(party.coins)}`
+  const size = Math.round((z.small ? 64 : 88) * (0.6 + 0.4 * k))
+  const label = 'STEP DONE!'
+  const labelSize = z.small ? 30 : 40
+  const w = Math.max(glyphWidth(amount, size), glyphWidth(label, labelSize)) + 40
+  return (
+    <UiEntity
+      uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
+    >
+      <UiEntity uiTransform={{ width: w, flexDirection: 'column', alignItems: 'center', opacity: fade, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ width: w, height: labelSize + 6 }}>
+          <Glyphs value={label} size={labelSize} role="name" align="center" box={w} shadow />
+        </UiEntity>
+        <UiEntity uiTransform={{ width: w, height: size + 8, margin: { top: 6 } }}>
+          <Glyphs value={amount} size={size} role="money" align="center" box={w} shadow />
+        </UiEntity>
+      </UiEntity>
+    </UiEntity>
+  )
+}

@@ -7,7 +7,7 @@ import { strip, BAND, MENU_W, MENU_PAD } from './layout'
 import { room } from '../shared/messages'
 import { QUESTS } from '../shared/quests'
 import { DAILY_REWARDS } from '../shared/schemas'
-import { crate } from '../shared/loot-table'
+import { crate, formatIncome } from '../shared/loot-table'
 import { closeMenu } from './menu'
 
 /*
@@ -173,6 +173,27 @@ export function questsToClaim(): number {
   if (n === 0 && allQuestsDone() && questsView.pris[3] !== 1) n = 1
   if (questsView.dailyDispo) n += 1     // today's chest is waiting to be claimed
   return n
+}
+
+/*
+  Today's first goal not yet claimed, for the corner once the tutorial is over (founder, 9 Dec 2026:
+  "we have quests but they are not visible enough"). They lived only in a menu tab that testers did
+  not open. The corner's first row now carries one, in the step chip's place: its words and how far
+  along, or CLAIM in gold once it is done. A press opens the goals tab, where it is claimed. The
+  next purchase (client/goal.ts) keeps the row when it is the question, as before.
+*/
+export function questChip(): { text: string; ready: boolean; pct: number } | null {
+  for (let i = 0; i < questsView.ids.length; i++) {
+    if (questsView.pris[i] === 1) continue
+    const q = QUESTS[questsView.ids[i]]
+    if (q === undefined) continue
+    const have = questsView.progres[i] ?? 0
+    const need = questsView.cibles[i] ?? q.cible
+    if (have >= need) return { text: `${q.texte}  ·  CLAIM`, ready: true, pct: 1 }
+    return { text: `${q.texte}  ${formatIncome(have)}/${formatIncome(need)}`, ready: false, pct: need > 0 ? have / need : 0 }
+  }
+  if (questsView.dailyDispo) return { text: "Today's box  ·  CLAIM", ready: true, pct: 1 }
+  return null
 }
 
 function allQuestsDone(): boolean {

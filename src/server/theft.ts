@@ -13,7 +13,7 @@ import {
 advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
 } from './plots'
 import { dropAt } from './coins'
-import { stepDone } from './onboarding'
+import { stepDone, pushTutorial } from './onboarding'
 import { banFromBase, bannedUntil, shortDuration, bansOf } from './bans'
 import { bankPot } from './collect'
 import { remettreEnMain, carriesFor, forcerLacher, arracherDesMains, setLandedHook, setHomeHook } from './carry'
@@ -25,7 +25,7 @@ import {
   nearbyBases, lockOf, setLock, noteLockUse, removeItem, addItem,
   displayName, storeAlert, takeAlerts, coinsOf, tenterRebirth, prestigeOf,
   placeBase, basePoints, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, raiseKeepOutField,
-  WORLD_RESET_MARK, tutorialStepOf
+  WORLD_RESET_MARK, tutorialStepOf, hasProfile
 } from './plots'
 
 /*
@@ -784,6 +784,16 @@ export function startTheft(): void {
     const a = ctx?.from?.toLowerCase()
     if (!a) return
     declareName(a, typeof d?.name === 'string' ? d.name : '')
+    /*
+      The step and the goals again, now that this client is listening.
+
+      The server sees a player arrive through the comms before their scene has joined the room,
+      and what it sends on arrival can reach nobody: in the Explorer the step went out three
+      seconds before the client started (9 Dec 2026). The corner showed step 1 by default, which
+      hid it; the step cards wait for the server's word and stayed shut. A profile still loading
+      is pushed by the arrival itself, which comes after this hello.
+    */
+    if (hasProfile(a)) { pushTutorial(a); pushQuests(a) }
   })
 
   room.onMessage('activateLock', (_d, ctx) => {

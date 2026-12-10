@@ -9,7 +9,7 @@ import { log } from './log'
 import { hitCarrier, carriesFor, carriedDetail } from './carry'
 import { interrompreVol, isPrying, pryingCode, tellRobberyStopped } from './theft'
 import { positionOf, displayName, incomePerSecond, crediter, spend, coinsOf, presents, gearsOf, memeEspace, shelteredAtHome, newcomerSafe } from './plots'
-import { dropAt } from './coins'
+import { dropAt, settleOnFloor } from './coins'
 import { raidHit } from './raid'
 
 /**
@@ -209,7 +209,13 @@ export function startCombat(): void {
     // An arm at full reach lands with everything; a bullet fades with the square of the range.
     const force = pleineForce ? MELEE_FORCE : forceDuTir(best.d)
     const held = carriedDetail(best.addr)
-    const butin = hitCarrier(best.addr, force)
+    /*
+      The grip does NOT fade with range (founder, 9 Dec 2026). At 12 m a carried piece took 10 rounds, at 20 m 25:
+      a chase lasts a few seconds, so the piece never fell ("10 16 et 25 tirs c'est beaucoup trop"). Every round
+      that lands takes one point of the grip, whatever the range, so it is CARRY_GRIP rounds, a second of fire;
+      a slap still takes MELEE_FORCE. Coins and a theft in progress keep the range's force.
+    */
+    const butin = hitCarrier(best.addr, pleineForce ? MELEE_FORCE : 1)
     // Their piece is on the ground a few metres away: the owner is told, so they can go and take it.
     if (butin === 'lache' && held !== null && held.origin !== best.addr) tellRobberyStopped(held.origin, best.addr, 2, held.code, a)
     // A shot lands on the prying too, which is the one window a gun used to do nothing about.
@@ -307,6 +313,13 @@ export function startCombat(): void {
     log(`${displayName(a)} tased ${displayName(best.addr)}`)
   })
 
+  // The floor under a pile or a dropped piece, from the player it fell from (coins.ts).
+  room.onMessage('floorUnder', (d, ctx) => {
+    const a = ctx?.from?.toLowerCase()
+    if (!a) return
+    settleOnFloor(a, d.kind, d.x, d.y, d.z, d.floor)
+  })
+
   // Pickup and decay.
   let acc = 0
   engine.addSystem((dt) => {
@@ -345,7 +358,8 @@ export function startCombat(): void {
       }
       if (gagnant !== null) {
         crediter(gagnant, c.amount)
-        void room.send('pickedUp', { amount: c.amount }, { to: [gagnant] })
+        // To everyone, so the coins are seen flying to whoever took them (client/piles.ts).
+        void room.send('pickedUp', { amount: c.amount, by: gagnant, x: t.position.x, z: t.position.z })
         log(`${displayName(gagnant)} picked up ${c.amount}`)
         engine.removeEntity(ent)
       }

@@ -14,7 +14,7 @@ export const MESSAGES = {
   collected: Schemas.Map({ gain: Schemas.Int64 }),
 
   stealItem: Schemas.Map({ ownerId: Schemas.String, slot: Schemas.Int }),
-  wallet: Schemas.Map({ floorNeedsPrestige: Schemas.Int, prestigeEats: Schemas.Int64, spared: Schemas.Int64, offlineGain: Schemas.Int64, offlineSec: Schemas.Int, offlineAt: Schemas.Int64, offlineCapped: Schemas.Boolean, welcomed: Schemas.Boolean, luckSec: Schemas.Int, luckPrice: Schemas.Int64, coins: Schemas.Int64, nextPrestige: Schemas.Int64, prestige: Schemas.Int, minRarity: Schemas.Int, bestRarity: Schemas.Int, multiplier: Schemas.Int, income: Schemas.Float, basePosee: Schemas.Boolean, lockSec: Schemas.Int, canRecover: Schemas.Boolean, floorPrice: Schemas.Int64, rechargeSec: Schemas.Int, pending: Schemas.Int64, tutoEtape: Schemas.Int, sentries: Schemas.Int, sentryPrice: Schemas.Int64, silos: Schemas.Int, siloPrice: Schemas.Int64, offlineCapS: Schemas.Int, presents: Schemas.Int, prime: Schemas.Float }),
+  wallet: Schemas.Map({ floorNeedsPrestige: Schemas.Int, prestigeEats: Schemas.Int64, spared: Schemas.Int64, offlineGain: Schemas.Int64, offlineSec: Schemas.Int, offlineAt: Schemas.Int64, offlineCapped: Schemas.Boolean, welcomed: Schemas.Boolean, fusedOnce: Schemas.Boolean, luckSec: Schemas.Int, luckPrice: Schemas.Int64, coins: Schemas.Int64, nextPrestige: Schemas.Int64, prestige: Schemas.Int, minRarity: Schemas.Int, bestRarity: Schemas.Int, multiplier: Schemas.Int, income: Schemas.Float, basePosee: Schemas.Boolean, lockSec: Schemas.Int, canRecover: Schemas.Boolean, floorPrice: Schemas.Int64, rechargeSec: Schemas.Int, pending: Schemas.Int64, tutoEtape: Schemas.Int, sentries: Schemas.Int, sentryPrice: Schemas.Int64, silos: Schemas.Int, siloPrice: Schemas.Int64, offlineCapS: Schemas.Int, presents: Schemas.Int, prime: Schemas.Float }),
 
   claimSlot: Schemas.Map({ x: Schemas.Float, z: Schemas.Float }),
   basePositions: Schemas.Map({ xs: Schemas.Array(Schemas.Float), zs: Schemas.Array(Schemas.Float) }),
@@ -47,6 +47,8 @@ export const MESSAGES = {
   claimDaily: Schemas.Map({}),
   // `firstBox`: this account's one Basic Box at 800 is still to be bought (shared/tutorial.ts).
   tutorial: Schemas.Map({ etape: Schemas.Int, total: Schemas.Int, firstBox: Schemas.Boolean }),
+  // A step done and what it paid (shared/tutorial.ts, STEP_REWARDS); `balance` is the purse after it, so the counter needs no wallet tick to agree.
+  stepReward: Schemas.Map({ step: Schemas.String, coins: Schemas.Int64, balance: Schemas.Int64 }),
   timeGift: Schemas.Map({ crate: Schemas.Int, minutes: Schemas.Int }),
 
   /** client -> server: cancel the steal I started. */
@@ -88,8 +90,10 @@ export const MESSAGES = {
   shotBlocked: Schemas.Map({ id: Schemas.String }),
   /** server -> the target: they were hit and lost coins on the spot. */
   wasShot: Schemas.Map({ byName: Schemas.String, lost: Schemas.Int64 }),
-  /** server -> the picker: they collected a pile. */
-  pickedUp: Schemas.Map({ amount: Schemas.Int64 }),
+  // To everyone: the coins fly to `by` from the pile at (x, z), and only `by` hears the amount.
+  pickedUp: Schemas.Map({ amount: Schemas.Int64, by: Schemas.String, x: Schemas.Float, z: Schemas.Float }),
+  // From the player a pile or a piece fell from: the floor under it, measured by their client.
+  floorUnder: Schemas.Map({ kind: Schemas.Int, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float, floor: Schemas.Float }),
 
   outbid: Schemas.Map({ convoyId: Schemas.Int }),
   outbidLost: Schemas.Map({ byName: Schemas.String, rembourse: Schemas.Int64, crateTier: Schemas.Int }),

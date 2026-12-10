@@ -1,17 +1,16 @@
 import { playRicochet } from './immunity'
-import { plasticDe, spinLoop } from './toy'
-import { engine, Transform, MeshRenderer, Material, TextShape, Billboard, BillboardMode, Entity, GltfContainer, InputAction, inputSystem, PointerEventType, AudioSource, Tween, EasingFunction, AvatarAttach, AvatarAnchorPointType, PlayerIdentityData, CameraMode, CameraType, CameraModeArea, AvatarMask, timers, MaterialTransparencyMode, MeshCollider, ColliderLayer, pointerEventsSystem } from '@dcl/sdk/ecs'
+import { plasticDe } from './toy'
+import { engine, Transform, MeshRenderer, Material, Entity, GltfContainer, InputAction, inputSystem, PointerEventType, AudioSource, AvatarAttach, AvatarAnchorPointType, PlayerIdentityData, CameraMode, CameraType, CameraModeArea, AvatarMask, timers, MaterialTransparencyMode, MeshCollider, ColliderLayer, pointerEventsSystem } from '@dcl/sdk/ecs'
 import { triggerSceneEmote, stopEmote } from '~system/RestrictedActions'
 import { getPlayer } from '@dcl/sdk/players'
 import { isMobile } from '@dcl/sdk/platform'
 import { Color4, Color3, Vector3, Quaternion } from '@dcl/sdk/math'
 import { replay } from './sfx'
 import { FESTIVE } from '../shared/festive'
-import { DroppedCoins, SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE } from '../shared/schemas'
+import { SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE } from '../shared/schemas'
 import { gearView } from './gear'
 import { raidView } from './raid'
 import { room } from '../shared/messages'
-import { formatIncome } from '../shared/loot-table'
 import { alerter, theftView } from './theft'
 import { cue, dernierTic } from './ui-kit'
 import { noterBascule } from './clics'
@@ -22,7 +21,6 @@ import { flashDamage, floatAmount, playHurt } from './juice'
 import { setAiming, setArmeIcone } from './locomotion'
 import { TOAST, FORCE_MOBILE_LAYOUT } from './theme'
 import { puff } from './impact'
-import { LISIBLE_3D } from './texte3d'
 
 /**
  * The pistol, client side.
@@ -74,7 +72,6 @@ type Gun = { racine: Entity; poignee: Entity; parts: Entity[]; type: ArmeType }
 const ARME_INT: Record<ArmeType, number> = { shoot: 0, slap: 1, taser: 2 }
 const INT_ARME: ArmeType[] = ['shoot', 'slap', 'taser']
 
-const OR = Color4.fromHexString('#ffd166ff')
 /** The muzzle flash sprite: a spiky star, white core, orange fringe (tools/ui/build-flash.py). */
 const FLASH_TEXTURE = 'assets/ui/flash.png'
 
@@ -231,7 +228,6 @@ function jouerDraw(sortie: boolean): void {
 const enJoue = new Set<string>()
 const armeDe = new Map<string, ArmeType>()
 
-const piles = new Map<number, { chute: Entity; pivot: Entity; body: Entity; label: Entity; sec: number }>()
 
 /**
  * A holder whose origin is the grip, and the model hung off it by its measured pivot.
@@ -252,36 +248,28 @@ function weaponItem(poignee: Entity, pos: Vector3, scale: Vector3, hex: string, 
   return e
 }
 /**
- * The festive weapons: a candy cane for each, written in the grip's own space
- * (tools/model/build-festive-weapons.py), so it hangs on the grip with no correction and the
- * pistol's tip is the bore the flash and the bolt leave from.
+ * The festive melee weapons: a candy cane each, written in the grip's own space
+ * (tools/model/build-festive-weapons.py), so it hangs on the grip with no correction.
  */
-const FESTIVE_WEAPON: Record<ArmeType, string> = {
-  shoot: 'assets/Models/festive-gun.glb',
+const FESTIVE_MELEE: Record<'slap' | 'taser', string> = {
   slap: 'assets/Models/festive-slap.glb',
   taser: 'assets/Models/festive-taser.glb'
 }
 /*
-  In first person the pistol's cane is turned about its tip, the grip out to the right and down.
-  Held straight like the pistol it replaces, the eye looked along the barrel and saw only the back
-  of the crook, a striped ring (seen in the Explorer, 3 Dec 2026). The tip does not move, so the
-  flash and the bolt still leave it.
+  The festive pistol is a fantasy toy, the snow blaster (tools/model/blender/build-snow-blaster.py,
+  10 Dec 2026): a candy cane, a blaster of boxes and tubes, then the revolver repainted, were turned
+  down by the founder in turn. It is built in the revolver's own model frame, its bell's centre on
+  BOUCHE, so it takes the revolver's grip, turn and bore unchanged.
 */
-const VIEW_CANE_TURN = Quaternion.fromEulerDegrees(-8, -16, 30)
+const FESTIVE_GUN = 'assets/Models/festive-gun.glb'
+const FESTIVE_GUN_VIEW = 'assets/Models/festive-gun-view.glb'
 function modeleArme(poignee: Entity, type: ArmeType, contour = true): Entity[] {
   const V = Vector3.create
-  if (FESTIVE) {
+  if (FESTIVE && type !== 'shoot') {
     const cane = engine.addEntity()
-    GltfContainer.create(cane, { src: FESTIVE_WEAPON[type], visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-    // The view model of the pistol is turned about its tip: see VIEW_CANE_TURN.
-    if (contour || type !== 'shoot') {
-      Transform.create(cane, { parent: poignee })
-      return [cane]
-    }
-    const tip = engine.addEntity()
-    Transform.create(tip, { parent: poignee, position: BOUCHE, rotation: VIEW_CANE_TURN })
-    Transform.create(cane, { parent: tip, position: Vector3.scale(BOUCHE, -1) })
-    return [tip, cane]
+    GltfContainer.create(cane, { src: FESTIVE_MELEE[type], visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    Transform.create(cane, { parent: poignee })
+    return [cane]
   }
   if (type === 'slap') {
     return [
@@ -301,7 +289,8 @@ function modeleArme(poignee: Entity, type: ArmeType, contour = true): Entity[] {
   }
   const modele = engine.addEntity()
   Transform.create(modele, { parent: poignee, position: PIVOT, rotation: MODEL_ROT })
-  GltfContainer.create(modele, { src: contour ? MODELE : MODELE_VUE, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  const src = FESTIVE ? (contour ? FESTIVE_GUN : FESTIVE_GUN_VIEW) : (contour ? MODELE : MODELE_VUE)
+  GltfContainer.create(modele, { src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
   return [modele]
 }
 function construireArme(parent: Entity, pos: Vector3, rot: Quaternion, type: ArmeType = 'shoot', contour = true): Gun {
@@ -545,16 +534,6 @@ export function setupCombat(): void {
     floatAmount(d.lost, true)
     playHurt()
   })
-  // Same channel as collecting: the number says how much, and a sound says it landed. The
-  // sound is the soft take rather than the coin, because a pile off the floor is the most
-  // repeated pick in the game and the owner found the coin harsh on it (5 Sep); it plays
-  // HERE, on the server's word, and not on the press, so it is heard once.
-  room.onMessage('pickedUp', (d) => {
-    floatAmount(d.amount, false); cue('take.wav', 0.6)
-    // And a burst at the feet: the pile is gone from the floor, something has to mark the spot.
-    const moi = Transform.getOrNull(engine.PlayerEntity)
-    if (moi !== null) puff(Vector3.create(moi.position.x, moi.position.y + 0.5, moi.position.z), '#8fe08f', 1.0)
-  })
   room.onMessage('aiming', (d) => {
     const a = d.addr.toLowerCase()
     if (d.on) enJoue.add(a); else enJoue.delete(a)
@@ -566,7 +545,6 @@ export function setupCombat(): void {
   creerTraceurs()
   engine.addSystem(gunSystem)
   engine.addSystem(traceurSystem)
-  engine.addSystem(pileSystem)
 }
 
 function applyView(fp: boolean): void {
@@ -1121,7 +1099,7 @@ function tirer(now: number): boolean {
       // The reticle's distance is player-to-target on the ground; the muzzle sits ahead of
       // the player and the burst belongs on the near face of the body, hence the trim.
       const bout = cible ? Math.min(portee, Math.max(0.5, combatView.targetDist - 0.6)) : portee
-      lancerTraceur(debut, Vector3.scale(trait, 1 / portee), bout, cible, anchor !== null)
+      lancerTraceur(debut, Vector3.scale(trait, 1 / portee), bout, cible, anchor !== null, FESTIVE)
     }
   }
   if (vue !== null) {
@@ -1146,6 +1124,27 @@ const TRACER_HEAD_START = 0.9
 /** The burst where a bolt lands, in the flash's own colour. */
 const IMPACT_HEX = '#ffe9a8'
 const IMPACT_SIZE = 0.55
+/*
+  The festive blaster's round is a SNOWBALL (founder, 9 Dec 2026): a white ball, slower than the bolt so
+  the eye follows it, bursting in a white puff where it lands. The player's gun only; the sentry keeps
+  its bolt. Same path, same reach, same hit rules: only the drawing changes.
+
+  Filmed in first person (10 Dec 2026), a ball flying straight down the line of sight is a grey dot that
+  sits behind the reticle and shrinks out of sight in under a fifth of a second. So it leaves at the
+  barrel's mouth, flies slower, and LOBS: it rises over the line of sight and drops back onto the very
+  point the reticle named, the way a thrown snowball travels. The hit is still settled on the shot.
+*/
+const SNOW_SPEED = 26
+const SNOW_SIZE = 0.17
+const SNOW_HEX = '#f4fbff'
+const SNOW_IMPACT_SIZE = 0.8
+/** Where the ball first shows, past the bore: out of the barrel, not ahead of it. */
+const SNOW_HEAD_START = 0.2
+/** Height of the lob over the straight path, as a share of the flight, capped. */
+const SNOW_ARC = 0.05
+const SNOW_ARC_MAX = 0.8
+const BOLT_LOOK = plasticDe(Color4.create(1, 0.85, 0.45, 1), 3)
+const SNOW_LOOK = plasticDe(Color4.fromHexString('#ffffffff'), 1.1)
 /**
   The scene's picture of the camera LAGS the picture on screen by the round trip through the
   renderer, so anything placed in the world from `Transform(CameraEntity)` is placed where
@@ -1168,19 +1167,24 @@ type Tracer = {
   at: number
   end: number
   impact: boolean
+  /** Drawn as a snowball (the festive blaster) rather than a bolt. */
+  snow: boolean
 }
-/** The tracer pool: four bolts in flight at most (four rounds a second, a third of a second each), reused round-robin. */
+/**
+ * The tracer pool, reused round-robin: four rounds a second at most, and a snowball flies up to a
+ * second over the full reach, so six are never all in the air.
+ */
 const traceurs: Tracer[] = []
 let traceurSuivant = 0
 function creerTraceurs(): void {
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const e = engine.addEntity()
     Transform.create(e, { position: Vector3.create(0, -60, 0), scale: Vector3.Zero() })
     MeshRenderer.setBox(e)
-    Material.setPbrMaterial(e, plasticDe(Color4.create(1, 0.85, 0.45, 1), 3))
+    Material.setPbrMaterial(e, BOLT_LOOK)
     traceurs.push({
       e, origin: Vector3.Zero(), dir: Vector3.Forward(), rot: Quaternion.Identity(),
-      onCamera: false, at: 0, end: 0, impact: false
+      onCamera: false, at: 0, end: 0, impact: false, snow: false
     })
   }
 }
@@ -1190,9 +1194,12 @@ function inverse(q: Quaternion): Quaternion {
 }
 /** Lay the bolt with its head `head` metres along its path; the tail never goes back into the muzzle. */
 function poserTraceur(t: Tracer, tt: { position: Vector3; rotation: Quaternion; scale: Vector3 }, head: number): void {
-  const tail = Math.max(0, head - TRACER_LENGTH)
+  const tail = t.snow ? head : Math.max(0, head - TRACER_LENGTH)
   const mid = (head + tail) / 2
-  const monde = Vector3.create(t.origin.x + t.dir.x * mid, t.origin.y + t.dir.y * mid, t.origin.z + t.dir.z * mid)
+  // The snowball's lob: a parabola over the straight path, zero at both ends.
+  const along = t.end > 0 ? Math.min(1, mid / t.end) : 1
+  const lob = t.snow ? 4 * Math.min(SNOW_ARC_MAX, SNOW_ARC * t.end) * along * (1 - along) : 0
+  const monde = Vector3.create(t.origin.x + t.dir.x * mid, t.origin.y + t.dir.y * mid + lob, t.origin.z + t.dir.z * mid)
   const cam = t.onCamera ? Transform.getOrNull(engine.CameraEntity) : null
   if (cam !== null) {
     const inv = inverse(cam.rotation)
@@ -1202,11 +1209,16 @@ function poserTraceur(t: Tracer, tt: { position: Vector3; rotation: Quaternion; 
     tt.position = monde
     tt.rotation = t.rot
   }
-  tt.scale = Vector3.create(0.025, 0.025, head - tail)
+  tt.scale = t.snow ? Vector3.create(SNOW_SIZE, SNOW_SIZE, SNOW_SIZE) : Vector3.create(0.025, 0.025, head - tail)
 }
-function lancerTraceur(origin: Vector3, dir: Vector3, end: number, impact: boolean, onCamera: boolean): void {
+function lancerTraceur(origin: Vector3, dir: Vector3, end: number, impact: boolean, onCamera: boolean, snow = false): void {
   const t = traceurs[traceurSuivant]
   traceurSuivant = (traceurSuivant + 1) % traceurs.length
+  if (t.snow !== snow) {
+    if (snow) MeshRenderer.setSphere(t.e); else MeshRenderer.setBox(t.e)
+    Material.setPbrMaterial(t.e, snow ? SNOW_LOOK : BOLT_LOOK)
+    t.snow = snow
+  }
   t.origin = origin
   t.dir = dir
   const up = Math.abs(dir.y) > 0.99 ? Vector3.Forward() : Vector3.Up()
@@ -1218,7 +1230,7 @@ function lancerTraceur(origin: Vector3, dir: Vector3, end: number, impact: boole
   const tt = Transform.getMutableOrNull(t.e)
   if (tt === null) { t.at = 0; return }
   tt.parent = onCamera ? engine.CameraEntity : engine.RootEntity
-  poserTraceur(t, tt, Math.min(TRACER_HEAD_START, end))
+  poserTraceur(t, tt, Math.min(snow ? SNOW_HEAD_START : TRACER_HEAD_START, end))
 }
 function traceurSystem(): void {
   const now = Date.now()
@@ -1226,98 +1238,14 @@ function traceurSystem(): void {
     if (t.at === 0) continue
     const tt = Transform.getMutableOrNull(t.e)
     if (tt === null) { t.at = 0; continue }
-    const head = TRACER_HEAD_START + (now - t.at) / 1000 * TRACER_SPEED
+    const head = t.snow
+      ? SNOW_HEAD_START + (now - t.at) / 1000 * SNOW_SPEED
+      : TRACER_HEAD_START + (now - t.at) / 1000 * TRACER_SPEED
     if (head < t.end) { poserTraceur(t, tt, head); continue }
     t.at = 0
     tt.scale = Vector3.Zero()
     if (t.impact) {
-      puff(Vector3.create(t.origin.x + t.dir.x * t.end, t.origin.y + t.dir.y * t.end, t.origin.z + t.dir.z * t.end), IMPACT_HEX, IMPACT_SIZE)
+      puff(Vector3.create(t.origin.x + t.dir.x * t.end, t.origin.y + t.dir.y * t.end, t.origin.z + t.dir.z * t.end), t.snow ? SNOW_HEX : IMPACT_HEX, t.snow ? SNOW_IMPACT_SIZE : IMPACT_SIZE)
     }
-  }
-}
-
-/** The dropped coin's size, in metres: readable from the far side of a base. */
-const COIN_DIAMETER = 0.8
-const COIN_THICKNESS = 0.16
-
-/** Dropped piles: the server owns them, the client only draws what it publishes. */
-function pileSystem(): void {
-  const alive = new Set<number>()
-  for (const [ent, c] of engine.getEntitiesWith(DroppedCoins, Transform)) {
-    const id = ent as unknown as number
-    alive.add(id)
-    const t = Transform.get(ent)
-    const deja = piles.get(id)
-    if (deja !== undefined) {
-      // The owner lock, counted down on the pile: the number is what a toast used to say.
-      const reste = Math.max(0, Math.ceil((c.untilMs - Date.now()) / 1000))
-      if (reste !== deja.sec) {
-        deja.sec = reste
-        const ts = TextShape.getMutableOrNull(deja.label)
-        if (ts !== null) ts.text = reste > 0 ? `${formatIncome(c.amount)}  ·  ${reste}s` : formatIncome(c.amount)
-      }
-      continue
-    }
-    /*
-      Two entities per coin, because one of them can only be doing one thing.
-
-      An entity carries at most one Tween, and this one has to both fall and spin. So the
-      outer one falls, once, with a bounce at the end, and the coin itself hangs from it and
-      turns for ever. Parenting composes the two transforms, which is the cheapest way to get
-      a second animation out of an engine that allows one.
-    */
-    const chute = engine.addEntity()
-    const sol = Vector3.create(t.position.x, t.position.y, t.position.z)
-    const haut = Vector3.create(t.position.x, t.position.y + 1.2, t.position.z)
-    Transform.create(chute, { position: haut })
-    Tween.setMove(chute, haut, sol, 520, EasingFunction.EF_EASEOUTBOUNCE)
-
-    /*
-      A coin you can see from across a base. It was 23 cm across, the footprint of the
-      cube it replaced, and a thief's dropped coins were the smallest thing on the floor
-      while the toys on the shelves stood at a metre (owner, 3 Sep). Eighty centimetres,
-      standing on the floor point the server publishes: the pivot below carries the coin
-      half a diameter up, so its lower edge rests exactly on that point.
-    */
-    /*
-      A coin STANDS. Lying flat it is a plate.
-
-      The cylinder was laid down, faces up, spinning around its own vertical axis: from the
-      street that is a gold disc turning on the ground, and the tester's words were that it
-      did not look like coins at all (owner, 7 Sep). A coin is read by its edge and its face
-      alternating, which is why every game that drops one stands it up and turns it about the
-      world's vertical. So the tilt goes on the body and the turn on a pivot between it and
-      the faller: an entity carries one tween, the faller already owns the fall, and putting
-      the turn on the tilted body would roll it like a wheel instead of spinning it in place.
-    */
-    const pivot = engine.addEntity()
-    Transform.create(pivot, { parent: chute, position: Vector3.create(0, COIN_DIAMETER / 2, 0) })
-    spinLoop(pivot, 1600)
-
-    const body = engine.addEntity()
-    Transform.create(body, {
-      parent: pivot,
-      rotation: Quaternion.fromEulerDegrees(90, 0, 0),
-      scale: Vector3.create(COIN_DIAMETER, COIN_THICKNESS, COIN_DIAMETER)
-    })
-    MeshRenderer.setCylinder(body, 0.5, 0.5)
-    Material.setPbrMaterial(body, plasticDe(OR, 1.6))
-    // Hung from the same faller, so the number arrives with the coin instead of waiting for it.
-    const label = engine.addEntity()
-    Transform.create(label, { parent: chute, position: Vector3.create(0, COIN_DIAMETER + 0.55, 0), scale: Vector3.create(0.6, 0.6, 0.6) })
-    Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
-    /*
-      L'autre etiquette sans contour: un montant EN OR, pose nu au-dessus d'un tas de pieces.
-
-      L'or sur un ciel ensoleille est le pire cas possible d'une couleur sans bord. Traitement
-      commun (voir `LISIBLE_3D`).
-    */
-    TextShape.create(label, { text: formatIncome(c.amount), fontSize: 3, textColor: OR, ...LISIBLE_3D })
-    piles.set(id, { chute, pivot, body, label, sec: -1 })
-  }
-  for (const [id, v] of [...piles]) {
-    if (alive.has(id)) continue
-    engine.removeEntity(v.body); engine.removeEntity(v.pivot); engine.removeEntity(v.chute); engine.removeEntity(v.label)
-    piles.delete(id)
   }
 }

@@ -166,6 +166,8 @@ type Profil = {
   luckAchats?: number
   /** What this player has fed the fusion machine so far, all of one rarity. */
   fusion?: number[]
+  /** True once the player has fused: the fuse step (shared/tutorial.ts) is behind them. */
+  fusedOnce?: boolean
   /** The festive mission of one season (shared/festive.ts): thefts brought home, from whom, and the hat once earned. */
   festive?: FestiveCount
 }
@@ -1804,6 +1806,14 @@ export function setLuckUntil(address: string, until: number): void {
   dirtyProfiles.add(address)
 }
 export function fusionOf(address: string): number[] { return [...(profiles.get(address)?.fusion ?? [])] }
+/** The player has fused. True the first time only, so the fuse step is paid once. */
+export function markFused(address: string): boolean {
+  const p = profiles.get(address)
+  if (!p || p.fusedOnce === true) return false
+  p.fusedOnce = true
+  dirtyProfiles.add(address)
+  return true
+}
 export function setFusion(address: string, codes: number[]): void {
   const p = profiles.get(address)
   if (!p) return
@@ -2569,6 +2579,7 @@ export function startPlots(): void {
         tutoEtape: tutorialStepOf(address),
         // True once THIS version of the card has been seen: a new card is shown to everybody once.
         welcomed: welcomeSeenBy(p) >= WELCOME_VERSION,
+        fusedOnce: p.fusedOnce === true,
         sentries: p.sentries ?? 0,
         sentryPrice: sentryPrice(address),
         presents: ici.size,

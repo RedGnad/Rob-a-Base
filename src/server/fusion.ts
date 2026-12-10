@@ -5,7 +5,8 @@ import { room } from '../shared/messages'
 import { encoder, rarityOf, mutationDe, rarity, itemName, itemIncome, expectedMutationMult, RARITIES } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY, fusionCost } from '../shared/economy'
 import { log } from './log'
-import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, spend, coinsOf, prestigeOf } from './plots'
+import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, spend, coinsOf, prestigeOf, markFused } from './plots'
+import { fusedBy } from './onboarding'
 import { carriedDetail, prendreDesMains, remettreEnMain } from './carry'
 import { rollMutation } from './loot'
 import { noter } from './records'
@@ -81,6 +82,7 @@ function produire(machine: Machine, a: string, r: number, resteHopper: number[],
   void room.send('fusionState', { codes: resteHopper, made: sortie }, { to: [a] })
   void room.send('fused', { byName: name, rarity: r + 1, mutation: mutationDe(sortie), code: sortie })
   noter('fusion', name, '', sortie)
+  fusedBy(a, markFused(a))
   log(`fusion: ${name} made a ${itemName(r + 1, mutationDe(sortie))} out of three ${rarity(r).name}s for ${prix}`)
 }
 

@@ -64,3 +64,36 @@ export function beltPriceFor(crateId: number, listPrice: number, tutorialStep: n
   if (!firstBox || crateId !== FIRST_BOX_CRATE || tutorialStep > stepIndex('buy')) return listPrice
   return Math.min(listPrice, FIRST_BOX_PRICE)
 }
+
+/*
+  Every step done pays, the moment it is done (founder, 9 Dec 2026, after the playtest of that day).
+
+  Testers asked for "coins and dopamine at each success", and for no wait before the first box
+  they buy. The log of that playtest showed the wait: the Basic Box costs 800 for a newcomer and
+  their first collect brought about thirty coins, so between the Collect step and the Buy step
+  one player waited 98 s and another 5 min. So the Collect step pays exactly the first box, and
+  the player walks to the belt with it in hand. The other amounts are small next to the economy
+  (the second storey is 200,000): 3,700 in all, about two Basic Boxes, paid once per account
+  because a step is only ever done once.
+*/
+/*
+  One step outside the seven: fuse three of a kind (founder, 10 Dec 2026).
+
+  In the playtest nobody touched the fuser before the founder named it ("tres manquable",
+  "considere comme du decor"). It is taught the way the seven are, a card, the beacon and the
+  hand, a reward, but only when it applies: after the seven, the first time the player owns
+  three of one rarity and can pay to fuse them. It ends on the player's first fusion; a fusion
+  made during the seven ends it unpaid, the way a lock found alone skips the lock step.
+*/
+export const FUSE_STEP = 'fuse'
+export const FUSE_STEP_REWARD = 1000
+
+export const STEP_REWARDS: Readonly<Record<TutorialStep, number>> = {
+  place: 100,
+  open: 100,
+  shelve: 200,
+  collect: FIRST_BOX_PRICE,
+  buy: 500,
+  steal: 1000,
+  lock: 1000
+}

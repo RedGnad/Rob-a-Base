@@ -27,26 +27,48 @@ export const SENTRY_SCALE_MAX = 1.5
 const WATCH_M = 28
 const TURN_SPEED = 7
 
-type Built = { foot: Entity; head: Entity; yaw: number; ownerId: string }
+/*
+  HUNG FROM THE CEILING (founder, 9 Dec 2026: "plus visible, par exemple accroche au plafond au fond a
+  droite plutot que par terre au milieu"). Standing on the floor behind the shelves it was hidden by
+  them and by the pieces on show. On a storey with a storey above, the cannon hangs upside down from
+  the ceiling in the back corner on the right as one walks in; the marker sits at the ceiling and the
+  model hangs below it. The marker itself is never turned, so the aim stays a turn about the vertical.
+*/
+const FLIP = Quaternion.fromEulerDegrees(0, 0, 180)
+type Built = { foot: Entity; head: Entity; yaw: number; ownerId: string; hang: boolean }
+function headRotation(yaw: number, hang: boolean): Quaternion {
+  const turn = Quaternion.fromEulerDegrees(0, yaw, 0)
+  return hang ? Quaternion.multiply(turn, FLIP) : turn
+}
 const built = new Map<Entity, Built>()
 
 /** Mount the cannon on this storey's marker, or take it down. */
-export function armSentry(root: Entity, armed: boolean, ownerId: string): void {
-  const b = built.get(root)
+export function armSentry(root: Entity, armed: boolean, ownerId: string, hang = false): void {
+  let b = built.get(root)
+  if (armed && b !== undefined && b.hang !== hang) {
+    // A storey bought above turns the top floor's cannon over: build it again the other way.
+    engine.removeEntity(b.foot)
+    engine.removeEntity(b.head)
+    built.delete(root)
+    b = undefined
+  }
   if (armed && b === undefined) {
     const foot = engine.addEntity()
-    Transform.create(foot, { parent: root })
+    Transform.create(foot, { parent: root, rotation: hang ? FLIP : Quaternion.Identity() })
     GltfContainer.create(foot, { src: FOOT, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
     const head = engine.addEntity()
-    Transform.create(head, { parent: root, position: Vector3.create(0, PIVOT_Y, 0) })
+    Transform.create(head, { parent: root, position: Vector3.create(0, hang ? -PIVOT_Y : PIVOT_Y, 0), rotation: headRotation(0, hang) })
     GltfContainer.create(head, { src: HEAD, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-    built.set(root, { foot, head, yaw: 0, ownerId: ownerId.toLowerCase() })
+    built.set(root, { foot, head, yaw: 0, ownerId: ownerId.toLowerCase(), hang })
   } else if (!armed && b !== undefined) {
     engine.removeEntity(b.foot)
     engine.removeEntity(b.head)
     built.delete(root)
   }
 }
+
+/** True when this storey's cannon hangs from its ceiling: its marker is at the ceiling, its body below. */
+export function sentryHangs(root: Entity): boolean { return built.get(root)?.hang === true }
 
 /** The storey itself goes: its marker's children are removed with it by the caller. */
 export function forgetSentry(root: Entity): void { built.delete(root) }
@@ -55,6 +77,7 @@ export function forgetSentry(root: Entity): void { built.delete(root) }
 export function muzzleOf(root: Entity): Vector3 {
   const b = built.get(root)
   const turned = Vector3.rotate(MUZZLE, Quaternion.fromEulerDegrees(0, b?.yaw ?? 0, 0))
+  if (b?.hang === true) return Vector3.create(turned.x, -(PIVOT_Y + turned.y), turned.z)
   return Vector3.create(turned.x, PIVOT_Y + turned.y, turned.z)
 }
 
@@ -64,7 +87,7 @@ export function aimAt(root: Entity, at: Vector3): void {
   if (b === undefined) return
   b.yaw = Math.atan2(at.x, at.z) * 180 / Math.PI
   const t = Transform.getMutableOrNull(b.head)
-  if (t !== null) t.rotation = Quaternion.fromEulerDegrees(0, b.yaw, 0)
+  if (t !== null) t.rotation = headRotation(b.yaw, b.hang)
 }
 
 export function setupSentries(): void {
@@ -94,7 +117,9 @@ export function setupSentries(): void {
       for (const p of people) {
         if (p.id === b.ownerId) continue
         if (Math.abs(p.at.x - base.position.x) > BASE_SIDE / 2 || Math.abs(p.at.z - base.position.z) > BASE_SIDE / 2) continue
-        if (Math.abs(p.at.y - base.position.y - rt.position.y) > FLOOR_HEIGHT * 0.6) continue
+        // The storey's floor, not the marker: a hung cannon's marker is at the ceiling.
+        const floorY = rt.position.y - (b.hang ? FLOOR_HEIGHT : 0)
+        if (Math.abs(p.at.y - base.position.y - floorY) > FLOOR_HEIGHT * 0.6) continue
         const local = Vector3.rotate(Vector3.subtract(p.at, base.position), inverse)
         const dx = local.x - rt.position.x, dz = local.z - rt.position.z
         const d = Math.hypot(dx, dz)
@@ -104,7 +129,7 @@ export function setupSentries(): void {
       if (Math.abs(gap) < 0.4) continue
       b.yaw += gap * Math.min(1, dt * TURN_SPEED)
       const t = Transform.getMutableOrNull(b.head)
-      if (t !== null) t.rotation = Quaternion.fromEulerDegrees(0, b.yaw, 0)
+      if (t !== null) t.rotation = headRotation(b.yaw, b.hang)
     }
   })
 }

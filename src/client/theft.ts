@@ -20,6 +20,8 @@ export const theftView = {
   /** The one line about what another player just did, or null. */
   feed: null as { t: string; until: number } | null,
   stealing: false,
+  /** The server's word that this player has fused once: the fuse step is behind them (step-card.tsx). */
+  fusedOnce: false,
   stealTarget: '',
   stealLeftMs: 0,
   stealTotalMs: 1,
@@ -382,6 +384,7 @@ export function setupTheft(): void {
   room.onMessage('wallet', (d) => {
     tutoView.etape = d.tutoEtape
     decideWelcome(d.welcomed === true)
+    theftView.fusedOnce = theftView.fusedOnce || d.fusedOnce === true
     theftView.sentries = d.sentries
     theftView.sentryPrice = d.sentryPrice
     theftView.silos = d.silos

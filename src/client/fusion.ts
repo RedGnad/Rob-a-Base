@@ -6,7 +6,7 @@ import { RARITIES, rarityOf, mutationDe, itemName, itemColor, rarity } from '../
 import { plasticDe, plastic, vif, TOY, remonter, demonter, spinLoop, itemFile } from './toy'
 import { carryView } from './carry'
 import { revealItem } from './box'
-import { openFuser, closeFuser, fuserPanelView } from './fusion-ui'
+import { openFuser, closeFuser, fuserPanelView, fuserOffer, refreshFuserOffer } from './fusion-ui'
 import { clicMonde } from './monde'
 import { pushToFeed } from './theft'
 import { fuseBurst, startFuserSteam, steamPuff } from './vfx'
@@ -69,6 +69,18 @@ function domeRepos(k: number) {
   }
 }
 const AMPOULE = 16000
+/*
+  The porthole when the machine has something for YOU: it breathes in the colour of what it would
+  make, brighter than the white rest and below the 1.6 of a fusion just made, on the same period.
+  Only this player's client draws it, from their own shelves (fusion-ui.ts, `fuserOffer`), so a
+  passer-by sees the usual white (founder's yes to the call, 10 Dec 2026).
+*/
+const OFFER_MIN = 0.45
+const OFFER_MAX = 1.25
+function domeOffre(rarete: number, k: number) {
+  const c = couleur(rarete)
+  return plasticDe(Color4.create(c.r, c.g, c.b, 1), OFFER_MIN + k * (OFFER_MAX - OFFER_MIN))
+}
 
 function couleur(rarete: number, mut = 0): Color4 {
   return vif(itemColor(Math.max(0, Math.min(rarete, RARITIES.length - 1)), mut))
@@ -96,6 +108,13 @@ function needleDeg(fed: number): number { return 225 - 90 * Math.max(0, Math.min
 
 /** The machine turns its front, porthole and gauge to the middle of the plaza, where people walk. */
 const FACING_DEG = Math.atan2(-(CENTER.x - FUSION_POS.x), -(CENTER.z - FUSION_POS.z)) * 180 / Math.PI
+
+/**
+ * Where a player stands to use the machine: on the ground, in front of the porthole, 2.3 m from
+ * its axis. The whole ring lies inside `FUSER_REACH`, so standing anywhere on it turns the button
+ * into FUSER; at 2.5 m the ring's back half was out of reach (Explorer, 10 Dec 2026).
+ */
+export function fuserFront(): Vector3 { return machinePoint(Vector3.create(0, 0, FRONT - 0.85)) }
 
 /** A point of the machine, in the world: what a world-space effect needs. */
 function machinePoint(local: Vector3): Vector3 {
@@ -202,7 +221,12 @@ export function setupFuser(): void {
   let fusionSeen = 0
   let fusionLocal = -1e9
   let needleAt = 0
-  engine.addSystem(() => {
+  let offerAcc = 1
+  let offerSeen = -1
+  engine.addSystem((dt) => {
+    offerAcc += dt
+    if (offerAcc >= 0.5) { offerAcc = 0; refreshFuserOffer() }
+
     // A toy in hand feeds the machine; empty hands open the panel that fuses from the shelves.
     if (clicMonde(body)) {
       if (carryView.code < 0) openFuser()
@@ -235,7 +259,12 @@ export function setupFuser(): void {
     else {
       const wave = 0.5 - 0.5 * Math.cos(((now % PULSE_MS) / PULSE_MS) * Math.PI * 2)
       const step = Math.round(wave * PULSE_PAS)
-      if (step !== pulseSeen) { pulseSeen = step; Material.setPbrMaterial(glow, domeRepos(step / PULSE_PAS)) }
+      const offer = fuserOffer.from
+      if (step !== pulseSeen || offer !== offerSeen) {
+        pulseSeen = step
+        offerSeen = offer
+        Material.setPbrMaterial(glow, offer >= 0 ? domeOffre(offer + 1, step / PULSE_PAS) : domeRepos(step / PULSE_PAS))
+      }
     }
     const mine = fuserView.codes.length
     const myRarity = mine > 0 ? rarityOf(fuserView.codes[0]) : -1
@@ -288,8 +317,14 @@ export function setupFuser(): void {
   })
 }
 
-/** Standing at the fuser: empty hands open the panel, a toy in hand feeds the machine. */
-export const FUSER_REACH = 3
+/**
+ * Standing at the fuser: empty hands open the panel, a toy in hand feeds the machine.
+ *
+ * 3.3 m, so the whole beacon ring gives the button: it stands 2.3 m from the axis and breathes out
+ * to 0.93 m (guidage.ts), and at 3 m a player on its far edge kept COLLECT (Explorer, 11 Dec 2026).
+ * The server allows 5.2 (`FUSION_RANGE`).
+ */
+export const FUSER_REACH = 3.3
 export function fuserInReach(): boolean {
   const t = Transform.getOrNull(engine.PlayerEntity)
   if (t === null) return false

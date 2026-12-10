@@ -26,21 +26,24 @@ import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCard
 import { beltView, crateInReach, buyCrate } from './client/belt'
 import { convoyInReach, surencherir } from './client/convoy'
 import { fuserInReach, agirSurFuser } from './client/fusion'
+import { shopInReach, openShop } from './client/merchant'
 import { boxView, openBestCrate, peutOuvrirIci, maBasePleine, frapper, REEL_WIN, revealHold } from './client/box'
 import { revealToyView } from './client/reveal-toy'
 
 import { IndexContent, indexView, HAUTEUR_INDEX } from './client/index-ui'
 import { ShopContent, shopView, HAUTEUR_SHOP } from './client/shop-ui'
-import { QuestsContent, questsToClaim, questsView, HAUTEUR_GOALS, claimLandingBump } from './client/quests-ui'
+import { QuestsContent, questsToClaim, questsView, HAUTEUR_GOALS, claimLandingBump, questChip } from './client/quests-ui'
 import { TravelContent, HAUTEUR_TRAVEL } from './client/travel-ui'
 import { menuView, activeTab, basculerMenu, chooseTab, closeMenu } from './client/menu'
 import { verb } from './client/verb'
 import { volView } from './client/locomotion'
 import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb } from './client/tutorial'
-import { WelcomePanel, welcomeView, closeWelcome } from './client/welcome'
+import { WelcomePanel, welcomeView, closeWelcome, reopenWelcome } from './client/welcome'
 import { AwayPanel, awayView, closeAway, revengeOn, awayPictures } from './client/away'
+import { StepCardPanel, stepCardView, closeStepCard, reopenStepCard, handAllowed, rewardHeld, fuseStepGuiding } from './client/step-card'
 import { RARITIES, itemName, itemColor, mutation, formatIncome, formatSolde, prixDeRevente, crate, nomDuCode } from './shared/loot-table'
 import { applyUiProbe, probeStatus } from './client/ui-probe'
+import { shortDuration } from './shared/duration'
 
 const INCOME_UI = PRODUCTION_PER_RARITY
 
@@ -229,7 +232,36 @@ const SCROLLBAR_COVER_W = 26
  * pixels apart, which reads as one panel that has split rather than two panels. One place
  * decides, and it leaves a real gap.
  */
-const COIN_H = [64, 40, 52, 40, 40]
+/*
+  The owner's own shield, as a row of the corner (founder, 9 Dec 2026, after a tester said he could
+  not see his own shield timer). It was a line at the bottom, the last of eight in priority, so a
+  box waiting hid it, and the number over the lock post, which is read only from beside the post.
+  How long you are safe is a state the player plans around, and a state is read best on the screen
+  rather than in the world (Peacocke et al., 2018); the world keeps its own sign for the others.
+  Second in the column, under the goal: the row a player looks at when deciding what to do next.
+*/
+const SHIELD_CHIP_H = 52
+/** Seconds the wallet tick said, counted down here between two ticks; the bar's full length is the longest seen in this shield. */
+let shieldEndsAt = 0
+let shieldTotalS = 0
+let shieldSeen = -1
+function shieldLeftS(): number {
+  const now = Date.now()
+  if (theftView.lockSec !== shieldSeen) {
+    shieldSeen = theftView.lockSec
+    const end = now + theftView.lockSec * 1000
+    // A new shield, or a longer one: the bar starts full again.
+    if (theftView.lockSec > 0 && (shieldEndsAt <= now || end > shieldEndsAt + 1500)) shieldTotalS = theftView.lockSec
+    shieldEndsAt = theftView.lockSec > 0 ? end : 0
+  }
+  return Math.max(0, Math.ceil((shieldEndsAt - now) / 1000))
+}
+/** "0:39", "12:05", "7h 59m". */
+function shieldClock(s: number): string {
+  if (s >= 3600) return shortDuration(s * 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+const COIN_H = [64, SHIELD_CHIP_H, 40, 52, 40, 40]
 /*
   ONE width for the whole corner column.
 
@@ -317,19 +349,35 @@ const TOASTS_BAS = 240
 */
 const CHIP_W_MAX = 560
 const CHIP_WRAP_MARGIN = 24
+/*
+  What the step chip says: the step of the seven the player stands on, or the fuse step while it
+  guides (client/step-card.tsx). The fuse step takes the first row from the next goal the way the
+  seven do, without a count: it is not one of the seven. `aide` is empty until it is due.
+*/
+type ChipStep = { verb: string; titre: string; aide: string; count: string }
+const FUSE_CHIP: ChipStep = { verb: 'fuse', titre: 'Fuse 3 of a kind', aide: '', count: '' }
+function chipStep(): ChipStep | null {
+  if (tutoView.etape < tutoView.total) {
+    const s = STEP_TEXTS[tutoView.etape]
+    if (s === undefined) return null
+    return { verb: s.verb, titre: s.titre, aide: stepHintDue() ? s.aide : '', count: `${tutoView.etape + 1}/${tutoView.total}` }
+  }
+  return fuseStepGuiding() ? FUSE_CHIP : null
+}
 const stepChipW = (): number => {
-  const s = STEP_TEXTS[tutoView.etape]
-  if (s === undefined) return COIN_MIN
+  const s = chipStep()
+  if (s === null) return COIN_MIN
   // Eight units of slack on the row: the estimate IS the measured phone width, so without
   // slack the longest title sits on the edge to the rounding, and rounding is a coin toss.
-  const rangee = 16 + 40 + 12 + largeurTexte(`${tutoView.etape + 1}/${tutoView.total}`, TYPE.caption) + 12 + largeurTexte(s.titre, TYPE.body) + 20 + 8
-  const aide = stepHintDue() && s.aide !== '' ? 16 + largeurTexte(s.aide, TYPE.caption) + 20 : 0
+  const compte = s.count === '' ? 0 : largeurTexte(s.count, TYPE.caption) + 12
+  const rangee = 16 + 40 + 12 + compte + largeurTexte(s.titre, TYPE.body) + 20 + 8
+  const aide = s.aide !== '' ? 16 + largeurTexte(s.aide, TYPE.caption) + 20 : 0
   return Math.ceil(Math.min(CHIP_W_MAX, Math.max(COIN_MIN, rangee, aide)))
 }
 /** Lines the hint takes inside the chip, 0 while it is not due. */
 const stepHintLines = (): number => {
-  const s = STEP_TEXTS[tutoView.etape]
-  if (s === undefined || s.aide === '' || !stepHintDue()) return 0
+  const s = chipStep()
+  if (s === null || s.aide === '') return 0
   return lignesDeTexte(s.aide, TYPE.caption, stepChipW() - 36 - CHIP_WRAP_MARGIN)
 }
 /** The step chip grows a line once its hint is due, and one more per wrapped line of it. */
@@ -337,13 +385,19 @@ const stepChipH = (): number => { const n = stepHintLines(); return n === 0 ? CO
 /** The goal's chip: one caption line over its bar, the free-box chip's own anatomy. */
 const GOAL_CHIP_H = 52
 /** The column's first row: the tutorial step, or the next goal once the tutorial is over. Never both. */
-const firstChipH = (): number => tutoView.etape < tutoView.total ? stepChipH() : GOAL_CHIP_H
+const firstChipH = (): number => chipStep() !== null ? stepChipH() : GOAL_CHIP_H
 /** One feed row. Caption is 21, and 26 leaves the descenders somewhere to go. */
 const COIN_GAP = STACK_GAP
+/** Today's goal in the corner: after the tutorial, and only when the next purchase does not hold the row. */
+function cornerQuest(): ReturnType<typeof questChip> {
+  if (!tutoView.known || tutoView.etape < tutoView.total || fuseStepGuiding() || hudGoal() !== null) return null
+  return questChip()
+}
 
 function coinDroit(rang: number): number {
   const present = [
-    tutoView.etape < tutoView.total || hudGoal() !== null,
+    chipStep() !== null || hudGoal() !== null || cornerQuest() !== null,
+    shieldLeftS() > 0,
     rushChip() !== null,
     giftView.leftS > 0,
     nextBigText() !== null,
@@ -355,6 +409,28 @@ function coinDroit(rang: number): number {
 }
 
 const MENU_ENTETE = TAP.height + 14
+
+/*
+  The title card again, on demand. Testers asked for the tutorial panel "to be shown again when
+  they want" (founder, 9 Dec 2026). It lives with the menu's two other utilities, as a question
+  mark: the convention for help in a game's menu, and a glyph no translation is needed for.
+*/
+const HELP_GLYPH = Math.round(TAP.height * 0.46)
+const HelpBtn = (props: { size: number; right: number }) => (
+  <UiEntity
+    uiTransform={{
+      width: props.size, height: TAP.height, margin: { right: props.right },
+      justifyContent: 'center', alignItems: 'center', pointerFilter: 'block'
+    }}
+    uiBackground={SKIN.secondary}
+    onMouseDown={() => { noterEvenement('help'); tic(); closeMenu(); reopenWelcome() }}
+  >
+    {/* The glyphs draw from the top of their own box: the box is what the plate centres. */}
+    <UiEntity uiTransform={{ width: props.size, height: HELP_GLYPH }}>
+      <Glyphs value="?" size={HELP_GLYPH} role="name" align="center" box={props.size} />
+    </UiEntity>
+  </UiEntity>
+)
 
 /*
   UN MUR PLEIN ECRAN DERRIERE LA FENETRE, SUR ORDINATEUR SEULEMENT.
@@ -438,7 +514,9 @@ const MenuWindow = () => {
   // The sound switch, the same width as CLOSE: two utilities at the end of the bar, one gap
   // more between them.
   const son = fermer
-  const onglet = Math.floor((dedans - bourse - fermer - son - ecart * 6) / 4)
+  // HOW TO PLAY, the same width again: the title card on demand (testers, 9 Dec 2026).
+  const aide = fermer
+  const onglet = Math.floor((dedans - bourse - fermer - son - aide - ecart * 7) / 4)
 
   const besoin = questsView.open ? HAUTEUR_GOALS
     : indexView.open ? HAUTEUR_INDEX
@@ -512,6 +590,7 @@ const MenuWindow = () => {
             badge={o === 'goals' && questsToClaim() > 0}
             label={o.toUpperCase()} />
         ))}
+        <HelpBtn size={aide} right={ecart} />
         <SoundBtn size={son} right={ecart} />
         <CloseBtn size={fermer} onClick={closeMenu} />
       </UiEntity>
@@ -675,7 +754,8 @@ function shownBalance(): number {
     coins fly, the counter stands at the balance from before them, set there at once when the
     flight starts, and the rise below begins when the first coin lands.
   */
-  const actual = Math.max(0, theftView.coins - heldBack())
+  // A step's reward waits for its own flight too, from the moment it is paid (client/step-card.tsx).
+  const actual = Math.max(0, theftView.coins - heldBack() - rewardHeld())
   if (coinFlightSerial() !== flightSeen) { flightSeen = coinFlightSerial(); balanceDrawn = actual; return actual }
   /*
     Le saut sec est reserve a ce qui n'est PAS un gain.
@@ -989,7 +1069,7 @@ const PadControls = () => {
           bas={0} droite={0} primaire actions={[InputAction.IA_PRIMARY]}
           presseePar={tirDesktop}
           frames={!combatView.aiming && peutConstruireIci(a) ? posesDe(a.icon) : undefined}
-          pulse={!combatView.aiming && stepExpects(a.id) && peutConstruireIci(a)}
+          pulse={!combatView.aiming && attendu(a.id) && peutConstruireIci(a)}
           bump={a.id === 'ouvrir-caisse' ? claimLandingBump() : 1}
           periodMs={cadenceDe(a.id)} touche={touche('E')}
           amount={combatView.aiming ? undefined : a.amount} />
@@ -999,7 +1079,47 @@ const PadControls = () => {
           actions={combatView.aiming ? [InputAction.IA_PRIMARY] : undefined}
           presseePar={tirDesktop} touche={touche('E')} />
       )}
+      {a !== null && !combatView.aiming && attendu(a.id) && peutConstruireIci(a) && handAllowed() && (
+        <TutorialHand gros={pad.gros} boite={pad.boite} />
+      )}
     </UiEntity>
+  )
+}
+
+/*
+  The tutorial's hand, on the one control that does the step (client/step-card.tsx).
+
+  It comes in from the left with its finger up and to the right, so the glove stays on screen:
+  the disc sits in the corner, and the first hand, pointing the other way, lay half off the edge
+  in the Explorer (9 Dec 2026). The fingertip lands just under the disc's centre, so the icon
+  stays readable above the finger, and it taps once a second, the rhythm a finger would have: in
+  over 150 ms, held 200, back over 200, then at rest a little down and to the left. Six tenths of
+  the disc keeps the cuff inside the pad's margin from the bottom edge (40 units on a desktop,
+  50 under a phone's pad). The picture is Phosphor's pointing hand (tools/ui/vendor/phosphor); its
+  fingertip sits at 95.5 % and 8.6 % of its width and height (tools/ui/build-hand-icon.py prints
+  them).
+*/
+/** The verb the step in progress waits for: one of the seven's, or the fuser's while the fuse step guides. */
+function attendu(id: string | undefined): boolean {
+  return stepExpects(id) || (fuseStepGuiding() && (id === 'fuser' || id === 'fuser-nourrir'))
+}
+
+const HAND_TIP = { x: 0.955, y: 0.086 }
+const HAND_TAP_MS = 1000
+const TutorialHand = (props: { gros: number; boite: number }) => {
+  const g = props.gros
+  const h = Math.round(g * 0.6)
+  const t = Date.now() % HAND_TAP_MS
+  const press = t < 150 ? t / 150 : t < 350 ? 1 : t < 550 ? 1 - (t - 350) / 200 : 0
+  const back = g * 0.09 * (1 - press)
+  const aimX = props.boite - g / 2 - g * 0.02
+  const aimY = props.boite - g / 2 + g * 0.06
+  const left = Math.round(aimX - HAND_TIP.x * h - back)
+  const top = Math.round(aimY - HAND_TIP.y * h + back)
+  return (
+    <UiEntity
+      uiTransform={{ width: h, height: h, positionType: 'absolute', position: { left, top }, pointerFilter: 'none' }}
+      uiBackground={{ texture: { src: 'assets/ui/hand-pointer.png' }, textureMode: 'stretch' }} />
   )
 }
 
@@ -1254,6 +1374,8 @@ function choisirAction(): { id: string; label: string; action: () => void; icon?
   const convoi = convoyInReach()
   if (convoi !== null && !convoi.mine) return { id: 'surencherir', label: `OUTBID  ${formatIncome(convoi.price)}`, icon: ico('outbid'), action: () => surencherir(convoi.convoyId) }
   if (fuserInReach()) return { id: 'fuser', label: 'FUSER', icon: ico('fuse'), action: agirSurFuser }
+  // At the merchant's counter, the shop (client/merchant.ts).
+  if (shopInReach()) return { id: 'boutique', label: 'SHOP', icon: ico('buy'), action: openShop }
   if (elevatorInReach()) return { id: 'monter', label: 'GO UP', icon: ico('up'), action: monterIci }
   const pad = padEnFace()
   // In front of a thief's shelf the same press is the revenge their shield cannot stop (away.tsx).
@@ -1365,7 +1487,7 @@ const WaitBar = () => {
 
 /** A panel that takes the whole screen: nothing of the game draws behind it, not even tabs. */
 function modale(): boolean {
-  return welcomeView.open || awayView.open || prestigeView.open || fuserPanelView.open
+  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || fuserPanelView.open
 }
 
 /**
@@ -1462,7 +1584,6 @@ function hint(): string {
   }
   // Time-critical, and said from the owner's side: what they own here is a protection, and
   // "base locked" describes the mechanism while reading like a fault on your own screen.
-  if (theftView.lockSec > 0) return `your base is shielded for ${theftView.lockSec}s`
   if (theftView.rechargeSec > 0) return `shield ready in ${theftView.rechargeSec}s`
   return ''
 }
@@ -2034,7 +2155,7 @@ const uiComponent = () => {
   */
   const feed = feedLine()
   const feedW = feed === null ? 0 : Math.min(COIN_W, largeurTexte(feed, TYPE.caption) + 32)
-  const feedTop = coinDroit(5)
+  const feedTop = coinDroit(6)
   const padTop = active.h - (phone() ? THUMB.bottom + arcPour(1).boite : DESKTOP_PAD_BOTTOM + arcPour(DESKTOP_PAD_SCALE).boite)
   const feedFits = feed !== null && feedTop + 42 + COIN_GAP <= padTop
   return (
@@ -2178,34 +2299,39 @@ const uiComponent = () => {
       and what the thumb presses are the same picture. The help sentence joins after twelve
       seconds on the same step, and only then.
     */}
-    {hud() && tutoView.etape < tutoView.total && (
+    {hud() && chipStep() !== null && (
       <UiEntity
         uiTransform={{
           width: stepChipW(),
           height: stepChipH(), positionType: 'absolute', padding: { left: 16, right: 20 },
           position: { top: coinDroit(0), right: rightCornerMargin() },
-          flexDirection: 'column', justifyContent: 'center', overflow: 'hidden'
+          flexDirection: 'column', justifyContent: 'center', overflow: 'hidden',
+          pointerFilter: 'block'
         }}
         uiBackground={SKIN.panel}
+        // The chip is the step's card folded away: a press opens it again (client/step-card.tsx).
+        onMouseDown={() => { tic(); reopenStepCard() }}
       >
         <UiEntity uiTransform={{ height: 48, flexDirection: 'row', alignItems: 'center' }}>
           <UiEntity uiTransform={{ width: 40, height: 40, margin: { right: 12 } }}
-            uiBackground={{ texture: { src: `assets/ui/icon-${STEP_TEXTS[tutoView.etape]?.verb ?? 'build'}.png` }, textureMode: 'stretch' }} />
+            uiBackground={{ texture: { src: `assets/ui/icon-${chipStep()?.verb ?? 'build'}.png` }, textureMode: 'stretch' }} />
           {/* Every label owns its box: text intrinsic sizing is engine-dependent, and a
               label without a width is sized from its glyphs on one client and to nothing on
               another (build-ui, upstream rule). A box that is measured cannot spill. */}
+          {(chipStep()?.count ?? '') !== '' && (
+            <Label
+              value={chipStep()?.count ?? ''}
+              fontSize={TYPE.caption} color={C.dim}
+              uiTransform={{ width: largeurTexte(chipStep()?.count ?? '', TYPE.caption), height: 32, margin: { right: 12 } }} textWrap="nowrap" />
+          )}
           <Label
-            value={`${tutoView.etape + 1}/${tutoView.total}`}
-            fontSize={TYPE.caption} color={C.dim}
-            uiTransform={{ width: largeurTexte(`${tutoView.etape + 1}/${tutoView.total}`, TYPE.caption), height: 32, margin: { right: 12 } }} textWrap="nowrap" />
-          <Label
-            value={STEP_TEXTS[tutoView.etape]?.titre ?? ''}
+            value={chipStep()?.titre ?? ''}
             fontSize={TYPE.body} color={C.name}
-            uiTransform={{ width: largeurTexte(STEP_TEXTS[tutoView.etape]?.titre ?? '', TYPE.body), height: 40 }} textWrap="nowrap" />
+            uiTransform={{ width: largeurTexte(chipStep()?.titre ?? '', TYPE.body), height: 40 }} textWrap="nowrap" />
         </UiEntity>
         {stepHintLines() > 0 && (
           <Label
-            value={STEP_TEXTS[tutoView.etape]?.aide ?? ''}
+            value={chipStep()?.aide ?? ''}
             fontSize={TYPE.caption} color={C.name}
             uiTransform={{ width: '100%', height: 30 * stepHintLines() }} textWrap="wrap" />
         )}
@@ -2221,7 +2347,8 @@ const uiComponent = () => {
       signifier, a bounded plate in the controls' blue.
     */}
     {hud() && (() => {
-      const g = hudGoal()
+      // The fuse step holds the row while it guides, as the seven do.
+      const g = fuseStepGuiding() ? null : hudGoal()
       if (g === null) return null
       const text = goalText(g)
       // Gold once it can be bought, white until then, the bar in gold: the return card's own strip (away.tsx).
@@ -2241,6 +2368,60 @@ const uiComponent = () => {
           <Label value={text} fontSize={TYPE.caption} color={colour}
             uiTransform={{ width: '100%', height: 26 }} textAlign="middle-left" textWrap="nowrap" />
           <Barre hauteur={8} couleur={C.money} pct={goalPct(g)} />
+        </UiEntity>
+      )
+    })()}
+
+    {/*
+      Today's goal, in the same place and the same anatomy as the next purchase (quests-ui.tsx,
+      `questChip`): a line over its bar, gold once it can be claimed. A press opens the goals.
+    */}
+    {hud() && (() => {
+      const q = cornerQuest()
+      if (q === null) return null
+      return (
+        <UiEntity
+          uiTransform={{
+            width: coinW(q.text), height: GOAL_CHIP_H, positionType: 'absolute',
+            position: { top: coinDroit(0), right: rightCornerMargin() },
+            flexDirection: 'column', padding: { left: 14, right: 14, top: 6 },
+            borderWidth: 3, borderColor: Color4.fromHexString('#3f86d6ff'), borderRadius: RAD.card,
+            pointerFilter: 'block'
+          }}
+          uiBackground={SKIN.panel}
+          onMouseDown={() => { tic(); chooseTab('goals') }}
+        >
+          <Label value={q.text} fontSize={TYPE.caption} color={q.ready ? C.money : C.name}
+            uiTransform={{ width: '100%', height: 26 }} textAlign="middle-left" textWrap="nowrap" />
+          <Barre hauteur={8} couleur={C.money} pct={q.pct} />
+        </UiEntity>
+      )
+    })()}
+
+    {hud() && shieldLeftS() > 0 && (() => {
+      const left = shieldLeftS()
+      const icon = 40
+      return (
+        <UiEntity
+          uiTransform={{
+            width: 250, height: SHIELD_CHIP_H, positionType: 'absolute',
+            position: { top: coinDroit(1), right: rightCornerMargin() },
+            flexDirection: 'row', alignItems: 'center', padding: { left: 10, right: 14 },
+            borderWidth: 3, borderColor: Color4.fromHexString('#78dcffff'), borderRadius: RAD.card
+          }}
+          uiBackground={SKIN.panel}
+        >
+          <UiEntity uiTransform={{ width: icon, height: icon, margin: { right: 10 } }}
+            uiBackground={{ texture: { src: 'assets/ui/ui-shield.png' }, textureMode: 'stretch' }} />
+          <UiEntity uiTransform={{ flexGrow: 1, height: '100%', flexDirection: 'column', justifyContent: 'center' }}>
+            <UiEntity uiTransform={{ width: '100%', height: 28, flexDirection: 'row', alignItems: 'center' }}>
+              <Label value="SHIELD" fontSize={TYPE.caption} color={Color4.fromHexString('#78dcffff')}
+                uiTransform={{ height: 28 }} textAlign="middle-left" textWrap="nowrap" />
+              <Label value={shieldClock(left)} fontSize={TYPE.label} color={C.name}
+                uiTransform={{ flexGrow: 1, height: 28 }} textAlign="middle-right" textWrap="nowrap" />
+            </UiEntity>
+            <Barre hauteur={8} couleur={Color4.fromHexString('#78dcffff')} pct={shieldTotalS > 0 ? Math.round((left / shieldTotalS) * 100) : 0} />
+          </UiEntity>
         </UiEntity>
       )
     })()}
@@ -2273,7 +2454,7 @@ const uiComponent = () => {
       const p = Math.max(0, Math.min(1, (age - RUSH_HOLD_MS) / RUSH_FLIGHT_MS))
       const e = 1 - Math.pow(1 - p, 3)
       const fromTop = bandBottom + SOUS_LA_BANDE, fromRight = active.w / 2 - w / 2
-      const top = Math.round(fromTop + (coinDroit(1) - fromTop) * e)
+      const top = Math.round(fromTop + (coinDroit(2) - fromTop) * e)
       const right = Math.round(fromRight + (rightCornerMargin() - fromRight) * e)
       /*
         LE HALO QUI RESPIRAIT EST RETIRE, ET LE SIGNIFIANT PASSE PAR LE BORD.
@@ -2494,7 +2675,7 @@ const uiComponent = () => {
       <UiEntity
         uiTransform={{
           width: coinW(`INVISIBLE  ${gearView.cloakLeftS}s`), height: 40, positionType: 'absolute',
-          position: { top: coinDroit(4), right: rightCornerMargin() },
+          position: { top: coinDroit(5), right: rightCornerMargin() },
           justifyContent: 'center', alignItems: 'center'
         }}
         uiBackground={SKIN.panel}
@@ -2508,7 +2689,7 @@ const uiComponent = () => {
       <UiEntity
         uiTransform={{
           width: coinW(nextBigText()?.text ?? ''), height: 40, positionType: 'absolute', padding: { left: 16, right: 16 },
-          position: { top: coinDroit(3), right: rightCornerMargin() },
+          position: { top: coinDroit(4), right: rightCornerMargin() },
           flexDirection: 'row', alignItems: 'center'
         }}
         uiBackground={SKIN.panel}
@@ -2534,7 +2715,7 @@ const uiComponent = () => {
         uiTransform={{
           width: coinW(`FREE BOX IN ${Math.floor(giftView.leftS / 60)}:${String(giftView.leftS % 60).padStart(2, '0')}`),
           height: 52, positionType: 'absolute',
-          position: { top: coinDroit(2), right: rightCornerMargin() },
+          position: { top: coinDroit(3), right: rightCornerMargin() },
           flexDirection: 'column', padding: { left: 14, right: 14, top: 6 }
         }}
         uiBackground={SKIN.panel}
@@ -2890,7 +3071,7 @@ const ModalLayer = () => (
       <UiEntity key="veil"
         uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'block' }}
         uiBackground={{ color: SURF.voile }}
-        onMouseDown={() => { if (welcomeView.open) closeWelcome(); else if (awayView.open) closeAway() }} />
+        onMouseDown={() => { if (welcomeView.open) closeWelcome(); else if (awayView.open) closeAway(); else if (stepCardView.open) closeStepCard() }} />
     )}
     <ScreenInsetArea>
       <UiEntity uiTransform={{ width: '100%', height: '100%' }}>
@@ -2905,6 +3086,7 @@ const ModalLayer = () => (
         */}
         <WelcomePanel hidden={loadingShown()} />
         <AwayPanel hidden={loadingShown()} />
+        <StepCardPanel hidden={loadingShown()} />
         <PrestigePanel />
         <FusionPanel />
       </UiEntity>

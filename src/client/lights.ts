@@ -1,4 +1,5 @@
 import { engine, Entity, Transform, LightSource } from '@dcl/sdk/ecs'
+import { sentryHangs } from './sentry'
 import { Color3, Vector3 } from '@dcl/sdk/math'
 import { CENTER, BELT_LENGTH, BELT_HEIGHT, FLOOR_HEIGHT } from '../shared/schemas'
 import { TOY } from './toy'
@@ -124,8 +125,14 @@ function rankSentries(): void {
     if (p === null) continue
     const d = Vector3.distance(p, me.position)
     if (d > SENTRY_REACH) continue
-    const at = Vector3.create(p.x, p.y + t.scale.y * SENTRY_LIGHT.lift, p.z)
-    ranked.push({ s, at, gap: Math.abs(Math.round(p.y / FLOOR_HEIGHT) - myFloor), d })
+    /*
+      Since 9 Dec 2026 every marker stands over its storey: at the ceiling for a hung cannon, whose
+      light goes below it, on the corner tower for the top storey's (client/sentry.ts). So the
+      storey is the one under the marker.
+    */
+    const hangs = sentryHangs(s)
+    const at = Vector3.create(p.x, p.y + (hangs ? -1 : 1) * t.scale.y * SENTRY_LIGHT.lift, p.z)
+    ranked.push({ s, at, gap: Math.abs(Math.round(p.y / FLOOR_HEIGHT) - 1 - myFloor), d })
   }
   ranked.sort((a, b) => a.gap - b.gap || a.d - b.d)
   const chosen = new Map(ranked.slice(0, SENTRY_LIGHTS).map((r) => [r.s, r.at]))

@@ -236,6 +236,7 @@ export const Carried = engine.defineComponent('basetycoon::carried', {
   rather than a formality. The melee relationship is unchanged: a slap is worth two and a half,
   so it still tears a piece loose in two hits where the gun needs four.
 */
+// Since 9 Dec 2026 every landed round counts one, at any range (server/combat.ts): four rounds, or two slaps.
 export const CARRY_GRIP = 4
 
 /**
@@ -321,6 +322,8 @@ export const DroppedCoins = engine.defineComponent('basetycoon::dropped', {
   droppedBy: Schemas.String,
   untilMs: Schemas.Int64
 })
+/** What a `floorUnder` report is about: a pile of coins or a dropped piece (client/floor.ts). */
+export const DROP_KIND = { coins: 0, item: 1 } as const
 
 /**
  * Defence is sold in charges, never in minutes.
