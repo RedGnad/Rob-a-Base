@@ -113,7 +113,7 @@ function hex(h) {
   et on ne retourne qu'au moment d'ecrire les octets. Une symetrie inverse aussi le sens des
   triangles, d'ou l'echange d'indices plus bas: sans lui toutes les faces seraient a l'envers.
 */
-function boite(cx, cy, cz, sx, sy, sz, angleX, tuile) {
+function boite(cx, cy, cz, sx, sy, sz, angleX, tuile, zone) {
   const hx = sx / 2, hy = sy / 2, hz = sz / 2
   const faces = [
     { n: [0, 0, 1], v: [[-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz]] },
@@ -136,7 +136,22 @@ function boite(cx, cy, cz, sx, sy, sz, angleX, tuile) {
       pos.push(-p[0], p[1], p[2])
       nor.push(-n[0], n[1], n[2])
     }
-    if (tuile) {
+    if (zone && ZONES[zone]) {
+      // An atlas zone (fort atlas, see `FORT_ATLAS`): u runs along the face in metres, v covers
+      // the zone's rows. Bricks are laid by HEIGHT within the storey, so the courses meet from
+      // tower to jamb; a band zone spans its own box; a flat zone is one colour.
+      const Z = ZONES[zone]
+      const horiz = Math.abs(n[1]) > 0.5
+      const [a] = Math.abs(n[0]) >= Math.abs(n[2]) ? [2] : [0]
+      for (const p of coins) {
+        const u = horiz ? 0.5 : p[a] / FORT_METRES
+        let t
+        if (horiz || Z.plat) t = 0.5
+        else if (Z.parHauteur) t = 1 - Math.max(0, Math.min(1, p[1] / Z.parHauteur))
+        else t = 1 - (p[1] - (cy - hy)) / (sy || 1)
+        uv.push(u, (Z.r0 + 0.5 + t * (Z.r1 - Z.r0 - 1)) / FORT_ROWS)
+      }
+    } else if (tuile) {
       // Box mapping in metres: a face takes the two world axes it lies in, divided by the tile
       // size, so a pattern repeats at a fixed physical size and lines up from box to box.
       const [a, b] = Math.abs(n[0]) >= Math.abs(n[1]) && Math.abs(n[0]) >= Math.abs(n[2]) ? [2, 1] : (Math.abs(n[1]) >= Math.abs(n[2]) ? [0, 2] : [0, 1])
@@ -246,6 +261,69 @@ const MOULDED_TILE = greyTile(64, (x, y) => {
 })
 const MOULDED_METRES = 1.0
 
+/** An RGB PNG of any size, each pixel's [r, g, b] (0..255) from `rgb(x, y)`. */
+function rgbPng(w, h, rgb) {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2
+  const rows = []
+  for (let y = 0; y < h; y++) {
+    const row = Buffer.alloc(1 + w * 3)
+    for (let x = 0; x < w; x++) { const c = rgb(x, y); row[1 + x * 3] = c[0]; row[2 + x * 3] = c[1]; row[3 + x * 3] = c[2] }
+    rows.push(row)
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+    blocPng('IHDR', ihdr), blocPng('IDAT', zlib.deflateSync(Buffer.concat(rows))), blocPng('IEND', Buffer.alloc(0))
+  ])
+}
+
+/*
+  THE FORT ATLAS: a plain base is built in the rampart's own masonry (founder, 9 Dec 2026, boards
+  validated: "s'inspirer du style de la muraille", "epaissir ce qui peut l'etre").
+
+  One image per owner colour, because a storey's accent must stay ONE primitive, one material,
+  one draw call: the draw calls are the budget this map runs out of first (1 049 of 1 100 with the
+  whole field on screen, 19 Nov), triangles are not. So the three surfaces live in three bands of
+  one picture, and every box says which band it wears:
+  - `brick`: the rampart's cream courses (palette of tools/model/build-rampart.py), 4 m of
+    height, laid by height in the storey so the courses run on from tower to jamb;
+  - `frieze`: the rampart's chess band under its yellow coping, stretched over its box;
+  - `accent`: the owner's colour, flat, on the caps, merlons and rails: what tells one base from
+    another on the street.
+  64 pixels a metre across, 4 m before it repeats, like the rampart.
+*/
+const FORT_METRES = 4.0
+const FORT_ROWS = 512
+const ZONES = {
+  brick: { r0: 0, r1: 256, parHauteur: 4.0 },
+  frieze: { r0: 256, r1: 320 },
+  accent: { r0: 320, r1: 384, plat: true }
+}
+const RAMPART = { cream: [242, 233, 216], mortar: [214, 202, 180], yellow: [255, 210, 63], yellowDark: [222, 168, 34], light: [240, 217, 181], dark: [181, 136, 99], frame: [122, 88, 58] }
+function fortAtlas(hexa) {
+  const acc = hex(hexa).map((v) => Math.round(v * 255))
+  // A fixed shade per brick, so every atlas lays the same wall.
+  const teinte = (i, j) => ((i * 73856093) ^ (j * 19349663)) % 13 - 7
+  return rgbPng(256, FORT_ROWS, (x, y) => {
+    if (y < 256) {
+      const rang = Math.floor(y / 16), decal = (rang % 2) * 32
+      const bx = (x + decal) % 64, by = y % 16
+      if (bx < 2 || by < 2) return RAMPART.mortar
+      const k = teinte(Math.floor((x + decal) / 64), rang)
+      return RAMPART.cream.map((v) => Math.max(0, Math.min(255, v + k)))
+    }
+    if (y < 320) {
+      const r = y - 256
+      if (r < 6) return RAMPART.frame
+      if (r < 46) { const sq = (Math.floor(x / 32) + (r < 26 ? 0 : 1)) % 2; return sq ? RAMPART.dark : RAMPART.light }
+      if (r < 50) return RAMPART.yellowDark
+      return RAMPART.yellow
+    }
+    // The accent band, and below it the same colour: filtering at the band's edge stays in colour.
+    return acc
+  })
+}
+
 function ecrire(nomFichier, groupes) {
   const bin = []          // float and short payload, assembled at the end
   const bufferViews = [], accessors = [], materials = [], primitives = []
@@ -259,7 +337,7 @@ function ecrire(nomFichier, groupes) {
   for (const g of groupes) {
     const pos = [], nor = [], uv = [], idx = []
     for (const b of g.boites) {
-      const d = boite(b[0], b[1], b[2], b[3], b[4], b[5], b[6], g.tuile)
+      const d = boite(b[0], b[1], b[2], b[3], b[4], b[5], b[6], g.tuile, g.atlas ? b[7] : undefined)
       const base = pos.length / 3
       pos.push(...d.pos); nor.push(...d.nor); uv.push(...d.uv)
       for (const i of d.idx) idx.push(i + base)
@@ -441,6 +519,54 @@ function vitres() {
  * seen. Two jambs and a lintel, each just outside the opening so the passage keeps its width.
  */
 const JAMBE = 0.18
+/*
+  THE FORT (founder, 9 Dec 2026). Every storey carries the same pieces; on an upper storey what
+  stands above the roof line of the one below is buried in the next tower or jamb, so only the top
+  storey shows its crown, and the collars read as the rampart's bands, one a storey.
+  - Towers: 0.9 m square at the four corners (the posts were 0.28), brick, with a frieze collar
+    under the storey's top and an accent cap; four merlons on the cap, inside the next tower's
+    footprint so they only show at the top.
+  - The gate: brick jambs 0.6 m wide on each side of the 2 m opening (the passage keeps its
+    width), a frieze lintel at 3.2 m, an accent cap and two merlons over the jambs.
+  - Rails: an accent band along the top of every wall, between the towers and up to the gate.
+  All of it within the plinth (PLINTH_SIDE, 15.6 m): the towers reach 7.5 m from the centre.
+  No collider: the walls already have theirs, and the gate's inner edges are the opening's.
+*/
+const TOUR = 0.9
+const COL_H = 0.4
+const MERLON = 0.32
+const GATE_W = 0.6
+const LINTEAU_BAS = 3.2
+const RAIL_H = 0.32
+const RAIL_EP = 0.36
+function fort() {
+  const out = []
+  const box = (cx, cy, cz, sx, sy, sz, zone) => out.push([cx, cy, cz, sx, sy, sz, 0, zone])
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const x = sx * c / 2, z = sz * c / 2
+      box(x, (h - COL_H) / 2, z, TOUR, h - COL_H, TOUR, 'brick')
+      box(x, h - COL_H / 2, z, TOUR + 0.12, COL_H, TOUR + 0.12, 'frieze')
+      box(x, h + 0.1, z, TOUR + 0.1, 0.2, TOUR + 0.1, 'accent')
+      for (const mx of [-1, 1]) for (const mz of [-1, 1]) box(x + mx * 0.27, h + 0.2 + 0.22, z + mz * 0.27, MERLON, 0.44, MERLON, 'accent')
+    }
+  }
+  // The gate, on the front wall (+z), around the opening.
+  const jx = G.DOOR_WIDTH / 2 + GATE_W / 2
+  for (const sx of [-1, 1]) box(sx * jx, LINTEAU_BAS / 2, c / 2, GATE_W, LINTEAU_BAS, 0.75, 'brick')
+  const gw = G.DOOR_WIDTH + 2 * GATE_W
+  box(0, (LINTEAU_BAS + h) / 2, c / 2, gw, h - LINTEAU_BAS, 0.8, 'frieze')
+  box(0, h + 0.1, c / 2, gw + 0.2, 0.2, 0.9, 'accent')
+  for (const sx of [-1, 1]) box(sx * jx, h + 0.2 + 0.22, c / 2, 0.5, 0.44, 0.56, 'accent')
+  // Rails between the towers; the front one stops at the gate.
+  const long = c - TOUR
+  box(0, h - RAIL_H / 2, -c / 2, long, RAIL_H, RAIL_EP, 'accent')
+  box(c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent')
+  box(-c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent')
+  const bout = (c / 2 - TOUR / 2) - gw / 2
+  for (const sx of [-1, 1]) box(sx * (gw / 2 + bout / 2), h - RAIL_H / 2, c / 2, bout, RAIL_H, RAIL_EP, 'accent')
+  return out
+}
 function accent() {
   return [
     [0, h - JAMBE / 2, c / 2, G.DOOR_WIDTH + 2 * JAMBE, JAMBE, ep],
@@ -526,6 +652,13 @@ function habit(nom, hexa, boites, id) {
   const g = { nom, couleur: hex(hexa), boites, ...(SURFACE[id] ?? {}) }
   // A plain base (no skin) wears the moulded plastic; a skin keeps its own surface below.
   if (id === undefined) { g.albedo = MOULDED_TILE; g.tuile = MOULDED_METRES; return g }
+  return habitSkin(g, id)
+}
+/** A plain base's fort: the atlas carries every colour, so the factor is white. */
+function habitFort(hexa, boites) {
+  return { nom: 'accent', couleur: [1, 1, 1], boites, albedo: fortAtlas(hexa), atlas: true, rugosite: 0.8 }
+}
+function habitSkin(g, id) {
   const m = MOTIFS[id]
   if (!m) return g
   if (m.couleur) g.couleur = m.couleur
@@ -548,7 +681,9 @@ for (const [nom, zero] of [['storey-ground', true], ['storey-upper', false]]) {
   n += 1
 }
 for (const t of teintes) {
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [habit('accent', t.hexa, accent(), t.id)])
+  // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
+  // which the thicker towers and the gate show far more of than the old posts did.
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? habitFort(t.hexa, fort()) : habit('accent', t.hexa, fort(), t.id)])
   octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [habit('climb', t.hexa, montee(), t.id)])
   n += 2
 }
