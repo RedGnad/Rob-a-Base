@@ -137,6 +137,16 @@ export function closeStepCard(): void {
   if (last) { chooseTab('goals'); fuseNotBefore = Date.now() + FUSE_AFTER_LAST_MS }
 }
 
+/** A team restart (client/restart.tsx): every card is owed again, nothing is waiting to be paid. */
+export function resetStepCards(): void {
+  shown.clear()
+  pending.length = 0
+  party = null
+  paidThisSession = false
+  fuseNotBefore = 0
+  stepCardView.open = false
+}
+
 /** Reopen the card of the step the player stands on (the corner chip's press). */
 export function reopenStepCard(): void {
   if (tutoView.known && tutoView.etape < tutoView.total) openStepCard(tutoView.etape)

@@ -19,6 +19,7 @@ import { startRaid } from './raid'
 import { startAdmin } from './admin'
 import { startTrace } from './trace'
 import { startFrameRate } from './frame-rate'
+import { startRestart } from './restart'
 
 /*
   The template's tap counter was deleted here on 25 Aug.
@@ -61,6 +62,9 @@ export function startServer(): void {
   startCombat()
 
   const presents = new Set<string>()
+  // A team restart (restart.ts): the account is no longer counted as here, so the next pass
+  // runs its whole arrival again, the same one a newcomer gets.
+  startRestart((address) => { presents.delete(address) })
   let sinceCheck = 0
   engine.addSystem((dt: number) => {
     sinceCheck += dt

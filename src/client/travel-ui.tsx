@@ -5,6 +5,8 @@ import { theftView } from './theft'
 import { slotView, togglePlacing } from './slots'
 import { closeMenu } from './menu'
 import { openRevenges, takeRevenge } from './away'
+import { canRestart, RestartRow, RESTART_ROW_H } from './restart'
+import { tic } from './ui-kit'
 
 /**
  * Getting around, as a panel rather than a row of buttons under the thumb.
@@ -40,6 +42,8 @@ const Rang = (props: { label: string; primary?: boolean; skin?: 'danger'; onClic
 
 /** Four rows, the most it can ever be: the three destinations and one revenge. */
 export const HAUTEUR_TRAVEL = 4 * (RANG + ENTRE)
+/** The tab's height for this account: the owner's restart row comes under the four (client/restart.tsx). */
+export function hauteurTravel(): number { return HAUTEUR_TRAVEL + (canRestart() ? RESTART_ROW_H + ENTRE : 0) }
 
 export const TravelContent = () => {
   if (!travelView.open) return null
@@ -63,6 +67,12 @@ export const TravelContent = () => {
       {revenge !== undefined && (
         <Rang label={`REVENGE ON ${revenge.name.toUpperCase()}`} skin="danger"
           onClick={() => { takeRevenge(revenge.id); closeMenu() }} />
+      )}
+      {/* The owner's account only: after the destinations, small and grey, never on another tab. */}
+      {canRestart() && (
+        <UiEntity uiTransform={{ width: LARGEUR, height: RESTART_ROW_H, flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <RestartRow onOpen={tic} />
+        </UiEntity>
       )}
     </UiEntity>
   )

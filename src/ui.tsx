@@ -8,6 +8,7 @@ import { TYPE, C, HUE, TAP, SKIN, RAD, btn, lisible, largeurTexte, lignesDeTexte
 import { Glyphs, glyphWidth } from './client/glyphs'
 import { FONT_FILES } from './client/font-metrics'
 import { PrestigePanel, prestigeView } from './client/prestige-ui'
+import { RestartPanel, restartView, closeRestart } from './client/restart'
 import { FusionPanel, fuserPanelView } from './client/fusion-ui'
 import { intentEnAttente } from './client/intent'
 import { strip, row, topBand, noticeBand, active, BAND, THUMB, STACK_GAP, clientEdges, decalageCentre, setReference, zoneEcran, zoneRenderer, MENU_W, MENU_PAD } from './client/layout'
@@ -33,7 +34,7 @@ import { revealToyView } from './client/reveal-toy'
 import { IndexContent, indexView, HAUTEUR_INDEX } from './client/index-ui'
 import { ShopContent, shopView, HAUTEUR_SHOP } from './client/shop-ui'
 import { QuestsContent, questsToClaim, questsView, HAUTEUR_GOALS, claimLandingBump, questChip } from './client/quests-ui'
-import { TravelContent, HAUTEUR_TRAVEL } from './client/travel-ui'
+import { TravelContent, hauteurTravel } from './client/travel-ui'
 import { menuView, activeTab, basculerMenu, chooseTab, closeMenu } from './client/menu'
 import { verb } from './client/verb'
 import { volView } from './client/locomotion'
@@ -521,7 +522,7 @@ const MenuWindow = () => {
   const besoin = questsView.open ? HAUTEUR_GOALS
     : indexView.open ? HAUTEUR_INDEX
     : shopView.open ? HAUTEUR_SHOP
-    : HAUTEUR_TRAVEL
+    : hauteurTravel()
   /*
     One window, whatever the tab. It used to shrink to each tab's declared height, so
     switching from GOALS to TRAVEL made the frame jump (owner, 3 Sep): a window that
@@ -1487,7 +1488,7 @@ const WaitBar = () => {
 
 /** A panel that takes the whole screen: nothing of the game draws behind it, not even tabs. */
 function modale(): boolean {
-  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || fuserPanelView.open
+  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || fuserPanelView.open || restartView.open
 }
 
 /**
@@ -3071,7 +3072,7 @@ const ModalLayer = () => (
       <UiEntity key="veil"
         uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'block' }}
         uiBackground={{ color: SURF.voile }}
-        onMouseDown={() => { if (welcomeView.open) closeWelcome(); else if (awayView.open) closeAway(); else if (stepCardView.open) closeStepCard() }} />
+        onMouseDown={() => { if (welcomeView.open) closeWelcome(); else if (awayView.open) closeAway(); else if (stepCardView.open) closeStepCard(); else if (restartView.open) closeRestart() }} />
     )}
     <ScreenInsetArea>
       <UiEntity uiTransform={{ width: '100%', height: '100%' }}>
@@ -3089,6 +3090,7 @@ const ModalLayer = () => (
         <StepCardPanel hidden={loadingShown()} />
         <PrestigePanel />
         <FusionPanel />
+        <RestartPanel />
       </UiEntity>
     </ScreenInsetArea>
     <LoadingScreen />

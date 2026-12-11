@@ -531,6 +531,21 @@ function readMarker(brut: string | null | undefined): string | null {
 */
 const beingErased = new Set<string>()
 
+/**
+ * One account forgotten, for a team restart (server/restart.ts): its base leaves the field, its
+ * profile leaves memory, and nothing of it is saved again. It is put among the accounts being
+ * erased, so the arrival that follows (`welcome`) deletes both stored records and builds a brand-new
+ * profile, the path the world reset of 2 Sep already takes for every account at once.
+ */
+export function forgetAccount(address: string): void {
+  removeBase(address)
+  profiles.delete(address)
+  dirtyBases.delete(address)
+  dirtyProfiles.delete(address)
+  vitrineEnMain.delete(address)
+  beingErased.add(address)
+}
+
 async function worldReset(): Promise<Set<string>> {
   const efface = new Set<string>()
   try {

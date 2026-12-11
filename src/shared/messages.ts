@@ -213,7 +213,11 @@ export const MESSAGES = {
   /** server -> the origin's owner: a dropped item nobody reached went back to their base (or their stock). */
   itemHome: Schemas.Map({ rarity: Schemas.Int, mutation: Schemas.Int, stocked: Schemas.Boolean }),
   /** server -> everyone: somebody picked a dropped item up off the floor. */
-  itemPicked: Schemas.Map({ byName: Schemas.String, rarity: Schemas.Int })
+  itemPicked: Schemas.Map({ byName: Schemas.String, rarity: Schemas.Int }),
+  /** client -> server: the owner's account erases itself and arrives again as new (server/restart.ts). */
+  restartAccount: Schemas.Map({ confirm: Schemas.Boolean }),
+  /** server -> that account: done, or why not. */
+  accountRestarted: Schemas.Map({ ok: Schemas.Boolean, reason: Schemas.String })
 } as const
 
 export const room = registerMessages(MESSAGES)

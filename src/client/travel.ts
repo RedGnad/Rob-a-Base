@@ -30,6 +30,9 @@ export const travelView = {
   open: false
 }
 
+/** A team restart (client/restart.tsx): the account arrives again, set down like a newcomer. */
+export function arriveAgain(): void { arriveHome() }
+
 export function setupTravel(): void {
   engine.addSystem(() => { travelView.peutRentrer = maBase() !== null })
   setupGardeFou()

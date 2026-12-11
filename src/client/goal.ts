@@ -25,7 +25,7 @@ import { tutoView } from './tutorial'
 export type Goal = { kind: 'guard' | 'floor' | 'prestige'; title: string; have: number; need: number; ready: boolean; missing: string }
 
 /** My own base as the world shows it: its storeys, its pieces, its charges, and whether a pedestal is free. */
-function myBase(): { floors: number; pieces: number; sentries: number; full: boolean } | null {
+export function myBase(): { floors: number; pieces: number; sentries: number; full: boolean } | null {
   const me = myClientAddress()
   for (const [, p] of engine.getEntitiesWith(Plot)) {
     if (p.ownerId.toLowerCase() !== me) continue

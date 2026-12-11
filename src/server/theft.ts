@@ -248,6 +248,13 @@ export function arrivalDone(address: string): void {
   // A returning player gets back the bases still closed to them, so their client raises those shields again.
   for (const b of bansOf(address)) void room.send('bannedFrom', { ownerId: b.owner, leftMs: b.leftMs }, { to: [address] })
 }
+/**
+ * Arriving again without leaving, after a team restart (server/restart.ts). The client is still
+ * listening, so it stays counted as ready: it will not say `awayReady` a second time.
+ */
+export function arrivalAgain(address: string): void {
+  serveurPret.delete(address); accueillis.delete(address); missionOwed.delete(address)
+}
 /** Gone: the next arrival is a new one. */
 export function arrivalOver(address: string): void {
   clientPret.delete(address); serveurPret.delete(address); accueillis.delete(address); missionOwed.delete(address)
