@@ -38,7 +38,7 @@ import { TravelContent, hauteurTravel } from './client/travel-ui'
 import { menuView, activeTab, basculerMenu, chooseTab, closeMenu } from './client/menu'
 import { verb } from './client/verb'
 import { volView } from './client/locomotion'
-import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb } from './client/tutorial'
+import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb, placingFirstBase } from './client/tutorial'
 import { WelcomePanel, welcomeView, closeWelcome, reopenWelcome } from './client/welcome'
 import { AwayPanel, awayView, closeAway, revengeOn, awayPictures } from './client/away'
 import { StepCardPanel, stepCardView, closeStepCard, reopenStepCard, handAllowed, rewardHeld, fuseStepGuiding } from './client/step-card'
@@ -351,14 +351,16 @@ const TOASTS_BAS = 240
 const CHIP_W_MAX = 560
 const CHIP_WRAP_MARGIN = 24
 /*
-  What the step chip says: the step of the seven the player stands on, or the fuse step while it
+  What the step chip says: the tutorial step the player stands on, or the fuse step while it
   guides (client/step-card.tsx). The fuse step takes the first row from the next goal the way the
-  seven do, without a count: it is not one of the seven. `aide` is empty until it is due.
+  steps do, without a count: it is not one of them. `aide` is empty until it is due. Nothing
+  while a first base is still to build: that is guidance, not a step (client/tutorial.ts).
 */
 type ChipStep = { verb: string; titre: string; aide: string; count: string }
 const FUSE_CHIP: ChipStep = { verb: 'fuse', titre: 'Fuse 3 of a kind', aide: '', count: '' }
 function chipStep(): ChipStep | null {
   if (tutoView.etape < tutoView.total) {
+    if (placingFirstBase()) return null
     const s = STEP_TEXTS[tutoView.etape]
     if (s === undefined) return null
     return { verb: s.verb, titre: s.titre, aide: stepHintDue() ? s.aide : '', count: `${tutoView.etape + 1}/${tutoView.total}` }
@@ -1100,7 +1102,7 @@ const PadControls = () => {
   fingertip sits at 95.5 % and 8.6 % of its width and height (tools/ui/build-hand-icon.py prints
   them).
 */
-/** The verb the step in progress waits for: one of the seven's, or the fuser's while the fuse step guides. */
+/** The verb the step in progress waits for: one of the steps', or the fuser's while the fuse step guides. */
 function attendu(id: string | undefined): boolean {
   return stepExpects(id) || (fuseStepGuiding() && (id === 'fuser' || id === 'fuser-nourrir'))
 }
@@ -2348,7 +2350,7 @@ const uiComponent = () => {
       signifier, a bounded plate in the controls' blue.
     */}
     {hud() && (() => {
-      // The fuse step holds the row while it guides, as the seven do.
+      // The fuse step holds the row while it guides, as the steps do.
       const g = fuseStepGuiding() ? null : hudGoal()
       if (g === null) return null
       const text = goalText(g)

@@ -8,7 +8,7 @@ import {
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
-  displayName, presents, positionOf, spend, prestigeOf,
+  displayName, presents, positionOf, pay, prestigeOf,
   gearsOf, addGear, removeGear, storeAlert, baseDe, luckUntilOf, setLuckUntil, luckBuysOf, noteLuckBuy,
   placedOnBase, placeOnBase, removeFromBase, toutesLesBases, absenceDe, raiseKeepOutField
 } from './plots'
@@ -78,7 +78,7 @@ export function startGear(): void {
       return
     }
     const cost = prixGear(gear)
-    if (!spend(a, cost)) {
+    if (!pay(a, cost)) {
       void room.send('actionRejected', { action: 'gear', reason: `you need ${cost} coins`, antiCheat: false }, { to: [a] })
       return
     }
@@ -134,7 +134,7 @@ export function startGear(): void {
     const a = ctx?.from?.toLowerCase()
     if (!a) return
     const cost = luckCost(prestigeOf(a), luckBuysOf(a))
-    if (!spend(a, cost)) {
+    if (!pay(a, cost)) {
       void room.send('actionRejected', { action: 'luck', reason: `you need ${cost} coins`, antiCheat: false }, { to: [a] })
       return
     }

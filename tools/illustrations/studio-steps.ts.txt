@@ -1,0 +1,57 @@
+/*
+  TEMPORARY, never shipped: the stage for the step cards' pictures (tools/illustrations).
+  The welcome card's thief, a character who is nobody's avatar holding a piece, and a Good Box
+  standing in the owner's base, the way the OPEN button stands a newcomer's first box.
+*/
+import { engine, Transform, AvatarShape, GltfContainer } from '@dcl/sdk/ecs'
+import { Vector3, Quaternion, Color3 } from '@dcl/sdk/math'
+import { caisse } from './toy'
+import { crate } from '../shared/loot-table'
+import { lockPostPoint } from './plots'
+import { fuserFront } from './fusion'
+import { theftView } from './theft'
+
+const BASE = 'urn:decentraland:off-chain:base-avatars:'
+const CRATE_AT = { x: 104.5, y: 0.26, z: 64.5 }
+
+export function setupStudio(): void {
+  const thief = engine.addEntity()
+  Transform.create(thief, { position: Vector3.create(82.5, 0, 87.2), rotation: Quaternion.fromEulerDegrees(0, 22, 0) })
+  AvatarShape.create(thief, {
+    id: 'studio-thief', name: '',
+    bodyShape: BASE + 'BaseMale',
+    wearables: ['black_jacket', 'distressed_black_Jeans', 'sport_black_shoes', 'black_sun_glasses', 'cool_hair'].map((w) => BASE + w),
+    emotes: [],
+    hairColor: Color3.create(0.12, 0.09, 0.07), skinColor: Color3.create(0.8, 0.6, 0.46), eyeColor: Color3.create(0.2, 0.2, 0.2),
+    expressionTriggerId: 'assets/animations/carry_emote.glb', expressionTriggerTimestamp: 1
+  })
+  const piece = engine.addEntity()
+  Transform.create(piece, { parent: thief, position: Vector3.create(0, 1.9, 0.05), scale: Vector3.create(2.9, 2.9, 2.9) })
+  GltfContainer.create(piece, { src: 'assets/toy/item-4-1.glb' })
+
+  const size = crate(1).size
+  const box = engine.addEntity()
+  Transform.create(box, {
+    position: Vector3.create(CRATE_AT.x, CRATE_AT.y + size / 2 + 0.02, CRATE_AT.z),
+    scale: Vector3.create(size, size, size),
+    rotation: Quaternion.fromEulerDegrees(0, 25, 0)
+  })
+  caisse(box, 1, 0, false)
+
+  let since = 0
+  let stamp = 1
+  let logged = 0
+  engine.addSystem((dt) => {
+    // The fuse step's beacon would stand in front of the machine: the stage's owner has fused before.
+    theftView.fusedOnce = true
+    since += dt
+    if (since < 0.6) return
+    since = 0
+    stamp += 1
+    AvatarShape.getMutable(thief).expressionTriggerTimestamp = stamp
+    if (logged < 3 && stamp % 10 === 0) {
+      logged += 1
+      console.log('[STUDIO] lock', JSON.stringify(lockPostPoint()), 'fuser', JSON.stringify(fuserFront()))
+    }
+  })
+}

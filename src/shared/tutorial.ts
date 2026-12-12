@@ -7,14 +7,20 @@
   your piece"). One list here, and both sides name a step by its id, never by its number.
 
   The collect step sits between shelve and buy (design page 1, approved 17 Nov 2026): the
-  first loop is place, open, shelve, collect, buy, steal.
+  first loop was place, open, shelve, collect, buy, steal.
+
+  Place left the list on 11 Dec 2026 (founder: "poser sa base soi meme est bien, c'est avoir la
+  quete d'onboarding pour ca qui est pas bon"). Its card came right after the welcome card, one
+  card too many. The player still builds the base by hand, guided as before: the square, BUILD
+  HERE, the beacon, the head arrow, the hand on the button (client/tutorial.ts,
+  `placingFirstBase`). The first step, Open your box, waits for the base to stand.
 
   Lock comes last (V1 scope, founder, 1 Dec 2026): no step taught a defence, and the free lock
   was only ever found by walking into its post. A player who has just taken something from a
   neighbour, or given them something, knows what a neighbour can do; the next step is their own
   door. A player who has already pressed it skips the step (server/onboarding.ts).
 */
-export const TUTORIAL_STEPS = ['place', 'open', 'shelve', 'collect', 'buy', 'steal', 'lock'] as const
+export const TUTORIAL_STEPS = ['open', 'shelve', 'collect', 'buy', 'steal', 'lock'] as const
 export type TutorialStep = typeof TUTORIAL_STEPS[number]
 
 export function stepIndex(step: TutorialStep): number {
@@ -30,9 +36,11 @@ export function stepAt(index: number): TutorialStep | null {
   Stored progress is tagged with the version of this list it was counted against. Version 1
   had five steps, without collect: a stored index of 3 or more meant buy, steal or done, and
   moves up by one under version 2. Version 2 had no lock: an index past its last step meant
-  done, and moves up by one under version 3, so a finished player stays finished.
+  done, and moves up by one under version 3, so a finished player stays finished. Version 3 began
+  with place: every stored index moves down by one under version 4, and an index of 0, a player who
+  had not built yet, stays 0, now Open your box, reached once the base stands.
 */
-export const TUTORIAL_VERSION = 3
+export const TUTORIAL_VERSION = 4
 
 /*
   The welcome card has a version too. A player is shown the card once per version: the profile
@@ -73,23 +81,22 @@ export function beltPriceFor(crateId: number, listPrice: number, tutorialStep: n
   their first collect brought about thirty coins, so between the Collect step and the Buy step
   one player waited 98 s and another 5 min. So the Collect step pays exactly the first box, and
   the player walks to the belt with it in hand. The other amounts are small next to the economy
-  (the second storey is 200,000): 3,700 in all, about two Basic Boxes, paid once per account
-  because a step is only ever done once.
+  (the second storey is 200,000): 3,600 in all since the place step left (11 Dec 2026), about
+  two Basic Boxes, paid once per account because a step is only ever done once.
 */
 /*
-  One step outside the seven: fuse three of a kind (founder, 10 Dec 2026).
+  One step outside the list: fuse three of a kind (founder, 10 Dec 2026).
 
   In the playtest nobody touched the fuser before the founder named it ("tres manquable",
-  "considere comme du decor"). It is taught the way the seven are, a card, the beacon and the
-  hand, a reward, but only when it applies: after the seven, the first time the player owns
+  "considere comme du decor"). It is taught the way the others are, a card, the beacon and the
+  hand, a reward, but only when it applies: after the last step, the first time the player owns
   three of one rarity and can pay to fuse them. It ends on the player's first fusion; a fusion
-  made during the seven ends it unpaid, the way a lock found alone skips the lock step.
+  made during the steps ends it unpaid, the way a lock found alone skips the lock step.
 */
 export const FUSE_STEP = 'fuse'
 export const FUSE_STEP_REWARD = 1000
 
 export const STEP_REWARDS: Readonly<Record<TutorialStep, number>> = {
-  place: 100,
   open: 100,
   shelve: 200,
   collect: FIRST_BOX_PRICE,

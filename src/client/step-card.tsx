@@ -1,32 +1,34 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
-import { TYPE, C, TAP, SKIN } from './theme'
+import { TYPE, C, TAP, SKIN, RAD } from './theme'
 import { Glyphs, glyphWidth } from './glyphs'
 import { Btn, cue } from './ui-kit'
 import { active, zoneRenderer, BAND } from './layout'
 import { room } from '../shared/messages'
 import { formatIncome, RARITIES } from '../shared/loot-table'
 import { TUTORIAL_STEPS, TutorialStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
-import { tutoView, STEP_TEXTS } from './tutorial'
+import { tutoView, STEP_TEXTS, placingFirstBase } from './tutorial'
 import { theftView } from './theft'
 import { flyCoins } from './juice'
 import { welcomeView } from './welcome'
 import { awayView } from './away'
 import { prestigeView } from './prestige-ui'
 import { fuserPanelView, fuserOffer } from './fusion-ui'
-import { menuView, chooseTab } from './menu'
+import { menuView } from './menu'
 import { boxView } from './box'
 import { combatView } from './combat'
 import { revealToyView } from './reveal-toy'
+import { FESTIVE } from '../shared/festive'
+import { isMobile } from '@dcl/sdk/platform'
 
 /*
   THE TUTORIAL AS A SEQUENCE OF MOMENTS (founder, 9 Dec 2026, after the playtest of that day).
 
-  The seven steps already existed, as a chip in the corner and a pulsing button. Testers asked for
+  The steps already existed, as a chip in the corner and a pulsing button. Testers asked for
   "a step-by-step onboarding, with steps", for coins and dopamine at each success, and for a hand
   that shows where to press: a chip in a corner does not read as a tutorial. So each step is now
   three beats, in this order and never two at once:
 
-  1. A card opens over the world: the step's number among the seven, its picture, its name, one
+  1. A card opens over the world: the step's number in the list, its picture, its name, one
      line, and what it pays. One button, GO. The world goes on behind it (it is shared, nothing
      can pause it), and a newcomer is already out of reach of thieves (server, `newcomerSafe`).
   2. Once the card is closed, the hand lies on the one control that does the step, whenever that
@@ -35,8 +37,10 @@ import { revealToyView } from './reveal-toy'
   3. The step done pays at once (server/onboarding.ts): a gold amount pops in the middle of the
      screen with the reward sound, its coins fly to the counter, and the next card opens after.
 
-  The last step ends on a card of its own that hands the player over to the daily goals, which
-  testers had not found in the menu.
+  The last step ends on a card of its own that says where the daily goals are, which testers had
+  not found in the menu. Its button closes it and leaves the player in the game, not in the menu
+  (founder, 11 Dec 2026: "un bouton qui ferme la fenetre et que le user joue au lieu de passer son
+  temps dans les menu").
 
   A card never opens over another moment: the title card, the return card, the prestige and
   fusion panels, the menu, a crate being opened, a weapon raised, a theft under way. It waits,
@@ -46,9 +50,22 @@ import { revealToyView } from './reveal-toy'
 
 type Card = { title: string; line: string }
 
+/*
+  A photograph of the game on each card that teaches a gesture (founder, 11 Dec 2026: "mettre une
+  image comme pour l'image d'onboarding du debut"). The round icon said which button; the picture
+  shows the thing in the world before GO: the box standing in a base, a piece on its stand, the
+  coins waiting over the pieces, a box on the belt, a thief carrying a piece under a neighbour's
+  sign, the padlock on its post, the fuser. Shot in the local preview like the welcome card's,
+  with the same thief, two sets with and without the festive dressing, and two files per picture
+  because the desktop client darkens a UI texture and a phone does not
+  (tools/illustrations/build-step-pictures.py). The closing card keeps its icon: it teaches no
+  gesture, it hands over to the menu.
+*/
+const PICTURE_SET = FESTIVE ? '-festive' : ''
+const pictureFile = (name: string): string => `assets/ui/step-${name}${PICTURE_SET}${isMobile() ? '' : '-desktop'}.jpg`
+
 /** The card's words. The title and the picture are the chip's own (client/tutorial.ts), so what the corner says and the card says agree. */
 const CARDS: Record<TutorialStep, Card> = {
-  place: { title: 'Place your base', line: 'Walk onto a free square and build there.' },
   open: { title: 'Open your box', line: 'Your first box waits in your base. Smash it!' },
   shelve: { title: 'Shelve your piece', line: 'Put it on a stand in your base: it earns coins.' },
   collect: { title: 'Collect your coins', line: 'Your stand has been earning. Cash it in!' },
@@ -76,15 +93,15 @@ let party: { step: string; coins: number; at: number; flown: boolean } | null = 
 let paidThisSession = false
 
 /*
-  THE FUSE STEP, the one step outside the seven (shared/tutorial.ts, `FUSE_STEP`).
+  THE FUSE STEP, the one step outside the list (shared/tutorial.ts, `FUSE_STEP`).
 
-  Same three beats as the seven: its card, then the beacon, the head arrow (guidage.ts), the
+  Same three beats as the others: its card, then the beacon, the head arrow (guidage.ts), the
   chip in the corner and the hand on the fuser's button (ui.tsx), then the reward when the
-  server pays the first fusion. It opens only when it applies: the seven are done, the player has
+  server pays the first fusion. It opens only when it applies: the steps are done, the player has
   never fused, and the fuser has something for them they can pay for (fusion-ui.tsx,
   `fuserOffer`). If that stops being true, selling a piece or spending the coins, the step folds
   away until it is true again. The card waits a minute after the closing card, so a player who
-  finishes the seven with three of a kind is not handed two cards in a row.
+  finishes the steps with three of a kind is not handed two cards in a row.
 */
 export const FUSE_CARD = 100
 const FUSE_AFTER_LAST_MS = 60_000
@@ -99,11 +116,11 @@ function fuseCard(): Card {
   }
 }
 
-/** The fuse step applies now: past the seven, never fused, and the fuser has something to make. */
+/** The fuse step applies now: past the steps, never fused, and the fuser has something to make. */
 export function fuseStepOpen(): boolean {
   return tutoView.known && tutoView.etape >= tutoView.total && !theftView.fusedOnce && fuserOffer.from >= 0
 }
-/** Its guidance runs once its card has been seen in this session, as the seven's does after theirs. */
+/** Its guidance runs once its card has been seen in this session, as the others' does after theirs. */
 export function fuseStepGuiding(): boolean {
   return fuseStepOpen() && shown.has(FUSE_CARD)
 }
@@ -111,6 +128,16 @@ export function fuseStepGuiding(): boolean {
 const POP_MS = 280
 const FLY_AT_MS = 950
 const PARTY_MS = 1700
+
+/*
+  The first base comes before the first card (shared/tutorial.ts: the place step left the list on
+  11 Dec 2026). While the player has none, no card opens and the world's guidance leads to the
+  square. Once it stands, the first card waits as long as a step's celebration lasts, the beat
+  the place step's own success used to take, so the base is seen going up before a card covers it.
+*/
+const AFTER_FIRST_BASE_MS = PARTY_MS
+let baseAwaited = false
+let cardsNotBefore = 0
 
 /** Anything else on screen that a card or a celebration must not cover. */
 function busy(loading: boolean): boolean {
@@ -133,8 +160,7 @@ export function closeStepCard(): void {
   if (!stepCardView.open) return
   const last = stepCardView.index === TUTORIAL_STEPS.length
   stepCardView.open = false
-  // The closing card hands over to the goals: its button and its veil both open them.
-  if (last) { chooseTab('goals'); fuseNotBefore = Date.now() + FUSE_AFTER_LAST_MS }
+  if (last) fuseNotBefore = Date.now() + FUSE_AFTER_LAST_MS
 }
 
 /** A team restart (client/restart.tsx): every card is owed again, nothing is waiting to be paid. */
@@ -144,6 +170,8 @@ export function resetStepCards(): void {
   party = null
   paidThisSession = false
   fuseNotBefore = 0
+  baseAwaited = false
+  cardsNotBefore = 0
   stepCardView.open = false
 }
 
@@ -179,7 +207,7 @@ export function setupStepCard(): void {
     // The purse after the reward, so the counter's starting point is right when the coins leave.
     theftView.coins = Math.max(theftView.coins, Math.floor(d.balance))
     pending.push({ step: d.step, coins: Math.floor(d.coins) })
-    // The fuse step owes no closing card: that one ends the seven.
+    // The fuse step owes no closing card: that one ends the steps.
     if (fuse) theftView.fusedOnce = true
     else paidThisSession = true
     // A card left open over a step just done would teach what is already done.
@@ -201,6 +229,9 @@ function decide(loading: boolean): void {
     return
   }
   if (stepCardView.open || busy(loading) || !theftView.walletRecu) return
+  if (placingFirstBase()) { baseAwaited = true; return }
+  if (baseAwaited) { baseAwaited = false; cardsNotBefore = now + AFTER_FIRST_BASE_MS }
+  if (now < cardsNotBefore) return
   const next = pending.shift()
   if (next !== undefined) {
     party = { step: next.step, coins: next.coins, at: now, flown: false }
@@ -229,11 +260,16 @@ function overshoot(t: number): number {
   return 1 + (k + 1) * Math.pow(t - 1, 3) + k * Math.pow(t - 1, 2)
 }
 
-function sizes(): { small: boolean; cardW: number; pad: number; disc: number; title: number; line: number; amount: number; seg: number } {
+/*
+  The picture is 2:1 inside a frame of the welcome card's kind: 640 by 320 on a desktop, 480 by 240
+  on the phone canvas, which keeps the tallest card, a step with its reward, at about 760 units of a
+  desktop's height and 600 of the phone's 720.
+*/
+function sizes(): { small: boolean; cardW: number; pad: number; disc: number; title: number; line: number; amount: number; seg: number; pictureW: number; inset: number } {
   const small = active.h < 800
   return small
-    ? { small, cardW: 640, pad: 22, disc: 104, title: 44, line: TYPE.label, amount: 40, seg: 10 }
-    : { small, cardW: 860, pad: 30, disc: 140, title: 58, line: TYPE.body, amount: 52, seg: 12 }
+    ? { small, cardW: 640, pad: 22, disc: 104, title: 44, line: TYPE.label, amount: 40, seg: 10, pictureW: 480, inset: 7 }
+    : { small, cardW: 860, pad: 30, disc: 140, title: 58, line: TYPE.body, amount: 52, seg: 12, pictureW: 640, inset: 8 }
 }
 
 const RISE = 40
@@ -261,6 +297,8 @@ const TheCard = () => {
   const step = fuse ? null : stepAtIndex(i)
   const card = fuse ? fuseCard() : step === null ? LAST_CARD : CARDS[step]
   const icon = fuse ? 'fuse' : step === null ? 'collect' : (STEP_TEXTS.find((x) => x.id === step)?.verb ?? 'collect')
+  const picture = fuse ? 'fuse' : step
+  const pictureH = Math.round(z.pictureW / 2)
   const reward = fuse ? FUSE_STEP_REWARD : step === null ? 0 : STEP_REWARDS[step]
   const t = Date.now() - stepCardView.drawnAt
   const k = overshoot(t / ENTER_MS)
@@ -284,7 +322,7 @@ const TheCard = () => {
         }}
         uiBackground={SKIN.panel}
       >
-        {/* Where the player stands among the seven: done in gold, this one in white, the rest dim. */}
+        {/* Where the player stands among the steps: done in gold, this one in white, the rest dim. */}
         {step !== null && (
           <UiEntity uiTransform={{ width: inner, flexDirection: 'column', alignItems: 'center' }}>
             <Label value={`STEP ${i + 1} OF ${total}`} fontSize={TYPE.caption} color={C.dim}
@@ -298,13 +336,23 @@ const TheCard = () => {
             </UiEntity>
           </UiEntity>
         )}
-        <UiEntity
-          uiTransform={{ width: z.disc, height: z.disc, margin: { top: z.small ? 14 : 22 }, justifyContent: 'center', alignItems: 'center' }}
-          uiBackground={SKIN.primaryDisc}
-        >
-          <UiEntity uiTransform={{ width: Math.round(z.disc * 0.58), height: Math.round(z.disc * 0.58) }}
-            uiBackground={{ texture: { src: `assets/ui/encre-${icon}.png` }, textureMode: 'stretch' }} />
-        </UiEntity>
+        {picture !== null ? (
+          <UiEntity
+            uiTransform={{ width: z.pictureW + 2 * z.inset, height: pictureH + 2 * z.inset, margin: { top: z.small ? 12 : 18 }, padding: z.inset }}
+            uiBackground={SKIN.card}
+          >
+            <UiEntity uiTransform={{ width: z.pictureW, height: pictureH, borderRadius: RAD.card - 4 }}
+              uiBackground={{ texture: { src: pictureFile(picture) }, textureMode: 'stretch' }} />
+          </UiEntity>
+        ) : (
+          <UiEntity
+            uiTransform={{ width: z.disc, height: z.disc, margin: { top: z.small ? 14 : 22 }, justifyContent: 'center', alignItems: 'center' }}
+            uiBackground={SKIN.primaryDisc}
+          >
+            <UiEntity uiTransform={{ width: Math.round(z.disc * 0.58), height: Math.round(z.disc * 0.58) }}
+              uiBackground={{ texture: { src: `assets/ui/encre-${icon}.png` }, textureMode: 'stretch' }} />
+          </UiEntity>
+        )}
         <UiEntity uiTransform={{ width: inner, height: titleSize + 6, margin: { top: z.small ? 12 : 18 } }}>
           <Glyphs value={title} size={titleSize} role="name" align="center" box={inner} shadow />
         </UiEntity>
@@ -321,7 +369,7 @@ const TheCard = () => {
         )}
         {/* The box is the button at its fullest breath, so the card never changes height with it. */}
         <UiEntity uiTransform={{ width: 320 * 1.06, height: Math.round(TAP.height * 1.06), margin: { top: z.small ? 12 : 20 }, justifyContent: 'center', alignItems: 'center' }}>
-          <Btn label={fuse || step !== null ? 'GO' : 'SEE GOALS'} width={320} primary scale={breath} onClick={closeStepCard} />
+          <Btn label={fuse || step !== null ? 'GO' : 'PLAY'} width={320} primary scale={breath} onClick={closeStepCard} />
         </UiEntity>
       </UiEntity>
     </UiEntity>

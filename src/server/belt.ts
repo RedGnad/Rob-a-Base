@@ -9,7 +9,7 @@ import { room } from '../shared/messages'
 import { log } from './log'
 import { rollCrateTier, rollCrate, rollMutation, meriteAnnonce, eventTheme } from './loot'
 import { tempoDuTapis } from './events'
-import { displayName, spend, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox, endNewcomer } from './plots'
+import { displayName, pay, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox, endNewcomer } from './plots'
 import { beltPriceFor } from '../shared/tutorial'
 import { remettreEnMain, carriesFor } from './carry'
 import { stepDone, pushTutorial } from './onboarding'
@@ -149,7 +149,7 @@ export function startBelt(): void {
     // What THIS player pays: 800 for a Basic Box until their Buy step is done (shared/tutorial.ts).
     const price = beltPriceFor(art.crateTier, art.price, tutorialStepOf(a), firstBoxAvailable(a))
     // A short balance is topped up from the pot when the pot covers it (see `bankToCover`).
-    if (!bankToCover(a, price, `to buy a ${CRATES[art.crateTier].name}`) || !spend(a, price)) {
+    if (!bankToCover(a, price, `to buy a ${CRATES[art.crateTier].name}`) || !pay(a, price)) {
       void room.send('actionRejected', { action: 'purchase', reason: `you need ${shortOf(a, price)} more coins`, antiCheat: false }, { to: [a] })
       return
     }

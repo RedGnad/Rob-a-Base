@@ -13,6 +13,9 @@ point 5 is extended; the record below is kept as decided, and the decisions that
   instead of 2,018, once.
 - The last step of the tutorial is "Steal or gift an item" since 20 Nov 2026, so it can be completed when no theft is
   possible.
+- **Point 3, the steps:** amended on 11 Dec 2026. Place is no longer a tutorial step: the player still places the
+  base by hand under the same guidance, without a card, a chip or a reward ("poser sa base soi meme est bien, c'est
+  avoir la quete d'onboarding pour ca qui est pas bon", founder). Steps: open, shelve, collect, buy, steal, lock.
 
 ## Context
 

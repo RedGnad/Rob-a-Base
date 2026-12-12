@@ -1,8 +1,9 @@
-# The welcome card's pictures
+# The welcome card's and the step cards' pictures
 
-The four pictures of the welcome card (`src/client/welcome.tsx`) are photographs of the game, staged
-in the local preview and shot with the Explorer's free camera, world only. Nothing here ships: the
-deploy leaves `tools/` out, and the card reads the sixteen files this folder builds into `assets/ui/`.
+The four pictures of the welcome card (`src/client/welcome.tsx`) and the seven of the step cards
+(`src/client/step-card.tsx`) are photographs of the game, staged in the local preview and shot with
+the Explorer's free camera, world only. Nothing here ships: the deploy leaves `tools/` out, and the
+cards read the files this folder builds into `assets/ui/` (sixteen `welcome-*`, twenty-eight `step-*`).
 
 | Picture | What is staged | Script |
 | --- | --- | --- |
@@ -27,6 +28,25 @@ deploy leaves `tools/` out, and the card reads the sixteen files this folder bui
 6. Remove the stage from `src/` before any commit. It is never shipped.
 
 Check every frame before keeping it: no player's name or avatar may appear on a picture.
+
+## The step cards' pictures
+
+One per card that teaches a gesture: open, shelve, collect, buy, steal, lock, fuse. 2:1, built at
+960 by 480. The closing card keeps its icon.
+
+1. Copy the storage aside as above, then `python3 prepare_studio.py <copy> own`.
+2. Add the stage: `studio-steps.ts.txt` as `src/client/studio.ts`, `stage-thief.index.patch` on
+   `src/index.ts`. It stands the thief under Nox's sign and a Good Box in the owner's base.
+3. `python3 preview_wearables.py apply`, or the staged characters come out undressed (the preview
+   does not serve the wearables' files).
+4. Start the preview, then `python3 shoot_steps.py <output folder> festive`, between two rushes:
+   a rush paints the floor. Buy, collect and steal are runs of frames: pick one.
+5. The same with `FESTIVE = false` and the set name `plain`.
+6. Copy the chosen frames to `source/festive/` and `source/plain/` as `step-<name>.jpg`, then
+   `python3 build-step-pictures.py`.
+7. Remove the stage from `src/`, `python3 preview_wearables.py revert`, put the storage back.
+
+The frames avoid the owner's sign over his base and the records board, which both show his name.
 
 ## Why two files per picture
 

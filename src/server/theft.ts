@@ -696,7 +696,6 @@ export function startTheft(): void {
       press, and the client must not read it as a refusal that hands the marker back.
     */
     if (r.reason !== undefined) refus(a, 'built-nearby', r.reason)
-    stepDone(a, 'place')
     if (missionOwed.delete(a)) pushFestive(a)
   })
 

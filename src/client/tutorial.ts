@@ -1,6 +1,6 @@
 import { room } from '../shared/messages'
 import { crate } from '../shared/loot-table'
-import { alerter, alerterEnFile } from './theft'
+import { alerter, alerterEnFile, theftView } from './theft'
 import { TOAST } from './theme'
 import { TUTORIAL_STEPS, TutorialStep, stepAt } from '../shared/tutorial'
 
@@ -15,10 +15,6 @@ import { TUTORIAL_STEPS, TutorialStep, stepAt } from '../shared/tutorial'
   noise (owner, 3 Sep, after testers saying "I don't know what to do").
 */
 const TEXTS: Record<TutorialStep, { titre: string; aide: string; verb: string; actions: readonly string[] }> = {
-  // No hint at all. A red ghost is read without being told, the arrival is placed on a legal
-  // square (travel.ts), and the world already carries the floating PLACE YOUR BASE, the ghost
-  // and the hammer. An empty `aide` simply draws no second line (owner, 6 Sep).
-  place: { titre: 'Place your base', aide: '', verb: 'build', actions: ['construire-base', 'poser-base'] },
   open: { titre: 'Open your box', aide: 'walk to your box and smash it 3 times', verb: 'crate', actions: ['smash', 'ouvrir-caisse'] },
   /*
     L'etape qui disait "tap COLLECT at your base" nommait un bouton introuvable, et en plus
@@ -58,6 +54,22 @@ const TEXTS: Record<TutorialStep, { titre: string; aide: string; verb: string; a
 export const STEP_TEXTS: ReadonlyArray<{ id: TutorialStep; titre: string; aide: string; verb: string; actions: readonly string[] }> =
   TUTORIAL_STEPS.map((id) => ({ id, ...TEXTS[id] }))
 
+/*
+  The first base, built by hand before the first step (founder, 11 Dec 2026: the place step left
+  the list, the placing stayed; shared/tutorial.ts).
+
+  While a player in the tutorial has no base, there is no card, no chip, no count and no reward,
+  only the guidance the place step had: the arrival on a free square (travel.ts), BUILD HERE and
+  the ghost (slots.ts), the beacon and the head arrow (guidage.ts), the hammer pulsing under the
+  hand (ui.tsx). No hint line either, as before: a red ghost is read without being told, and the
+  world already says PLACE YOUR BASE (owner, 6 Sep). The first step's card waits for the base
+  (step-card.tsx).
+*/
+const FIRST_BASE_ACTIONS: readonly string[] = ['construire-base', 'poser-base']
+export function placingFirstBase(): boolean {
+  return tutoView.known && tutoView.etape < tutoView.total && theftView.walletRecu && !theftView.basePosee
+}
+
 /** The step the player is on, or null once the tutorial is finished. */
 export function currentStep(): TutorialStep | null {
   return tutoView.etape < tutoView.total ? stepAt(tutoView.etape) : null
@@ -77,6 +89,7 @@ const HINT_AFTER_MS = 12_000
 /** Whether the contextual action with this id is the one the current step waits for. */
 export function stepExpects(id: string | undefined): boolean {
   if (id === undefined || tutoView.etape >= tutoView.total) return false
+  if (placingFirstBase()) return FIRST_BASE_ACTIONS.includes(id)
   return STEP_TEXTS[tutoView.etape].actions.includes(id)
 }
 
@@ -94,11 +107,12 @@ export function stepVerb(): StepVerb {
     le disque qui annoncait un verbe qui n'a jamais ete son etat de base.
   */
   if (tutoView.etape >= tutoView.total) return 'collect'
+  if (placingFirstBase()) return 'build'
   return STEP_TEXTS[tutoView.etape].verb as StepVerb
 }
 
 export function stepHintDue(): boolean {
-  return tutoView.etape < tutoView.total
+  return tutoView.etape < tutoView.total && !placingFirstBase()
     && (STEP_TEXTS[tutoView.etape]?.aide ?? '') !== ''
     && Date.now() - tutoView.since > HINT_AFTER_MS
 }

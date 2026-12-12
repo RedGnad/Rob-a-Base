@@ -5,7 +5,7 @@ import { room } from '../shared/messages'
 import { encoder, rarityOf, mutationDe, rarity, itemName, itemIncome, expectedMutationMult, RARITIES } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY, fusionCost } from '../shared/economy'
 import { log } from './log'
-import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, spend, coinsOf, prestigeOf, markFused } from './plots'
+import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, pay, coinsOf, prestigeOf, markFused } from './plots'
 import { fusedBy } from './onboarding'
 import { carriedDetail, prendreDesMains, remettreEnMain } from './carry'
 import { rollMutation } from './loot'
@@ -69,7 +69,7 @@ function prixDeLaFusion(a: string, r: number, entrees: readonly number[]): numbe
 function produire(machine: Machine, a: string, r: number, resteHopper: number[], entrees: number[]): void {
   const name = displayName(a)
   const prix = prixDeLaFusion(a, r, entrees)
-  if (prix > 0) spend(a, prix)
+  if (prix > 0) pay(a, prix)
   setFusion(a, resteHopper)
   const pousses = entrees.map(mutationDe).filter((m) => m > 0)
   const sortie = encoder(r + 1, rollMutation(0, luckUntilOf(a) > Date.now() ? LUCK_MULT : 1, pousses))

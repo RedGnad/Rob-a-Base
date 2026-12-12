@@ -81,9 +81,9 @@ export function stepDone(address: string, step: TutorialStep): void {
 }
 
 /**
- * A fusion was made. The first one after the seven steps is the fuse step done: paid and logged
- * like the seven, so the playtest log shows who found the fuser and when. One made during the
- * seven closes the step unpaid: the player found the machine alone.
+ * A fusion was made. The first one after the tutorial's steps is the fuse step done: paid and
+ * logged like them, so the playtest log shows who found the fuser and when. One made during the
+ * steps closes the step unpaid: the player found the machine alone.
  */
 export function fusedBy(address: string, firstFusion: boolean): void {
   if (!firstFusion) return

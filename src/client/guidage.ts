@@ -2,7 +2,7 @@ import { engine, Transform, GltfContainer, MeshRenderer, Material, Entity, Tween
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Plot, CENTER, BELT_HEIGHT } from '../shared/schemas'
 import { plastic } from './toy'
-import { currentStep } from './tutorial'
+import { currentStep, placingFirstBase } from './tutorial'
 import { nearestFreeSquare, slotView } from './slots'
 import { crateFoot } from './box'
 import { myClientAddress } from './theft'
@@ -47,7 +47,7 @@ function maBase(): Vector3 | null {
   The fuse step's WHERE (step-card.tsx, `fuseStepGuiding`): the beacon on the ground in front of
   the porthole, where the button becomes the fuser's, and the head arrow beyond eight metres. In
   the playtest nobody touched the fuser before the founder named it (10 Dec 2026). A rush's first
-  moments keep the belt, as they do for everyone past the seven.
+  moments keep the belt, as they do for everyone past the steps.
 */
 export function fuserCalls(): boolean {
   if (!fuseStepGuiding()) return false
@@ -70,9 +70,9 @@ function cible(): Vector3 | null {
     if (rush >= 0 && rush < RUSH_BEACON_S) return Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z)
     return fuserCalls() ? fuserFront() : null
   }
-  if (step === 'place') {
+  if (placingFirstBase()) {
     /*
-      "Place your base" is a WHERE: the square the hammer builds on, which is where the player
+      The first base is a WHERE: the square the hammer builds on, which is where the player
       stands when that is legal and the nearest legal square otherwise (slots.ts). The press
       builds exactly there (design page 1, point 2), so the beacon is the answer to "where will
       it go". It used to search with the base's side as the scene's side, which made every
@@ -128,7 +128,7 @@ function cible(): Vector3 | null {
   on a refused one, which is when "where" is the question.
 */
 function chevronShown(): boolean {
-  return !(currentStep() === 'place' && slotView.active && slotView.valid)
+  return !(placingFirstBase() && slotView.active && slotView.valid)
 }
 
 /*
@@ -202,7 +202,7 @@ function setupHeadArrow(): void {
       whichever way the camera looks: for an hour it hid while the belt was on screen, and the founder, facing the belt, looked for it and found nothing.
     */
     const step = currentStep()
-    const placing = step === 'place' && slotView.active && slotView.auto && !slotView.valid
+    const placing = placingFirstBase() && slotView.active && slotView.auto && !slotView.valid
     const calling = fuserCalls()
     const me = placing || step === 'buy' || step === 'lock' || calling ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null

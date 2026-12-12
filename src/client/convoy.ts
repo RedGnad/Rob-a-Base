@@ -6,6 +6,7 @@ import {
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { Convoy, CONVOY_OUTBID, convoyPosition } from '../shared/schemas'
 import { room } from '../shared/messages'
+import { floatAmount } from './juice'
 import { crate, formatIncome } from '../shared/loot-table'
 import { alerter, myClientAddress } from './theft'
 import { TOAST } from './theme'
@@ -36,6 +37,8 @@ export function setupConvoy(): void {
   })
   room.onMessage('outbidLost', (d) => {
     alerter(`OUTBID BY ${d.byName.toUpperCase()}  ·  refunded`, '#ff6b6b', TOAST.warning, true)
+    // The refund comes back in view, as the price left (server `pay`).
+    floatAmount(d.rembourse, false)
   })
   room.onMessage('convoyArrived', (d) => {
     alerter(`${crate(d.crateTier).name.toUpperCase()} DELIVERED`, '#4dd2ff', TOAST.result)

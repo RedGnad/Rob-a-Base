@@ -1610,6 +1610,7 @@ export function buySentryFor(address: string, tier = 0): { ok: boolean; reason?:
   const cost = sentryPrice(address, tier)
   if (p.coins < cost) return { ok: false, reason: `you need ${Math.ceil(cost - p.coins)} more coins` }
   p.coins -= cost
+  showSpent(address, cost)
   dirtyProfiles.add(address)
   // Charges add up rather than replace, so a second purchase is never a downgrade. The tier
   // follows the same rule: what fires is the best thing you ever armed, so buying a GUARD
@@ -2157,6 +2158,25 @@ export function spend(address: string, montant: number): boolean {
   return true
 }
 
+/*
+  A purchase shows what it took. The counter only moved with the next balance reading, so a box
+  bought while the pot was banked to pay for it showed "+41,242" and nothing for its price of
+  2,018, which a tester read as a refund (playtest of 9 Dec 2026, reported by the founder). Every
+  purchase now tells its buyer the amount, drawn as a loss like a hit's (Nielsen's heuristic 1,
+  visibility of system status). Losses that are not purchases (a hit, a raid, a dropped piece)
+  already show theirs and do not come through here.
+*/
+export function showSpent(address: string, amount: number): void {
+  if (amount > 0) void room.send('spent', { amount: Math.round(amount) }, { to: [address] })
+}
+
+/** `spend` for a purchase: the buyer sees the amount leave the counter. */
+export function pay(address: string, amount: number): boolean {
+  if (!spend(address, amount)) return false
+  showSpent(address, amount)
+  return true
+}
+
 /**
  * What one item is worth if sold: thirty seconds of what it produces, and no prestige.
  *
@@ -2213,6 +2233,7 @@ export function buyFloorFor(address: string): { ok: boolean; reason?: string; fl
   }
 
   p.coins -= cost
+  showSpent(address, cost)
   p.floorsBought = (p.floorsBought ?? 0) + 1
   dirtyProfiles.add(address)
   const b = bases.get(address)
@@ -2297,6 +2318,7 @@ export function buySiloFor(address: string): { ok: boolean; reason?: string; sil
   const cost = siloCost(owned + 1)
   if (p.coins < cost) return { ok: false, reason: `need ${Math.ceil(cost - p.coins)} more coins` }
   p.coins -= cost
+  showSpent(address, cost)
   p.silos = owned + 1
   dirtyProfiles.add(address)
   const capS = offlineCapProductionS(p.silos)
@@ -2379,8 +2401,12 @@ export function crediter(address: string, montant: number): void {
   Version 3 adds the lock step at the end: a player who had finished stays finished, and one
   who was on the last step of version 2 meets the lock after it.
 
-  A profile with no index at all is placed from what it owns, as before: a base, then an
-  item, then coins, which only a collect or a sale can have put there.
+  Version 4 drops the place step at the head of the list (shared/tutorial.ts): every index moves
+  down by one, and 0 stays 0. The older moves count in the indexes of version 3, written out,
+  since `stepIndex` now reads the list of version 4.
+
+  A profile with no index at all is placed from what it owns, as before: an item, then coins,
+  which only a collect or a sale can have put there.
 */
 export function tutorialStepOf(address: string): number {
   const p = profiles.get(address)
@@ -2388,15 +2414,15 @@ export function tutorialStepOf(address: string): number {
   if (p.tuto !== undefined) {
     if (p.tutorialVersion !== TUTORIAL_VERSION) {
       const from = p.tutorialVersion ?? 1
-      if (from < 2 && p.tuto >= stepIndex('collect')) p.tuto += 1
-      if (from < 3 && p.tuto >= stepIndex('lock')) p.tuto += 1
+      if (from < 2 && p.tuto >= 3) p.tuto += 1
+      if (from < 3 && p.tuto >= 6) p.tuto += 1
+      if (from < 4) p.tuto = Math.max(0, p.tuto - 1)
       p.tutorialVersion = TUTORIAL_VERSION
       dirtyProfiles.add(address)
     }
     return p.tuto
   }
-  let e = stepIndex('place')
-  if (bases.has(address)) e = stepIndex('open')
+  let e = stepIndex('open')
   if (occupe(p.items) > 0 || (p.itemsFound ?? 0) > 0) e = stepIndex('shelve')
   if (p.coins > 0) e = stepIndex('buy')
   p.tuto = e

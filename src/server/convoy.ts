@@ -8,7 +8,7 @@ import {
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
-  positionOf, displayName, addCrate, cratesOf, spend, crediter, baseDe, advanceQuest, pushQuests, endNewcomer
+  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests, endNewcomer
 } from './plots'
 import { crate } from '../shared/loot-table'
 import { bankToCover } from './collect'
@@ -123,7 +123,7 @@ export function runConvoys(): void {
     */
     const price = Math.ceil(e.pricePaid * CONVOY_OUTBID)
     // A short balance is topped up from the pot when the pot covers it, as at the belt.
-    if (!bankToCover(a, price, 'to outbid') || !spend(a, price)) { refus(a, `you need ${price} coins`); return }
+    if (!bankToCover(a, price, 'to outbid') || !pay(a, price)) { refus(a, `you need ${price} coins`); return }
 
     // The outbid holder is refunded in full. Without it, buying early would be strictly
     // losing and nobody would ever buy before the belt's end.

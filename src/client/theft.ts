@@ -476,6 +476,9 @@ export function setupTheft(): void {
 
   // The join-time message can arrive before this handler exists; the wallet tick carries the
   // same fact until it is shown, so this only logs.
+  // A purchase's price leaves the counter in view, as a hit's loss does (server `pay`).
+  room.onMessage('spent', (d) => { floatAmount(d.amount, true) })
+
   room.onMessage('collected', (d) => {
     /*
       Le nombre et la piece le disent; la phrase le disait une troisieme fois.
