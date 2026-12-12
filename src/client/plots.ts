@@ -1208,7 +1208,7 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
     // plate hangs at +0.05 LOCAL, which the half-turn below sends TOWARD the wall: the
     // sign was inside the glazing (owner, 1 Sep: "fondu dans la vitre"). A hand's width
     // of air keeps plate and letters in front of the reflections.
-    position: Vector3.create(0, WALL_HEIGHT + 0.35, BASE_SIDE / 2 + SIGN_OFFSET),
+    position: Vector3.create(0, SIGN_HEIGHT, BASE_SIDE / 2 + SIGN_OFFSET),
     // A TextShape reads correctly from its local -z side, so unrotated over the door it
     // greeted the street with MIRRORED letters (owner, 1 Sep). Half a turn faces it out.
     rotation: Quaternion.fromEulerDegrees(0, 180, 0),
@@ -1514,7 +1514,24 @@ function pedestalTop(here: Storey, index: number): Vector3 {
  * a hand's width in front of the shield's face.
  */
 const SHIELD_MARGIN = 0.2
-const SIGN_OFFSET = SHIELD_MARGIN + 0.14
+
+/*
+  The sign is mounted on the gate, in front of it (founder, 12 Dec 2026: the name was "un peu
+  caché en bas" by the new base models; set on top of the cap it "flotte trop haut").
+
+  The fort storeys of 11 Dec put a gatehouse on the facade (tools/model/build-storey.js,
+  `fort()`): its frieze lintel reaches 0.40 m out of the wall line and its accent cap 0.45 m,
+  from WALL_HEIGHT to WALL_HEIGHT + 0.2. The sign hung 0.29 m out at WALL_HEIGHT + 0.35, so cap
+  and lintel covered its lower third. Its face now stands in front of the cap's front and its
+  bottom edge sits on the top of the frieze (WALL_HEIGHT): the frieze shows whole under it, the
+  cap is behind it, and the gate of the storey above (jambs 0.375 m out) stays behind it too.
+  Still outside the shield, which stops SHIELD_MARGIN past the walls.
+*/
+const GATE_CAP_FRONT = 0.45
+const SIGN_HALF_HEIGHT = (1.28 * 0.9) / 2   // the plate's height (1.28) at the sign's scale (0.9)
+const SIGN_PLATE_RISE = 0.02 * 0.9         // the plate sits 0.02 above the text's origin, at the sign's scale
+const SIGN_HEIGHT = WALL_HEIGHT + SIGN_HALF_HEIGHT - SIGN_PLATE_RISE
+const SIGN_OFFSET = Math.max(SHIELD_MARGIN + 0.14, GATE_CAP_FRONT + 0.13)
 
 /*
   Two sounds the base makes, from two emitters moved to where the thing happens: the
