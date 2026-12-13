@@ -1,6 +1,6 @@
 import { room } from '../shared/messages'
-import { crate } from '../shared/loot-table'
 import { alerter, alerterEnFile, theftView } from './theft'
+import { crateArrives } from './crate-arrival'
 import { TOAST } from './theme'
 import { TUTORIAL_STEPS, TutorialStep, stepAt } from '../shared/tutorial'
 
@@ -130,7 +130,6 @@ export function setupTutorial(): void {
     tutoView.etape = d.etape; tutoView.total = d.total; tutoView.firstBox = d.firstBox; tutoView.known = true
   })
   room.onMessage('giftProgress', (d) => { giftView.leftS = d.leftS; giftView.totalS = d.totalS })
-  room.onMessage('timeGift', (d) => {
-    alerterEnFile(`${d.minutes} MIN PLAYED  ·  free ${crate(d.crate).name}`, '#ffd166', TOAST.event)
-  })
+  // It came on its own, so it gets the arrival on stage rather than a line in the column.
+  room.onMessage('timeGift', (d) => { crateArrives(d.crate, `${d.minutes} MIN PLAYED`) })
 }

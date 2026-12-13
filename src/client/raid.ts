@@ -9,9 +9,9 @@ import { puff } from './impact'
 import { Raid, RAID_RAGE_AT, RAID_SWIPE_RANGE } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { flashDamage, floatAmount, playHurt } from './juice'
-import { crate } from '../shared/loot-table'
 import { plastic, plasticDe } from './toy'
 import { alerter, pushToFeed } from './theft'
+import { crateArrives } from './crate-arrival'
 import { TOAST } from './theme'
 import { LISIBLE_3D } from './texte3d'
 import { bossDeathBurst, bossLandBurst, bossLeaveBurst, bossSlamBurst, startBossRage, stopBossRage } from './vfx'
@@ -353,9 +353,7 @@ export function setupRaid(): void {
       the interface stays quiet.
     */
   })
-  room.onMessage('raidWon', (d) => {
-    alerter(`BOSS DOWN  ·  ${crate(d.crate).name} is yours`, '#ffd166', TOAST.event)
-  })
+  room.onMessage('raidWon', (d) => { crateArrives(d.crate, 'BOSS DOWN  ·  TOP DAMAGE') })
   room.onMessage('raidOver', (d) => {
     pushToFeed(d.slain ? `${d.winner} slew the boss` : 'the boss left')
   })

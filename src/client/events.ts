@@ -6,6 +6,7 @@ import { mutation, CRATES, nomDuCode } from '../shared/loot-table'
 import { room } from '../shared/messages'
 import { raidView } from './raid'
 import { alerterEnFile } from './theft'
+import { crateArrives } from './crate-arrival'
 import { plastic, TOY } from './toy'
 import { TOAST } from './theme'
 import { startRushAir, stopRushAir } from './vfx'
@@ -319,6 +320,8 @@ export function setupEvents(): void {
   room.onMessage('rushGift', (d) => {
     rushGift.caisse = CRATES[d.crateTier]?.name ?? 'crate'
     rushGift.theme = eventView.theme
+    // Everyone present gets one, with no press: it comes on stage (crate-arrival.ts).
+    crateArrives(d.crateTier, `${d.grand ? 'GRAND ' : ''}${d.name} GIFT`)
     if (d.code >= 0) alerterEnFile(`YOUR ${nomDuCode(d.code).toUpperCase()} GAINED A TRAIT`, '#ffd166', TOAST.result)
   })
 

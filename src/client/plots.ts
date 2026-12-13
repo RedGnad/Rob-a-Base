@@ -1516,22 +1516,28 @@ function pedestalTop(here: Storey, index: number): Vector3 {
 const SHIELD_MARGIN = 0.2
 
 /*
-  The sign is mounted on the gate, in front of it (founder, 12 Dec 2026: the name was "un peu
-  caché en bas" by the new base models; set on top of the cap it "flotte trop haut").
+  The sign stands where it first stood, raised onto the gate (founder, 13 Dec 2026: "la version 1
+  etait super juste que le bas du panneau s'enfonce dans la structure"; "il peut se placer dans
+  le creux pour laisser visible les montants de la base et etre colle").
 
   The fort storeys of 11 Dec put a gatehouse on the facade (tools/model/build-storey.js,
-  `fort()`): its frieze lintel reaches 0.40 m out of the wall line and its accent cap 0.45 m,
-  from WALL_HEIGHT to WALL_HEIGHT + 0.2. The sign hung 0.29 m out at WALL_HEIGHT + 0.35, so cap
-  and lintel covered its lower third. Its face now stands in front of the cap's front and its
-  bottom edge sits on the top of the frieze (WALL_HEIGHT): the frieze shows whole under it, the
-  cap is behind it, and the gate of the storey above (jambs 0.375 m out) stays behind it too.
-  Still outside the shield, which stops SHIELD_MARGIN past the walls.
+  `fort()`): a frieze lintel up to WALL_HEIGHT, an accent cap from WALL_HEIGHT to + 0.2 reaching
+  0.45 m out of the wall line, and a merlon over each jamb, 0.28 m out. The first sign hung its
+  plate 0.295 m out at WALL_HEIGHT + 0.35, so the cap, in front of it, hid its lower third. Same
+  depth now, and the plate's bottom edge resting on the cap's top: it stands in the hollow
+  between the two merlons, against them, and nothing of the gate covers it.
+
+  A second storey changes one thing. Its gate jambs stand 0.375 m out (`fort()` again), in front
+  of that plate, and they would cut both ends of a name. Over a stacked base the plate stands
+  just in front of them instead, still on the cap, which reaches further.
 */
-const GATE_CAP_FRONT = 0.45
-const SIGN_HALF_HEIGHT = (1.28 * 0.9) / 2   // the plate's height (1.28) at the sign's scale (0.9)
-const SIGN_PLATE_RISE = 0.02 * 0.9         // the plate sits 0.02 above the text's origin, at the sign's scale
-const SIGN_HEIGHT = WALL_HEIGHT + SIGN_HALF_HEIGHT - SIGN_PLATE_RISE
-const SIGN_OFFSET = Math.max(SHIELD_MARGIN + 0.14, GATE_CAP_FRONT + 0.13)
+const SIGN_PLATE_BEHIND = 0.05 * 0.9      // the plate hangs 0.05 behind the letters, at the sign's scale 0.9
+const SIGN_HALF_HEIGHT = (1.28 * 0.9) / 2 // the plate's height (1.28) at the sign's scale
+const SIGN_PLATE_RISE = 0.02 * 0.9        // the plate sits 0.02 above the letters' origin, at the sign's scale
+const GATE_CAP_TOP = WALL_HEIGHT + 0.2
+const SIGN_HEIGHT = GATE_CAP_TOP + 0.005 + SIGN_HALF_HEIGHT - SIGN_PLATE_RISE
+const SIGN_OFFSET = 0.295 + SIGN_PLATE_BEHIND
+const SIGN_OFFSET_STACKED = 0.385 + SIGN_PLATE_BEHIND
 
 /*
   Two sounds the base makes, from two emitters moved to where the thing happens: the
@@ -2005,6 +2011,9 @@ export function setupPlots(): void {
           const largeurLigne = largeur3D(segs)
           const te = Transform.getMutableOrNull(v.enseigne)
           if (te !== null) te.scale = Vector3.create(Math.max(3.2, Math.min(7.4, largeurLigne + 0.9)), 1.28, 1)
+          // Against the merlons on one storey, in front of the next storey's jambs on more (see SIGN_OFFSET).
+          const tp = Transform.getMutableOrNull(v.plaque)
+          if (tp !== null) tp.position = Vector3.create(0, SIGN_HEIGHT, BASE_SIDE / 2 + (p.floors > 1 ? SIGN_OFFSET_STACKED : SIGN_OFFSET))
           // Rebuilt only when what it spells changes: a level-of-detail flip no longer touches it.
           const cle = `${p.ownerName}|${p.rebirths}|${p.ownerPresent}`
           if (cle !== v.vuEnseigne) {

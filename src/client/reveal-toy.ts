@@ -1,7 +1,7 @@
 import { engine, Entity, Transform, MeshRenderer, Material, MaterialTransparencyMode } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { itemFile, montable, demonter, monte, figerMonture } from './toy'
-import { itemColor, rarityOf, mutationDe } from '../shared/loot-table'
+import { itemColor, rarityOf, mutationDe, crate, mutation } from '../shared/loot-table'
 import { startGlitter, stopGlitter } from './vfx'
 
 /**
@@ -117,6 +117,12 @@ let teinteHex = '#ffffff'
 let mountedRarity = 0
 /** Whether the glitter was started for the piece now mounted: once per showing. */
 let glittering = false
+/** When the mounted model was first reported in, and how long its own landing pop lasts (toy.ts, 190 ms). */
+let readySince = 0
+const MODEL_POP_MS = 240
+/** The mounted model's size against a piece's: a crate is a metre cube, a piece a metre-tall figure. */
+let mountScale = 1
+const CRATE_SCALE = 0.55
 /** Last alpha written to each material, in sixty fourths: a material write is not a Transform. */
 let voileEcrit = -1
 let haloEcrit = -1
@@ -145,18 +151,44 @@ export function preparerRevealToy(code: number): void {
   // would set it to 'sort' and return, and the line below would then overwrite the handle:
   // the old holder would stay parented to the camera, at full size, for ever.
   retirer()
+  const e = holder()
+  montable(e, itemFile(code))
+  support = e
+  stage(itemColor(rarityOf(code), mutationDe(code)), rarityOf(code))
+}
+
+/**
+ * Mount a crate that just came to the player, on the same stage as a won piece
+ * (`crate-arrival.ts`): the belt's own crate model, smaller than a piece because a crate is a
+ * full metre cube where a piece is a figure. Its tier plays the part of the rarity, so a
+ * Legendary Box opens on the herald's flash.
+ */
+export function prepareCrateReveal(crateId: number): void {
+  retirer()
+  const e = holder()
+  montable(e, `crate-${crateId}.glb`)
+  support = e
+  mountScale = CRATE_SCALE
+  const c = crate(crateId)
+  stage(c.theme >= 0 ? mutation(c.theme).color : c.color, c.tier)
+}
+
+/** The holder: hidden, half a metre behind where it will stand, on the camera. */
+function holder(): Entity {
   const e = engine.addEntity()
   Transform.create(e, {
     parent: engine.CameraEntity,
     position: Vector3.create(0, 0, DIST + 0.4),
     scale: Vector3.Zero()
   })
-  montable(e, itemFile(code))
-  support = e
+  return e
+}
 
-  teinteHex = itemColor(rarityOf(code), mutationDe(code))
+/** The colour and the ladder step of what is mounted, then the scrim and the glow behind it. */
+function stage(hex: string, rung: number): void {
+  teinteHex = hex
   teinte = Color3.fromHexString(teinteHex)
-  mountedRarity = rarityOf(code)
+  mountedRarity = rung
 
   // The scrim: full size from the first frame, never scaled, only faded. Its edges live
   // outside the field of view and must stay there, or the reveal shows its own frame.
@@ -186,6 +218,7 @@ export function preparerRevealToy(code: number): void {
   phase = 'vide'
   angle = 0
   fige = false
+  readySince = 0
   shownAt = 0
 }
 
@@ -237,6 +270,7 @@ function retirer(): void {
     demonter(support)
     engine.removeEntity(support)
   }
+  mountScale = 1
   if (voile !== null) engine.removeEntity(voile)
   if (halo !== null) engine.removeEntity(halo)
   support = null
@@ -294,13 +328,22 @@ export function setupRevealToy(): void {
     // The piece shows as soon as its model is in; the distance bends to keep it on the map.
     const tenue = distanceTenue()
     const pret = monte(support) && tenue > 0
-    if (pret && !fige) { figerMonture(support); fige = true }
+    /*
+      A model that lands gets its own pop, a scale tween from nothing (toy.ts). The strip turns
+      for seconds, so a won piece has long finished it when it shows; a crate that arrives is
+      mounted and shown in the same frame, and freezing it at the tween's first frame left the
+      renderer holding it at nothing: the stage showed its glow around an empty middle (seen in
+      the Explorer, 13 Dec 2026). So the freeze waits for the pop to be over.
+    */
+    if (pret && readySince === 0) readySince = Date.now()
+    if (pret && !fige && Date.now() - readySince >= MODEL_POP_MS) { figerMonture(support); fige = true }
     const age = Date.now() - debut
     const th = halo === null ? null : Transform.getMutableOrNull(halo)
 
     const poser = (k: number): void => {
       const cible = tenue > 0 ? tenue : DIST
-      t.scale = Vector3.create(HAUTEUR * k, HAUTEUR * k, HAUTEUR * k)
+      const h = HAUTEUR * mountScale * k
+      t.scale = Vector3.create(h, h, h)
       t.position = Vector3.create(0, 0, (cible + 0.4) + (cible - (cible + 0.4)) * Math.min(1, k))
       // The room goes dark FIRST and comes back last: the light, then the piece.
       ecrireVoile(Math.min(1, k * 2.2))

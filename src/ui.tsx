@@ -30,6 +30,7 @@ import { fuserInReach, agirSurFuser } from './client/fusion'
 import { shopInReach, openShop } from './client/merchant'
 import { boxView, openBestCrate, peutOuvrirIci, maBasePleine, frapper, REEL_WIN, revealHold } from './client/box'
 import { revealToyView } from './client/reveal-toy'
+import { arrivalView, tickArrival, arrivalBump, arrivalJustLanded, cratesInFlight, ARRIVAL_HOLD_MS, ARRIVAL_FLY_MS, ARRIVAL_FALLBACK_MS } from './client/crate-arrival'
 
 import { IndexContent, indexView, HAUTEUR_INDEX } from './client/index-ui'
 import { ShopContent, shopView, HAUTEUR_SHOP } from './client/shop-ui'
@@ -1073,7 +1074,7 @@ const PadControls = () => {
           presseePar={tirDesktop}
           frames={!combatView.aiming && peutConstruireIci(a) ? posesDe(a.icon) : undefined}
           pulse={!combatView.aiming && attendu(a.id) && peutConstruireIci(a)}
-          bump={a.id === 'ouvrir-caisse' ? claimLandingBump() : 1}
+          bump={a.id === 'ouvrir-caisse' ? Math.max(claimLandingBump(), arrivalBump()) : 1}
           periodMs={cadenceDe(a.id)} touche={touche('E')}
           amount={combatView.aiming ? undefined : a.amount} />
       ) : (
@@ -1391,8 +1392,10 @@ function choisirAction(): { id: string; label: string; action: () => void; icon?
     (proprietaire, 1 Sep). Se tenir face a un socle precis est un acte delibere, il gagne.
   */
   if (pad !== null && pad.mine) return { id: 'ramasser', label: `PICK UP ${pad.nom}`, icon: ico('pickup'), action: () => agirSurPad(pad) }
-  if (boxView.stock.length > 0 && peutOuvrirIci()) {
-    return { id: 'ouvrir-caisse', label: `OPEN ${boxView.stock.length}`, icon: ico('crate'), action: openBestCrate }
+  if (shownCrates() > 0 && peutOuvrirIci()) {
+    // The count rides the disc on the plate the collect disc carries its sum on: the number a
+    // landing crate raises (crate-arrival.ts) has to be on the control it lands on.
+    return { id: 'ouvrir-caisse', label: `OPEN ${shownCrates()}`, icon: ico('crate'), action: openBestCrate, amount: `${shownCrates()}` }
   }
   /*
     No purchase past this point, and that is the whole rule.
@@ -1561,6 +1564,16 @@ function barre(): string {
  * marge de un pour cent absorbe le decalage entre la derniere poussee du serveur et l'image
  * en cours, sinon le mot FULL clignoterait a chaque seconde entiere.
  */
+/** The crates the counters show: the stock less the ones still on their way to the counter (crate-arrival.ts). */
+function shownCrates(): number {
+  return Math.max(0, boxView.stock.length - cratesInFlight())
+}
+
+function boxesWaiting(): string {
+  const n = shownCrates()
+  return `${n} box${n > 1 ? 'es' : ''} waiting at your base`
+}
+
 function cagnottePleine(): boolean {
   const plafond = theftView.income * PENDING_CAP_S
   return plafond > 0 && theftView.pending >= plafond * 0.99
@@ -1568,6 +1581,8 @@ function cagnottePleine(): boolean {
 
 function hint(): string {
   if (slotView.active && !slotView.valid) return slotView.reason
+  // A crate that came on its own has just landed here: this line is where it went (crate-arrival.ts).
+  if (arrivalJustLanded() && shownCrates() > 0 && !peutOuvrirIci()) return boxesWaiting()
   // Their own piece in hand and no pedestal for it: the ways out, which the pad alone does not
   // spell out. A stolen piece says it on its own plate, further up.
   if (verb.id === 'swap-item' && !carryView.vole) {
@@ -1582,9 +1597,7 @@ function hint(): string {
   // At home, shelves full, a box waiting: the sale starts by taking a piece in hand, which nothing said.
   if (boxView.stock.length > 0 && carryView.code < 0 && peutOuvrirIci() && maBasePleine()) return 'base full: sell a piece at its stand'
   // Actionable: it says go home, and the crates are not doing anything until you do.
-  if (boxView.stock.length > 0 && !peutOuvrirIci()) {
-    return `${boxView.stock.length} box${boxView.stock.length > 1 ? 'es' : ''} waiting at your base`
-  }
+  if (shownCrates() > 0 && !peutOuvrirIci()) return boxesWaiting()
   // Time-critical, and said from the owner's side: what they own here is a protection, and
   // "base locked" describes the mechanism while reading like a fault on your own screen.
   if (theftView.rechargeSec > 0) return `shield ready in ${theftView.rechargeSec}s`
@@ -2077,6 +2090,111 @@ function CrateReveal(): ReactEcs.JSX.Element {
   )
 }
 
+/**
+ * Where a crate that came on its own lands (crate-arrival.ts): the OPEN disc at home, where it
+ * can be opened, and the bottom line that says how many boxes wait at the base anywhere else.
+ * In the root's own coordinates, from the top left.
+ */
+function arrivalTarget(): { x: number; y: number } {
+  if (peutOuvrirIci()) {
+    const k = phone() ? 1 : DESKTOP_PAD_SCALE
+    const bigDisc = arcPour(k).gros
+    const right = phone() ? THUMB.right : DESKTOP_PAD_RIGHT
+    const bottom = phone() ? THUMB.bottom : DESKTOP_PAD_BOTTOM
+    return { x: active.w - right - bigDisc / 2, y: active.h - bottom - bigDisc / 2 }
+  }
+  return { x: active.w / 2, y: active.h - BAND.bottom - 30 }
+}
+
+/**
+ * A crate that came without a press, on the roulette's stage and then on its way.
+ *
+ * The 3D crate, the room's darkness and the glow are drawn by `reveal-toy.ts`; this draws what
+ * the interface owns: the name and the reason under the crate, a picture standing in while the
+ * model loads (the roulette's own rule: plainer than intended, never an empty frame), and the
+ * flight to the control, the HUD's crate picture on a curve, swelling a little as it leaves and
+ * shrinking into its target, the way a claimed crate already travels (quests-ui.tsx).
+ */
+function CrateArrival(): ReactEcs.JSX.Element | null {
+  const c = arrivalView.current
+  if (c === null) return null
+  const t = Date.now() - c.at
+  const b = crate(c.crateId)
+  const hex = b.theme >= 0 ? mutation(b.theme).color : b.color
+  const tint = Color4.fromHexString(lisible(hex) + 'ff')
+  const cx = active.w / 2
+  const cy = active.h / 2
+
+  if (t >= ARRIVAL_HOLD_MS) {
+    const k = clamp01((t - ARRIVAL_HOLD_MS) / ARRIVAL_FLY_MS)
+    const target = arrivalTarget()
+    // One quadratic curve: up and toward the target first, then down into it.
+    const mx = cx + (target.x - cx) * 0.35
+    const my = Math.min(cy, target.y) - active.h * 0.14
+    const a = (1 - k) * (1 - k), m = 2 * (1 - k) * k, z = k * k
+    const x = a * cx + m * mx + z * target.x
+    const y = a * cy + m * my + z * target.y
+    const startSize = active.h * 0.24
+    const endSize = active.h * 0.06
+    const swell = k < 0.25 ? 1 + 0.3 * (k / 0.25) : 1.3 - 0.3 * ((k - 0.25) / 0.75)
+    const s = Math.round((startSize + (endSize - startSize) * k) * swell)
+    const alpha = Math.min(clamp01(k / 0.12), k < 0.85 ? 1 : 1 - (k - 0.85) / 0.15)
+    return (
+      <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 } }}>
+        <UiEntity
+          uiTransform={{ width: s, height: s, positionType: 'absolute', position: { left: Math.round(x - s / 2), top: Math.round(y - s / 2) }, opacity: alpha }}
+          uiBackground={{ texture: { src: 'assets/ui/ui-crate.png' }, textureMode: 'stretch' }} />
+      </UiEntity>
+    )
+  }
+
+  const fadeOut = clamp01((ARRIVAL_HOLD_MS - t) / 160)
+  const namePop = easeOutBack(clamp01((t - 120) / 260))
+  const reasonPop = easeOutBack(clamp01((t - 260) / 260))
+  /*
+    The flat crate stands in only when the 3D one has not come: a model takes a few frames to
+    show even from the cache, and drawing the stand-in from the first frame flashed an orange
+    crate over the blue one (seen in the Explorer, 13 Dec 2026).
+  */
+  const model3D = revealToyView.visible || t < ARRIVAL_FALLBACK_MS
+  const pop = easeOutBack(clamp01((t - ARRIVAL_FALLBACK_MS) / 320))
+  const iconSize = Math.round(active.h * 0.30 * pop)
+  const burstSize = Math.round(active.h * 0.62 * pop)
+  const flash = Math.max(0, 1 - t / 900)
+  return (
+    <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 } }}>
+      {!model3D && (
+        <UiEntity
+          uiTransform={{ width: '150%', height: '150%', positionType: 'absolute', position: { left: '-25%', top: '-25%' } }}
+          uiBackground={{ color: Color4.create(0, 0, 0, 0.6 * clamp01(t / 180) * fadeOut) }} />
+      )}
+      {!model3D && flash > 0 && (
+        <UiEntity
+          uiTransform={{ width: burstSize, height: burstSize, positionType: 'absolute', position: { left: Math.round(cx - burstSize / 2), top: Math.round(cy - burstSize / 2) }, opacity: flash * 0.9 * fadeOut }}
+          uiBackground={{ texture: { src: 'assets/ui/burst.png' }, textureMode: 'stretch', color: tint }} />
+      )}
+      {!model3D && (
+        <UiEntity
+          uiTransform={{ width: iconSize, height: iconSize, positionType: 'absolute', position: { left: Math.round(cx - iconSize / 2), top: Math.round(cy - iconSize / 2) }, opacity: fadeOut }}
+          uiBackground={{ texture: { src: 'assets/ui/ui-crate.png' }, textureMode: 'stretch' }} />
+      )}
+      <UiEntity
+        uiTransform={{
+          width: '100%', height: 100, positionType: 'absolute', position: { left: 0, top: Math.round(cy + active.h * 0.30) },
+          flexDirection: 'column', alignItems: 'center', opacity: fadeOut
+        }}>
+        <UiEntity uiTransform={{ height: 52, opacity: clamp01(namePop) }}>
+          <Label value={b.name.toUpperCase()} fontSize={Math.round(TYPE.title * (0.82 + 0.18 * clamp01(namePop)))}
+            textWrap="nowrap" textAlign="middle-center" color={tint} uiTransform={{ height: 52 }} />
+        </UiEntity>
+        <UiEntity uiTransform={{ height: 40, opacity: clamp01(reasonPop) }}>
+          <Label value={c.reason} fontSize={TYPE.body} textWrap="nowrap" textAlign="middle-center" color={C.name} uiTransform={{ height: 40 }} />
+        </UiEntity>
+      </UiEntity>
+    </UiEntity>
+  )
+}
+
 
 const uiComponent = () => {
   applyUiProbe()
@@ -2099,6 +2217,8 @@ const uiComponent = () => {
   // 581 point 1 the empty root left them out, and the HUD asked for all of them in its first
   // frame (empty discs, glyph-less counter on a cold load: audit, 11 Sep).
   if (chargement) return <UiEntity uiTransform={{ width: '100%', height: '100%' }}><Prechauffe /></UiEntity>
+  // A crate that came on its own waits for a free screen, and gives the stage up to the roulette.
+  tickArrival(hud() && !modale(), boxView.roule || boxView.resultat >= 0)
   /*
     The top band, resolved once per frame, in priority order.
 
@@ -2770,6 +2890,7 @@ const uiComponent = () => {
       drawn, out of the thirty-four in the strip.
     */}
     {hud() && (boxView.roule || boxView.resultat >= 0) && CrateReveal()}
+    {hud() && CrateArrival()}
 
 
 
@@ -3016,7 +3137,7 @@ const uiComponent = () => {
             borderWidth: 2, borderColor: C.bonus, borderRadius: RAD.card
           }}
         >
-          <Label value={hint()} fontSize={TYPE.label} color={C.bonus} textWrap="nowrap" />
+          <Label value={hint()} fontSize={Math.round(TYPE.label * (arrivalJustLanded() ? arrivalBump() : 1))} color={C.bonus} textWrap="nowrap" />
         </UiEntity>
       </Centre>
     )}
