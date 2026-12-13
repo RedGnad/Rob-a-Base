@@ -107,6 +107,8 @@ let support: Entity | null = null
 let voile: Entity | null = null
 let halo: Entity | null = null
 let phase: 'vide' | 'entre' | 'tient' | 'sort' = 'vide'
+/** Whether anything is on the stage, coming, held or leaving: the held gun steps aside for it (combat.ts). */
+export function revealStageInUse(): boolean { return phase !== 'vide' }
 let debut = 0
 let angle = 0
 let fige = false

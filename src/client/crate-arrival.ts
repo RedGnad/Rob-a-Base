@@ -40,7 +40,7 @@ const GAP_MS = 400
 /** More than this waiting is a burst nobody needs to watch one by one: the rest land silently. */
 const QUEUE_MAX = 4
 
-type Arrival = { crateId: number; reason: string; sound: string }
+type Arrival = { crateId: number; reason: string; sound: string; notBefore: number }
 
 export const arrivalView = {
   current: null as (Arrival & { at: number; closed: boolean }) | null,
@@ -49,9 +49,9 @@ export const arrivalView = {
 const queue: Arrival[] = []
 
 /** A crate has come to the player: show it as soon as the screen is free. */
-export function crateArrives(crateId: number, reason: string, sound = 'reward.wav'): void {
+export function crateArrives(crateId: number, reason: string, sound = 'reward.wav', delayMs = 0): void {
   if (queue.length >= QUEUE_MAX) return
-  queue.push({ crateId, reason, sound })
+  queue.push({ crateId, reason, sound, notBefore: Date.now() + delayMs })
 }
 
 /**
@@ -75,6 +75,8 @@ export function tickArrival(free: boolean, rouletteRunning: boolean): void {
   }
   if (!free || rouletteRunning || queue.length === 0) return
   if (now - arrivalView.landedAt < GAP_MS) return
+  // A crate won at a moment of its own (the boss's fall) waits for that moment to play out.
+  if (queue[0].notBefore > now) return
   const a = queue.shift()
   if (a === undefined) return
   arrivalView.current = { ...a, at: now, closed: false }

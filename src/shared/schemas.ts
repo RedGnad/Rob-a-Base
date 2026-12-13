@@ -1575,6 +1575,13 @@ export const RAID_SWIPE_CAP_S = 120
 export const RAID_RAIN_S = RAID_SWIPE_CAP_S
 /** The Legendary crate, to whoever dealt the most. */
 export const RAID_REWARD_CRATE = 7
+/**
+ * The share of the boss's life a player must deal to take a crate when it falls (founder,
+ * 13 Dec 2026, from the genre: Guild Wars 2 rewards everyone who took part, against the
+ * first-hit "kill stealing" of other games; Blox Fruits asks a tenth of its Dough King's life
+ * for its Red Key). The top dealer always takes one, so a crowd of small hitters still pays.
+ */
+export const RAID_CRATE_SHARE = 0.1
 
 export const BEAT_MS = 2000
 export const BEAT_DEAD_AFTER_MS = BEAT_MS * 3

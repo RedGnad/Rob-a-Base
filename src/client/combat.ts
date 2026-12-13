@@ -21,6 +21,7 @@ import { flashDamage, floatAmount, playHurt } from './juice'
 import { setAiming, setArmeIcone } from './locomotion'
 import { TOAST, FORCE_MOBILE_LAYOUT } from './theme'
 import { puff } from './impact'
+import { revealStageInUse } from './reveal-toy'
 
 /**
  * The pistol, client side.
@@ -213,6 +214,19 @@ let rafaleJusqua = 0
 let dernierRecensement = 0
 let targetName = ''
 let cbtTargetAddr = ''
+/**
+ * Where a shot at the reticle's target lands: a player's chest, the boss's body. The hit is
+ * settled flat (the shot sends a point on the ground plane), so the drawn round used to follow
+ * the camera's own pitch and could sail over the head of the player it hit (founder, 13 Dec
+ * 2026: "toucher et voir la boule passer au dessus de lui"). It now flies to the body it hit.
+ */
+let cibleAt: Vector3 | null = null
+/** A player's Transform sits at their feet (carry.ts, read in the Explorer, 2 Nov); the chest is this far up. */
+const TARGET_CHEST_Y = 1.2
+/** The boss's body, above its ground point (its root floats HEIGHT = 1.7 over the floor, client/raid.ts). */
+const BOSS_BODY_Y = 1.6
+/** The round bursts on the near face of the body, not at its centre. */
+const TARGET_FACE_M = 0.35
 let recul = 0
 let hitmark = 0 as unknown as Entity
 let emetteurDraw: Entity | null = null
@@ -392,6 +406,20 @@ export function setupCombat(): void {
   Transform.create(ancre, { parent: engine.CameraEntity, position: VIEW_POS, rotation: VIEW_ROT })
   vue = construireArme(ancre, Vector3.Zero(), Quaternion.Identity(), 'shoot', false)
   montrer(vue, false)
+  /*
+    The gun steps aside while something is on the reveal stage (founder, 13 Dec 2026). The stage
+    hangs 1.15 m in front of the camera and the gun 0.52 m, so the gun in hand drew over the
+    middle of the boss's crate, which every winner is aiming at the moment it falls. Out of sight,
+    not holstered: the player is still aiming, and the gun is back when the stage clears.
+  */
+  let gunAside = false
+  engine.addSystem(() => {
+    const aside = revealStageInUse()
+    if (aside === gunAside) return
+    gunAside = aside
+    const ta = Transform.getMutableOrNull(ancre)
+    if (ta !== null) ta.scale = aside ? Vector3.Zero() : Vector3.One()
+  })
 
   /*
     The flash was a plain emissive sphere, then a smaller one; a ball is not what a gun
@@ -972,6 +1000,7 @@ export function holster(): void { degainer(false) }
 function viser(): void {
   combatView.targetName = ''
   combatView.targetDist = 0
+  cibleAt = null
   if (!combatView.aiming) { cbtTargetAddr = ''; return }
   const cam = Transform.getOrNull(engine.CameraEntity)
   const moiT = Transform.getOrNull(engine.PlayerEntity)
@@ -983,7 +1012,7 @@ function viser(): void {
   const ax = f.x / plat
   const az = f.z / plat
 
-  let best: { addr: string; d: number } | null = null
+  let best: { addr: string; d: number; at: Vector3 } | null = null
   for (const [ent, id] of engine.getEntitiesWith(PlayerIdentityData)) {
     const a = id.address?.toLowerCase()
     if (a === undefined || a === '' || a === moi) continue
@@ -994,7 +1023,7 @@ function viser(): void {
     const d = Math.sqrt(dx * dx + dz * dz)
     if (d > weaponReach() || d < 0.5) continue
     if (!inShotCone(d, (dx * ax + dz * az) / d)) continue
-    if (best === null || d < best.d) best = { addr: a, d }
+    if (best === null || d < best.d) best = { addr: a, d, at: Vector3.create(t.position.x, t.position.y + TARGET_CHEST_Y, t.position.z) }
   }
   // The raid boss is a target like any other, and the nearer one wins the reticle.
   if (raidView.active) {
@@ -1007,6 +1036,7 @@ function viser(): void {
       targetName = 'RAID BOSS'
       combatView.targetName = targetName
       combatView.targetDist = d
+      cibleAt = Vector3.create(raidView.x, BOSS_BODY_Y, raidView.z)
       return
     }
   }
@@ -1018,6 +1048,7 @@ function viser(): void {
   }
   combatView.targetName = targetName
   combatView.targetDist = best.d
+  cibleAt = best.at
 }
 
 /**
@@ -1092,14 +1123,20 @@ function tirer(now: number): boolean {
     const debut = anchor !== null
       ? Vector3.add(cam.position, Vector3.rotate(Vector3.add(anchor.position, BOUCHE), cam.rotation))
       : Vector3.create(cam.position.x + f.x * 0.7, cam.position.y - 0.12 + f.y * 0.7, cam.position.z + f.z * 0.7)
-    const trait = Vector3.subtract(fin, debut)
-    const portee = Vector3.length(trait)
-    if (portee > 0.01) {
-      const cible = combatView.aiming && combatView.targetDist > 0
-      // The reticle's distance is player-to-target on the ground; the muzzle sits ahead of
-      // the player and the burst belongs on the near face of the body, hence the trim.
-      const bout = cible ? Math.min(portee, Math.max(0.5, combatView.targetDist - 0.6)) : portee
-      lancerTraceur(debut, Vector3.scale(trait, 1 / portee), bout, cible, anchor !== null, FESTIVE)
+    const cible = combatView.aiming && combatView.targetDist > 0 && cibleAt !== null
+    if (cible && cibleAt !== null) {
+      // On the reticle's target: to the body it hit, its near face, whatever the camera's pitch.
+      const fx = debut.x - cibleAt.x, fz = debut.z - cibleAt.z
+      const fl = Math.max(0.001, Math.sqrt(fx * fx + fz * fz))
+      const face = Vector3.create(cibleAt.x + (fx / fl) * TARGET_FACE_M, cibleAt.y, cibleAt.z + (fz / fl) * TARGET_FACE_M)
+      const versCible = Vector3.subtract(face, debut)
+      const loin = Vector3.length(versCible)
+      if (loin > 0.3) lancerTraceur(debut, Vector3.scale(versCible, 1 / loin), loin, true, anchor !== null, FESTIVE)
+    } else {
+      // A miss flies down the line of sight and dies at range, so the miss still shows.
+      const trait = Vector3.subtract(fin, debut)
+      const portee = Vector3.length(trait)
+      if (portee > 0.01) lancerTraceur(debut, Vector3.scale(trait, 1 / portee), portee, false, anchor !== null, FESTIVE)
     }
   }
   if (vue !== null) {

@@ -98,6 +98,8 @@ const HIT_REACT_MS = 580
 /** A hit replays the flinch at most this often, or a stream of shots would freeze it in one. */
 const HIT_REACT_EVERY_MS = 2_000
 const DEATH_MODEL_MS = 800
+/** The beat between the boss's burst and the crate it leaves (`raidWon`). */
+const AFTER_BURST_MS = 500
 /** Over the toy's ball, or over the monster's head (about 1.9 m above its middle at MODEL_SCALE). */
 const LABELS_TOY = { title: 2.6, gauge: 2.2, line: 1.85 }
 /*
@@ -210,6 +212,15 @@ export function setupRaid(): void {
   Transform.create(barLabel, { parent: root, position: Vector3.create(0, 1.85, 0), scale: Vector3.create(0.5, 0.5, 0.5) })
   Billboard.create(barLabel, { billboardMode: BillboardMode.BM_Y })
   TextShape.create(barLabel, { text: '', fontSize: 2.6, textColor: Color4.White(), ...LISIBLE_3D })
+  /*
+    The player's own share of the life, under that line (founder, 13 Dec 2026). Testers read the
+    shared bar as a bar of their own, because nothing showed their hits adding to everyone's.
+    Guild Wars 2 shows a player their own damage and nobody else's; this is the same, as a
+    share, in the gold of the HUD's numbers. A child of the line, so it turns with it.
+  */
+  const youLabel = engine.addEntity()
+  Transform.create(youLabel, { parent: barLabel, position: Vector3.create(0, -0.7, 0) })
+  TextShape.create(youLabel, { text: '', fontSize: 2.6, textColor: Color4.fromHexString('#ffd166ff'), ...LISIBLE_3D })
 
   /*
     The slam's warning on the floor: the disc it will land on, and a second disc filling it from
@@ -353,7 +364,19 @@ export function setupRaid(): void {
       the interface stays quiet.
     */
   })
-  room.onMessage('raidWon', (d) => { crateArrives(d.crate, 'BOSS DOWN  ·  TOP DAMAGE') })
+  /** This player's whole-percent share of the current boss's life, -1 before their first hit. */
+  let myShare = -1
+  let youText = ''
+  room.onMessage('raidShare', (d) => { myShare = d.pct })
+  /*
+    The crate waits for the kill (founder, 13 Dec 2026: "l'animation se declenche un petit peu
+    trop tot"). It came a third of a second after the last shot, over the boss's fall, which is
+    the biggest moment of a session: the stop, the death, the burst. It now comes after the
+    burst and a beat, the way the reward rain is meant to follow as a beat of its own.
+  */
+  room.onMessage('raidWon', (d) => {
+    crateArrives(d.crate, `BOSS DOWN  ·  YOU ${d.pct}%`, 'reward.wav', STOP_MS + DEATH_MODEL_MS + AFTER_BURST_MS)
+  })
   room.onMessage('raidOver', (d) => {
     pushToFeed(d.slain ? `${d.winner} slew the boss` : 'the boss left')
   })
@@ -417,6 +440,13 @@ export function setupRaid(): void {
     const now = Date.now()
     if (r === null) { raidView.active = false; return }
     raidView.active = r.active
+    if (!r.active) myShare = -1
+    const you = myShare < 0 ? '' : `YOU ${myShare < 1 ? '<1' : myShare}%`
+    if (you !== youText) {
+      youText = you
+      const ty = TextShape.getMutableOrNull(youLabel)
+      if (ty !== null) ty.text = you
+    }
     raidView.leftS = r.active ? Math.max(0, Math.ceil((r.untilMs - now) / 1000)) : 0
     raidView.nextS = !r.active && r.nextMs > now ? Math.ceil((r.nextMs - now) / 1000) : 0
     raidView.hp = r.hp

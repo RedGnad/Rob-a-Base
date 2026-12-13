@@ -152,7 +152,10 @@ export const MESSAGES = {
   raidSwipe: Schemas.Map({ lost: Schemas.Int64 }),
   /** server -> everyone: the boss rears up where it stands and slams in `ms`; the client draws the disc filling. */
   raidWindup: Schemas.Map({ x: Schemas.Float, z: Schemas.Float, ms: Schemas.Int, rage: Schemas.Boolean }),
-  raidWon: Schemas.Map({ crate: Schemas.Int }),
+  /** server -> each player who dealt a tenth or more (and the top dealer): their crate and their whole-percent share of the life. */
+  raidWon: Schemas.Map({ crate: Schemas.Int, pct: Schemas.Int }),
+  /** server -> one hitter: their own whole-percent share of the boss's life, sent when it moves. */
+  raidShare: Schemas.Map({ pct: Schemas.Int }),
   raidOver: Schemas.Map({ winner: Schemas.String, slain: Schemas.Boolean }),
   /** What a rush hands to whoever is present when it opens: a crate, and the toy that gained a trait, or -1. */
   rushGift: Schemas.Map({ crateTier: Schemas.Int, code: Schemas.Int, grand: Schemas.Boolean, name: Schemas.String }),

@@ -5,7 +5,7 @@ import {
   Raid, Event, RAID_ENABLED, RAID_MINUTES, RAID_MS, RAID_POS, RAID_RADIUS,
   RAID_HP_BASE, RAID_HP_PER_PLAYER, RAID_SWIPE_RANGE, RAID_SWIPE_SHARE, RAID_HIT_RANGE,
   RAID_SLAM_HIT, RAID_WINDUP_MS, RAID_SLAM_GAP_MS, RAID_RAGE_AT, RAID_RAGE_SPEED, RAID_RAGE_WINDUP_MS, RAID_RAGE_GAP_MS, RAID_PROBE,
-  RAID_SWIPE_CAP_S, RAID_RAIN_S, RAID_REWARD_CRATE, RAID_SPAWN_MARGIN, RAID_AGGRO_RANGE, RAID_SPEED, RAID_TURN, RAID_STANDOFF, RAID_THREAT_SWITCH,
+  RAID_SWIPE_CAP_S, RAID_RAIN_S, RAID_REWARD_CRATE, RAID_CRATE_SHARE, RAID_SPAWN_MARGIN, RAID_AGGRO_RANGE, RAID_SPEED, RAID_TURN, RAID_STANDOFF, RAID_THREAT_SWITCH,
   SCENE_SIDE, forceDuTir
 , RAID_DEAGGRO_RANGE, RAID_BORD, BASE_SIDE, PLINTH_SIDE, RAID_ROAM_RADIUS, RAID_ROAM_SPEED, RAID_ROAM_PAUSE_MS, RAID_ROAM_JITTER_MS} from '../shared/schemas'
 import { room } from '../shared/messages'
@@ -23,8 +23,8 @@ import { log } from './log'
  * same countdown; every weapon already in the game hurts it (the server resolves a shot
  * against the boss before it looks for a player); it swipes at whoever stands close, and a
  * swipe does what a bomb does, opens the hands, plus shakes a share of the purse onto the
- * floor where anybody can pick it up. Whoever dealt the most damage when it falls takes a
- * Legendary crate and a line on the board. In the reference the closest thing is the "Tung
+ * floor where anybody can pick it up. When it falls, everyone who dealt a tenth of its life
+ * takes a crate (`RAID_CRATE_SHARE`), and whoever dealt the most a line on the board. In the reference the closest thing is the "Tung
  * Tung Attack" event, a hostile boss whose brood attacks players; the reward for the kill is
  * ours. Behind `RAID_ENABLED`, added last on the tester's call (28 Aug), time-boxed.
  */
@@ -32,6 +32,8 @@ import { log } from './log'
 type Entity = ReturnType<typeof engine.addEntity>
 let boss: Entity | null = null
 let degats = new Map<string, number>()
+/** The whole percent each hitter was last told they had dealt (`raidShare`). */
+let sentPct = new Map<string, number>()
 let prochain = 0
 let debut = 0
 
@@ -148,6 +150,13 @@ export function raidHit(a: string, from: Vector3, vise: { x: number; z: number }
   m.hitAtMs = Date.now()
   degats.set(a, (degats.get(a) ?? 0) + degat)
   m.topName = meneur()?.name ?? ''
+  // The hitter's own share, to them alone, when its whole percent moves: client/raid.ts writes it
+  // under the bar, the way Guild Wars 2 shows a player their own damage and nobody else's.
+  const pct = Math.floor((100 * (degats.get(a) ?? 0)) / Math.max(1, m.hpMax))
+  if (sentPct.get(a) !== pct) {
+    sentPct.set(a, pct)
+    void room.send('raidShare', { pct }, { to: [a] })
+  }
   // Threat: whoever has hurt it most is who it hunts, once they are clearly ahead.
   if (targetAddr !== a) {
     const mine = degats.get(a) ?? 0
@@ -171,6 +180,7 @@ function openRaid(now: number, endMs?: number): void {
   if (m === null) return
   const ici = presents().size
   degats = new Map()
+  sentPct = new Map()
   debut = now
   slamAt = 0
   // It lands first (the client drops it from the sky), and only then looks for someone to slam.
@@ -216,7 +226,7 @@ function closeRaid(slain: boolean): void {
     /*
       The corpse rains coins, and the rain is for the crowd.
 
-      The crate goes to whoever dealt the most; that is the trophy. The coins on the floor
+      The crates go to whoever dealt a tenth or more, the board line to the top. The coins on the floor
       are the party: one drop per damage dealer, scaled to THEIR income (`RAID_RAIN_S` of it,
       so it matters to the rich and to the new alike), scattered in a ring around where the
       boss fell, and anyone may scoop anyone's pile. Same drop machinery as the swipe, so the
@@ -267,15 +277,27 @@ function closeRaid(slain: boolean): void {
         est restee sur l'ancienne valeur, et elle mentait au joueur sur ce qu'il venait de gagner
         (trouve le 8 Sep en verifiant si un boss plus frequent gonflait les Legendary).
       */
-      const butin = crateDuButin(meilleureRarete(top.address))
-      addCrate(top.address, butin)
-      void room.send('inventory', { crates: cratesOf(top.address) }, { to: [top.address] })
-      void room.send('raidWon', { crate: butin }, { to: [top.address] })
+      /*
+        A crate for every player who took part, not for the top alone (founder, 13 Dec 2026).
+        With the top dealer the only winner, nobody else had a reason to watch the shared bar,
+        and testers read it as a bar of their own. Taking part is a tenth of the life
+        (`RAID_CRATE_SHARE`), so ten players at most; the top dealer always qualifies.
+      */
+      const hpMax = Math.max(1, m.hpMax)
+      let given = 0
+      for (const [addr, dealt] of degats) {
+        if (addr !== top.address && dealt < hpMax * RAID_CRATE_SHARE) continue
+        const butin = crateDuButin(meilleureRarete(addr))
+        addCrate(addr, butin)
+        void room.send('inventory', { crates: cratesOf(addr) }, { to: [addr] })
+        void room.send('raidWon', { crate: butin, pct: Math.min(100, Math.floor((100 * dealt) / hpMax)) }, { to: [addr] })
+        given += 1
+      }
       // Le code n'est PAS lu pour ce genre d'entree: le journal dit qui a tue le boss, pas ce
       // qu'il a gagne (voir `records.ts`), parce que le butin depend du palier du gagnant.
       noter('raid', top.name, '', encoder(4, 0))
       void room.send('raidOver', { winner: top.name, slain: true })
-      log(`raid: slain, ${top.name} takes the crate; ${degats.size} dealers rained on`)
+      log(`raid: slain, ${given} crate(s) for a tenth or more, top ${top.name}; ${degats.size} dealers rained on`)
       return
     }
   }
