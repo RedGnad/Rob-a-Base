@@ -1,9 +1,8 @@
 # Rob a Base - GDD & V0 / V1 Scope
 
-> Draft of 14 December 2026, to replace the text of the program's Google Doc once the founder approves it. Written for
-> build `398d` (live since 13 December 2026). Sections 0 to 8 describe the game as it runs today; sections 9 and 11 are
-> kept as they were written on 20 November 2026; section 12 is new. Source of each fact: the audit of 14 December
-> (`Master/data/rob-a-base-gdd-2026-12-14/releve.md`). Seasonal decorations and developer tools are left out on purpose.
+> Updated on 14 December 2026 for build `398d` (live since 13 December 2026). Sections 0 to 8 describe the game as it
+> runs today; sections 9 and 11 are kept as they were written on 20 November 2026; section 12 is new. Seasonal
+> decorations and developer tools are left out on purpose.
 
 | | |
 |---|---|
@@ -11,7 +10,7 @@
 | Deployment target | World `basewar.dcl.eth`, live |
 | Studio / team name | Red.G |
 | Date | 2026-12-14 (first written 2026-09-25) |
-| Contact (Discord + email) | Given in the program's copy of this document |
+| Contact (Discord + email) | Given to the program directly |
 
 ---
 
