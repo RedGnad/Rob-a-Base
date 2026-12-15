@@ -46,6 +46,7 @@ import { setupRescue } from './rescue'
 import { setupSecured } from './secured'
 import { setupPress } from './press'
 import { setupFestiveHat } from './festive-hat'
+import { setupGrandRush } from './grand-rush'
 import { setupImmunity } from './immunity'
 import { setupGains } from './gains'
 import { setupPotCoins } from './pot-coins'
@@ -180,6 +181,7 @@ export function startClient(): void {
   setupRescue()
   setupSecured()
   setupFestiveHat()
+  setupGrandRush()
   setupQuests()
   setupTutorial()
   setupStepCard()

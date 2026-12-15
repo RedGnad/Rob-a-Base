@@ -159,6 +159,16 @@ export const MESSAGES = {
   raidOver: Schemas.Map({ winner: Schemas.String, slain: Schemas.Boolean }),
   /** What a rush hands to whoever is present when it opens: a crate, and the toy that gained a trait, or -1. */
   rushGift: Schemas.Map({ crateTier: Schemas.Int, code: Schemas.Int, grand: Schemas.Boolean, name: Schemas.String }),
+  /**
+   * server -> one player, during the Grand Rush prize (shared/grand-rush.ts): their count of different
+   * bases, their place (0: not ranked), whether they can win, and whether a base has just counted.
+   */
+  rushScore: Schemas.Map({ bases: Schemas.Int, rank: Schemas.Int, canWin: Schemas.Boolean, gained: Schemas.Boolean }),
+  /** server -> each player present when the Grand Rush ends: the winners, and their own result. */
+  rushOver: Schemas.Map({
+    winners: Schemas.Array(Schemas.Map({ name: Schemas.String, bases: Schemas.Int, mana: Schemas.Int })),
+    bases: Schemas.Int, rank: Schemas.Int, mana: Schemas.Int, canWin: Schemas.Boolean
+  }),
   /** The caller's own hopper, and the code just made out of it, or -1. */
   fusionState: Schemas.Map({ codes: Schemas.Array(Schemas.Int), made: Schemas.Int }),
   fused: Schemas.Map({ byName: Schemas.String, rarity: Schemas.Int, mutation: Schemas.Int, code: Schemas.Int }),

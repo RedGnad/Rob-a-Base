@@ -9,6 +9,8 @@ import { Glyphs, glyphWidth } from './client/glyphs'
 import { FONT_FILES } from './client/font-metrics'
 import { PrestigePanel, prestigeView } from './client/prestige-ui'
 import { RestartPanel, restartView, closeRestart } from './client/restart'
+import { tickResults } from './client/grand-rush'
+import { GrandResults } from './client/grand-rush-ui'
 import { FusionPanel, fuserPanelView } from './client/fusion-ui'
 import { intentEnAttente } from './client/intent'
 import { strip, row, topBand, noticeBand, active, BAND, THUMB, STACK_GAP, clientEdges, decalageCentre, setReference, zoneEcran, zoneRenderer, MENU_W, MENU_PAD } from './client/layout'
@@ -23,7 +25,7 @@ import { loadingView } from './client/loading'
 import { setIconePrimaire, setReticuleClient, setMenuIcone, iconeArme } from './client/locomotion'
 import { theftView, lockBase, recover, doPrestige, collectPending, pendingShown, cancelSteal, alertesVisibles, feedLine, setHudVisible } from './client/theft'
 import { gearView, placeTrap } from './client/gear'
-import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCardVisible, rushInfo } from './client/events'
+import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCardVisible, rushInfo, rushPrize, RUSH_GAIN_MS } from './client/events'
 import { beltView, crateInReach, buyCrate } from './client/belt'
 import { convoyInReach, surencherir } from './client/convoy'
 import { fuserInReach, agirSurFuser } from './client/fusion'
@@ -2219,6 +2221,8 @@ const uiComponent = () => {
   if (chargement) return <UiEntity uiTransform={{ width: '100%', height: '100%' }}><Prechauffe /></UiEntity>
   // A crate that came on its own waits for a free screen, and gives the stage up to the roulette.
   tickArrival(hud() && !modale(), boxView.roule || boxView.resultat >= 0)
+  // The Grand Rush results wait for the same free screen, and for the roulette to be done.
+  tickResults(hud() && !modale() && !boxView.roule && boxView.resultat < 0)
   /*
     The top band, resolved once per frame, in priority order.
 
@@ -2579,6 +2583,11 @@ const uiComponent = () => {
       const fromTop = bandBottom + SOUS_LA_BANDE, fromRight = active.w / 2 - w / 2
       const top = Math.round(fromTop + (coinDroit(2) - fromTop) * e)
       const right = Math.round(fromRight + (rightCornerMargin() - fromRight) * e)
+      // A base has just counted for the Grand Rush prize: the chip's edge turns gold and "+1 BASE" rises beside it.
+      const gain = clamp01((Date.now() - rushPrize.gainedAt) / RUSH_GAIN_MS)
+      const gaining = rushPrize.gainedAt > 0 && gain < 1
+      const gainText = '+1 BASE'
+      const gainW = Math.round(largeurTexte(gainText, TYPE.label) + 16)
       /*
         LE HALO QUI RESPIRAIT EST RETIRE, ET LE SIGNIFIANT PASSE PAR LE BORD.
 
@@ -2615,7 +2624,7 @@ const uiComponent = () => {
           width: w, height: COIN_H[1], positionType: 'absolute',
           position: { top, right },
           flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-          borderWidth: 3, borderColor: Color4.fromHexString('#3f86d6ff'), borderRadius: RAD.card,
+          borderWidth: 3, borderColor: gaining ? C.money : Color4.fromHexString('#3f86d6ff'), borderRadius: RAD.card,
           pointerFilter: 'block'
         }}
         uiBackground={SKIN.panel}
@@ -2626,7 +2635,19 @@ const uiComponent = () => {
         <Label value={texte} fontSize={TYPE.caption}
           color={Color4.fromHexString(lisible(rushChip()?.color ?? '#ffffff') + 'ff')}
           uiTransform={{ height: COIN_H[1] }} textAlign="middle-center" textWrap="nowrap" />
-      </UiEntity>
+      </UiEntity>,
+      gaining ? (
+        <UiEntity key="rush-gain"
+          uiTransform={{
+            width: gainW, height: COIN_H[1], positionType: 'absolute',
+            position: { top: Math.round(top - 14 * gain), right: right + w + 10 },
+            opacity: gain < 0.7 ? 1 : 1 - (gain - 0.7) / 0.3, borderRadius: RAD.card
+          }}
+          uiBackground={SKIN.panel}>
+          <Label value={gainText} fontSize={TYPE.label} color={C.money}
+            uiTransform={{ width: gainW, height: COIN_H[1] }} textAlign="middle-center" textWrap="nowrap" />
+        </UiEntity>
+      ) : null
       ]
     })()}
 
@@ -2891,6 +2912,7 @@ const uiComponent = () => {
     */}
     {hud() && (boxView.roule || boxView.resultat >= 0) && CrateReveal()}
     {hud() && CrateArrival()}
+    {hud() && GrandResults()}
 
 
 
@@ -2992,9 +3014,12 @@ const uiComponent = () => {
           <UiEntity uiTransform={{ width: RUSH_CARD_W - 40 - 102, height: RUSH_CARD_H - 20, flexDirection: 'column', justifyContent: 'center' }}>
             <Label value={`${r.grand ? 'GRAND ' : ''}${r.name}`} fontSize={TYPE.label} color={teinte}
               uiTransform={{ width: '100%', height: 34 }} textAlign="middle-left" textWrap="nowrap" />
-            <Label value={`belt boxes drop ${r.toy} toys  ·  x${r.mult} income`} fontSize={TYPE.label} color={C.name}
+            {/* With a prize, the rule takes the second line and what the belt drops joins the third. A guest reads SIGN IN TO WIN there in place of the gift, which ran off the card (seen in the local preview, 15 Dec 2026). */}
+            <Label value={r.rule !== '' ? r.rule : `belt boxes drop ${r.toy} toys  ·  x${r.mult} income`} fontSize={TYPE.label} color={r.rule !== '' ? C.money : C.name}
               uiTransform={{ width: '100%', height: 34 }} textAlign="middle-left" textWrap="nowrap" />
-            <Label value={`${Math.floor(r.leftS / 60)}:${String(r.leftS % 60).padStart(2, '0')} left  ·  at the belt${r.grand ? '  ·  belt at double speed' : ''}${r.gift !== '' ? `  ·  ${r.gift}` : ''}`}
+            <Label value={r.rule !== ''
+              ? `${r.guest ? 'SIGN IN TO WIN  ·  ' : ''}${Math.floor(r.leftS / 60)}:${String(r.leftS % 60).padStart(2, '0')} left  ·  ${r.toy} toys x${r.mult}${r.gift !== '' && !r.guest ? `  ·  ${r.gift}` : ''}`
+              : `${Math.floor(r.leftS / 60)}:${String(r.leftS % 60).padStart(2, '0')} left  ·  at the belt${r.grand ? '  ·  belt at double speed' : ''}${r.gift !== '' ? `  ·  ${r.gift}` : ''}`}
               fontSize={TYPE.caption} color={C.dim}
               uiTransform={{ width: '100%', height: 28 }} textAlign="middle-left" textWrap="nowrap" />
           </UiEntity>

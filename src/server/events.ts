@@ -7,6 +7,8 @@ import { room } from '../shared/messages'
 import { setEventTheme } from './loot'
 import { presents, displayName, addCrate, cratesOf, marquerTrait } from './plots'
 import { noter } from './records'
+import { grandRushOpened, grandRushClosed } from './grand-rush'
+import { GRAND_PROBE, GRAND_PROBE_DELAY_MS, GRAND_PROBE_MS } from '../shared/grand-rush'
 import { log } from './log'
 
 /**
@@ -23,29 +25,29 @@ import { log } from './log'
  * thing, because a stale one from a dead server would be an event with no end.
  */
 
-let grandEnCours = false
+let grandRunning = false
 /** How many crates the belt should be putting out, relative to normal. */
-export function tempoDuTapis(): number { return grandEnCours ? GRAND_TEMPO : 1 }
+export function tempoDuTapis(): number { return grandRunning ? GRAND_TEMPO : 1 }
 
-function prochainGrand(apres: number): number {
-  const d = new Date(apres)
+function nextGrandAt(after: number): number {
+  const d = new Date(after)
   const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), GRAND_RUSH_UTC_HOUR, 0, 0, 0)
   // Today's slot while its window is still open, so a server booting at 20:01 for a 20:00 rush
   // opens it late rather than skipping to tomorrow.
-  return apres < t + GRAND_MS ? t : t + 86_400_000
+  return after < t + GRAND_MS ? t : t + 86_400_000
 }
 
 type Clock = ReturnType<typeof engine.addEntity>
 type Theme = typeof EVENT_THEMES[number]
 
-function ouvrir(clock: Clock, choix: Theme, dureeMs: number, grand: boolean, now: number): void {
+function open(clock: Clock, choix: Theme, dureeMs: number, grand: boolean, now: number): void {
   const ev = Event.getMutableOrNull(clock)
   if (ev === null) return
   ev.theme = choix.theme
   ev.untilMs = now + dureeMs
   ev.grand = grand
   setEventTheme(choix.theme)
-  grandEnCours = grand
+  grandRunning = grand
   const ici = presents()
   for (const a of ici) {
     // A Basic crate for the ordinary rush, the rush's own themed crate for the grand one.
@@ -57,6 +59,7 @@ function ouvrir(clock: Clock, choix: Theme, dureeMs: number, grand: boolean, now
     if (code !== null) noter('trait', displayName(a), choix.name, code)
   }
   log(`${grand ? 'GRAND ' : ''}event: ${choix.name} for ${Math.round(dureeMs / 60000)} min, ${ici.size} present and paid`)
+  if (grand) grandRushOpened(now)
 }
 
 export function startEvents(): void {
@@ -66,7 +69,8 @@ export function startEvents(): void {
   }
 
   const clock = engine.addEntity()
-  Event.create(clock, { theme: -1, untilMs: 0, grand: false, nextGrandMs: prochainGrand(Date.now()) })
+  // The probe (shared/grand-rush.ts) opens one a moment after the start, for a local run.
+  Event.create(clock, { theme: -1, untilMs: 0, grand: false, nextGrandMs: GRAND_PROBE ? Date.now() + GRAND_PROBE_DELAY_MS : nextGrandAt(Date.now()) })
   syncEntity(clock, [Event.componentId])
 
   // Exponential gaps around the mean: the next one is never quite predictable.
@@ -90,10 +94,11 @@ export function startEvents(): void {
       const ev = Event.getMutableOrNull(clock)
       if (ev !== null) {
         ev.theme = -1; ev.untilMs = 0
-        if (ev.grand) { ev.grand = false; ev.nextGrandMs = prochainGrand(now) }
+        if (ev.grand) { ev.grand = false; ev.nextGrandMs = nextGrandAt(now) }
       }
+      if (lu.grand) grandRushClosed(now)
       setEventTheme(-1)
-      grandEnCours = false
+      grandRunning = false
       prochain = now + prochainDelai()
       return
     }
@@ -108,12 +113,12 @@ export function startEvents(): void {
       if (now < lu.nextGrandMs + GRAND_MS) {
         // The theme walks the list a day at a time, so a regular knows what tonight brings.
         const jour = Math.floor(now / 86_400_000)
-        ouvrir(clock, EVENT_THEMES[jour % EVENT_THEMES.length], lu.nextGrandMs + GRAND_MS - now, true, now)
+        open(clock, EVENT_THEMES[jour % EVENT_THEMES.length], GRAND_PROBE ? GRAND_PROBE_MS : lu.nextGrandMs + GRAND_MS - now, true, now)
         return
       }
       // The whole window passed with no server up (nobody was here): tomorrow, then.
       const ev = Event.getMutableOrNull(clock)
-      if (ev !== null) ev.nextGrandMs = prochainGrand(now)
+      if (ev !== null) ev.nextGrandMs = nextGrandAt(now)
       return
     }
 
@@ -121,7 +126,7 @@ export function startEvents(): void {
     if (presents().size === 0) { prochain = now + 30_000; return }
     // Not on the doorstep of the grand one: two rushes back to back is one rush with a longer name.
     if (lu.nextGrandMs - now < EVENT_MS) { prochain = now + 30_000; return }
-    ouvrir(clock, EVENT_THEMES[Math.floor(Math.random() * EVENT_THEMES.length)], EVENT_MS, false, now)
+    open(clock, EVENT_THEMES[Math.floor(Math.random() * EVENT_THEMES.length)], EVENT_MS, false, now)
   })
 
   log('events ready')

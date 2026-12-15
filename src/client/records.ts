@@ -1,7 +1,8 @@
 import { engine, Transform, MeshRenderer, Material, TextShape, TextAlignMode, Entity, Billboard, BillboardMode } from '@dcl/sdk/ecs'
 import { getPlayer } from '@dcl/sdk/players'
 import { Vector3, Color4, Color3, Quaternion } from '@dcl/sdk/math'
-import { Records, Festive, CENTER, BELT_HEIGHT } from '../shared/schemas'
+import { Records, Festive, GrandRush, CENTER, BELT_HEIGHT, GRAND_RUSH_UTC_HOUR } from '../shared/schemas'
+import { GRAND_PRIZE_ON, GRAND_PRIZE_TOTAL, GRAND_PRIZE_FLOOR } from '../shared/grand-rush'
 import { FESTIVE_MISSION, FESTIVE_THEFTS, FESTIVE_BASES } from '../shared/festive'
 import { formatIncome, nomDuCode } from '../shared/loot-table'
 import { TOY, plastic, plasticDe, montable, sansOmbre } from './toy'
@@ -267,6 +268,65 @@ function refreshFestiveStrip(): void {
   if (t !== null) t.text = line
 }
 
+/*
+  The Grand Rush prize strip, on top of everything else, while the prize is on (shared/grand-rush.ts).
+
+  A dated event is an appointment, and an appointment nobody can read is kept by nobody: the hour
+  and the sum stand here all day, on the one object every base looks at, with the names of the last
+  winners under them. During the rush the same two lines turn into the rule and the ranking as it
+  moves. In the world and not on the screen, for the same reason as the festive strip.
+*/
+const PRIZE_H = 1.3
+const PRIZE_LINE = 0.56
+const PRIZE_NAME = 10
+const BOARD_Y = BELT_HEIGHT + HAUTEUR / 2 + 3.1
+const PRIZE_Y = HAUTEUR / 2 + 0.25 + (FESTIVE_MISSION ? STRIP_H : 0) + PRIZE_H / 2
+/** The top of the board with its strips, in the world: what stands over it starts here (client/grand-rush.ts). */
+export const RECORDS_TOP_Y = BOARD_Y + HAUTEUR / 2 + 0.25 + (FESTIVE_MISSION ? STRIP_H : 0) + (GRAND_PRIZE_ON ? PRIZE_H : 0)
+let prizeHead: Entity | null = null
+let prizeLine: Entity | null = null
+let prizeShown = ''
+const shortName = (n: string): string => (n.length > PRIZE_NAME ? n.slice(0, PRIZE_NAME - 1) + '…' : n)
+
+function prizeStrip(racine: Entity): void {
+  const plate = engine.addEntity()
+  Transform.create(plate, { parent: racine, position: Vector3.create(0, PRIZE_Y, 0), scale: Vector3.create(LARGEUR + 0.5, PRIZE_H, 0.12) })
+  MeshRenderer.setBox(plate)
+  Material.setPbrMaterial(plate, { ...plastic('#1b2f6b'), castShadows: false })
+  const pivot = engine.addEntity()
+  Transform.create(pivot, { parent: racine, position: Vector3.create(0, PRIZE_Y, 0) })
+  prizeHead = texte(pivot, -LARGEUR / 2 + MARGE, PRIZE_LINE / 2, 3.2, '#ffd447', TextAlignMode.TAM_MIDDLE_LEFT)
+  entete(pivot, LARGEUR / 2 - MARGE, PRIZE_LINE / 2, 3.2, '#ffd447', TextAlignMode.TAM_MIDDLE_RIGHT, `TOP 3 SHARE ${GRAND_PRIZE_TOTAL} MANA`)
+  prizeLine = texte(pivot, -LARGEUR / 2 + MARGE, -PRIZE_LINE / 2, 3.0, '#ffffff', TextAlignMode.TAM_MIDDLE_LEFT)
+}
+function refreshPrizeStrip(): void {
+  if (prizeHead === null || prizeLine === null) return
+  let g: ReturnType<typeof GrandRush.get> | null = null
+  for (const [, v] of engine.getEntitiesWith(GrandRush)) g = v
+  const hour = `${String(GRAND_RUSH_UTC_HOUR).padStart(2, '0')}:00 UTC`
+  let head = `GRAND RUSH  ·  EVERY DAY ${hour}`
+  let line = ''
+  if (g !== null && g.running) {
+    head = 'GRAND RUSH  ·  LIVE  ·  ROB DIFFERENT BASES'
+    line = g.top.length === 0
+      ? 'NOBODY HAS ROBBED A BASE YET'
+      : g.top.map((e, i) => `${i + 1}. ${shortName(e.name)}  ${e.bases}`).join('   ·   ')
+  } else if (g !== null && g.winnersAt > 0) {
+    line = g.winners.length === 0
+      ? `LAST RUSH: NOBODY REACHED ${GRAND_PRIZE_FLOOR} BASES`
+      : `LAST:  ${g.winners.map((w) => `${shortName(w.name)}  ${w.mana} MANA`).join('   ·   ')}`
+  } else {
+    line = `ROB ${GRAND_PRIZE_FLOOR} DIFFERENT BASES OR MORE  ·  NO WINNER YET`
+  }
+  const key = `${head}|${line}`
+  if (key === prizeShown) return
+  prizeShown = key
+  const h = TextShape.getMutableOrNull(prizeHead)
+  if (h !== null) h.text = head
+  const l = TextShape.getMutableOrNull(prizeLine)
+  if (l !== null) l.text = line
+}
+
 function journalLine(e: { t: number; kind: string; a: string; b: string; code: number }, now: number): string {
   const min = Math.max(0, Math.round((now - e.t) / 60000))
   const quand = min < 1 ? 'now' : min < 60 ? `${min}m` : min < 1440 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`
@@ -299,7 +359,7 @@ export function setupRecords(): void {
   // Lifted so the tallest crate's price label clears its bottom edge. A big crate's label sits
   // at BELT_HEIGHT + 2.5 and the old +2.4 put the panel's bottom right through it, so a price
   // vanished behind the board as the crate crossed the centre (owner, 3 Sep). +3.1 leaves 0.6 m.
-  Transform.create(racine, { position: Vector3.create(CENTER.x, BELT_HEIGHT + HAUTEUR / 2 + 3.1, CENTER.z) })
+  Transform.create(racine, { position: Vector3.create(CENTER.x, BOARD_Y, CENTER.z) })
   // Billboard so it turns to face each viewer wherever they stand (tester preferred this). The
   // two faces stay: whichever way the billboard turns, one readable face is toward the camera,
   // which sidesteps the undocumented "which side of a billboard faces you" (advanced-rendering).
@@ -334,6 +394,7 @@ export function setupRecords(): void {
   Transform.create(devant, { parent: racine })
   faces.push(face(devant))
   if (FESTIVE_MISSION) festiveStrip(racine)
+  if (GRAND_PRIZE_ON) prizeStrip(racine)
 
   let acc = 0
   engine.addSystem((dt) => {
@@ -341,6 +402,7 @@ export function setupRecords(): void {
     if (acc < 1) return
     acc = 0
     refreshFestiveStrip()
+    refreshPrizeStrip()
     let r: ReturnType<typeof Records.get> | null = null
     for (const [, v] of engine.getEntitiesWith(Records)) r = v
     if (r === null) return

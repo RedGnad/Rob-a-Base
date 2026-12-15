@@ -11,6 +11,7 @@ import { plastic, TOY } from './toy'
 import { TOAST } from './theme'
 import { startRushAir, stopRushAir } from './vfx'
 import { FESTIVE, SNOW_GROUND } from '../shared/festive'
+import { GRAND_PRIZE_ON, GRAND_PRIZE_TOTAL } from '../shared/grand-rush'
 
 /**
  * What an event looks like, which is the part that makes it one.
@@ -33,6 +34,17 @@ import { FESTIVE, SNOW_GROUND } from '../shared/festive'
 export const eventView = { theme: -1, name: '', color: '#ffffff', leftS: 0, grand: false, nextGrandS: 0, sinceMs: 0 }
 
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+
+/**
+ * The player's own Grand Rush prize count (shared/grand-rush.ts), written by client/grand-rush.ts
+ * and read here by the chip and the card. `rank` 0: not ranked. `guest`: plays without a wallet.
+ * `gainedAt`: when a base last counted, for the "+1 BASE" that pops beside the chip.
+ */
+export const rushPrize = { bases: 0, rank: 0, guest: false, gainedAt: 0 }
+/** How long the "+1 BASE" stays beside the chip. */
+export const RUSH_GAIN_MS = 1800
+/** The Grand Rush with its prize is the one that runs. */
+export function prizeRushRunning(): boolean { return GRAND_PRIZE_ON && eventView.theme >= 0 && eventView.grand }
 
 /**
  * The band's one line: the raid boss, or nothing.
@@ -63,6 +75,16 @@ export function raidLine(): { text: string; color: string } | null {
 export function rushChip(): { text: string; color: string; mult: number } | null {
   if (eventView.theme < 0) return null
   const m = mutation(eventView.theme)
+  /*
+    With the prize, the chip is the player's score: the time, their count of different bases and
+    their place (design/grand-rush-prize.md, "During": one unit, read at a glance in the middle of
+    a theft). The multiplier leaves the chip for those ten minutes; the card still says it.
+  */
+  if (prizeRushRunning()) {
+    const n = rushPrize.bases
+    const place = rushPrize.rank > 0 ? `  ·  #${rushPrize.rank}` : ''
+    return { text: `GRAND  ${mmss(eventView.leftS)}  ·  ${n} ${n === 1 ? 'BASE' : 'BASES'}${place}`, color: eventView.color, mult: m.mult }
+  }
   return { text: `${eventView.grand ? 'GRAND  ' : ''}x${m.mult}   ${mmss(eventView.leftS)}`, color: eventView.color, mult: m.mult }
 }
 
@@ -75,17 +97,27 @@ export function rushChip(): { text: string; color: string; mult: number } | null
   four seconds; after that only a tap on the chip brings it back. It replaces the sentence
   toast entirely: the chip flying in from the centre, the floor flowing in the colour, the
   bell and the beacon on the belt are the announcement.
+
+  Its clock starts when it is first DRAWN, not when it is opened. Opened under the loading picture
+  or behind a window, its four seconds ran out unseen: a player who came in during the Grand Rush
+  of 15 Dec 2026 closed their tutorial window on a purple floor and no word about it. The interface
+  asks `rushCardVisible` only when the screen is free, so the first ask is the first sight.
+
+  The Grand Rush with its prize opens the card every day, for longer: it carries the day's rule,
+  and a rule is read, not glanced at.
 */
-export const rushCard = { open: false, until: 0 }
+export const rushCard = { open: false, until: 0, holdMs: 0 }
 let rushCardSeen = false
 
 export function openRushCard(auto: boolean): void {
   rushCard.open = true
-  rushCard.until = Date.now() + (auto ? 4000 : 7000)
+  rushCard.until = 0
+  rushCard.holdMs = !auto || prizeRushRunning() ? 7000 : 4000
 }
 export function closeRushCard(): void { rushCard.open = false }
 export function rushCardVisible(): boolean {
   if (!rushCard.open) return false
+  if (rushCard.until === 0) rushCard.until = Date.now() + rushCard.holdMs
   if (eventView.theme < 0 || Date.now() > rushCard.until) { rushCard.open = false; return false }
   return true
 }
@@ -93,12 +125,17 @@ export function rushCardVisible(): boolean {
 /** The crate the running rush handed this player, named on the card; cleared with the rush. */
 const rushGift = { caisse: '', theme: -1 }
 
-/** What the card says: the rush's name and colour, what its crates carry, the time left, and the gift if one came. */
-export function rushInfo(): { name: string; color: string; toy: string; mult: number; leftS: number; grand: boolean; gift: string } | null {
+/**
+ * What the card says: the rush's name and colour, what its crates carry, the time left, and the gift if one came.
+ * `rule`: the prize's rule in one line, for the Grand Rush that has one; `guest`: this player cannot win as they are.
+ */
+export function rushInfo(): { name: string; color: string; toy: string; mult: number; leftS: number; grand: boolean; gift: string; rule: string; guest: boolean } | null {
   if (eventView.theme < 0) return null
   const m = mutation(eventView.theme)
   const gift = rushGift.theme === eventView.theme && rushGift.caisse !== '' ? `a ${rushGift.caisse} for being here` : ''
-  return { name: eventView.name, color: eventView.color, toy: m.name.toUpperCase(), mult: m.mult, leftS: eventView.leftS, grand: eventView.grand, gift }
+  const prize = prizeRushRunning()
+  const rule = prize ? `Rob different bases. Top 3 share ${GRAND_PRIZE_TOTAL} MANA.` : ''
+  return { name: eventView.name, color: eventView.color, toy: m.name.toUpperCase(), mult: m.mult, leftS: eventView.leftS, grand: eventView.grand, gift, rule, guest: prize && rushPrize.guest }
 }
 
 /** Seconds since the running rush began, or -1. The beacon and the flight read it. */
@@ -353,7 +390,8 @@ export function setupEvents(): void {
 
     if (actif && t !== undefined) {
       // The first rush of the session explains itself once; the rest is the chip and the world.
-      if (!rushCardSeen) { rushCardSeen = true; openRushCard(true) }
+      // And the Grand Rush with its prize says its rule every day.
+      if (!rushCardSeen || prizeRushRunning()) { rushCardSeen = true; openRushCard(true) }
       replay(cloche)
       startRushAir(theme)
       const look = LOOK[theme] ?? LOOK[5]

@@ -14,6 +14,7 @@ import { startTheft, lockOnArrival, arrivalDone, arrivalOver } from './theft'
 import { startBelt } from './belt'
 import { startRecords } from './records'
 import { startFestive } from './festive'
+import { startGrandRush, pushRushScore } from './grand-rush'
 import { startFuser } from './fusion'
 import { startRaid } from './raid'
 import { startAdmin } from './admin'
@@ -52,6 +53,7 @@ export function startServer(): void {
   startBelt()
   startRecords()
   startFestive()
+  startGrandRush()
   startFuser()
   startRaid()
   startAdmin()
@@ -89,6 +91,7 @@ export function startServer(): void {
         onArrival(address)
         lockOnArrival(address)    // grace period on arrival
         arrivalDone(address)      // the away report and the revenge list, once the client listens
+        pushRushScore(address)    // their count, when they come back in the middle of a Grand Rush
         replayLog(address)
         console.log(`[SERVER] ${address} joined`)
       })()

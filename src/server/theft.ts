@@ -20,6 +20,7 @@ import { remettreEnMain, carriesFor, forcerLacher, arracherDesMains, setLandedHo
 import { rarityOf, mutationDe, itemName } from '../shared/loot-table'
 import { log } from './log'
 import { festiveTheftLanded, pushFestive } from './festive'
+import { grandRushTheft } from './grand-rush'
 import { stepAt } from '../shared/tutorial'
 import {
   nearbyBases, lockOf, setLock, noteLockUse, removeItem, addItem,
@@ -78,6 +79,8 @@ export function noteLanded(thief: string, code: number): void {
       }
       // After the robbery's own answer, so the mission's count reads as its second line.
       festiveTheftLanded(thief, l.victim)
+      // And the Grand Rush prize's count, a base at a time (grand-rush.ts).
+      grandRushTheft(thief, l.victim)
       return
     }
   }

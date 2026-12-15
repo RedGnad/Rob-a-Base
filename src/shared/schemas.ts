@@ -604,6 +604,17 @@ export const Festive = engine.defineComponent('basetycoon::festive', {
   firstId: Schemas.String,
   firstName: Schemas.String
 })
+/**
+ * The Grand Rush prize as everyone sees it (shared/grand-rush.ts): the ranking of the rush that runs,
+ * and the winners of the last one that ended, for the records board. Written by the server only.
+ * `winnersAt` is when that rush ended, 0 while there has never been one.
+ */
+export const GrandRush = engine.defineComponent('basetycoon::grandRush', {
+  running: Schemas.Boolean,
+  top: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, bases: Schemas.Int })),
+  winners: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, bases: Schemas.Int, mana: Schemas.Int })),
+  winnersAt: Schemas.Int64
+})
 export const RECORDS_TOP = 8
 export const JOURNAL_SHOWN = 10
 export const JOURNAL_KEPT = 40
