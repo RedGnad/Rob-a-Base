@@ -149,6 +149,24 @@ function busy(loading: boolean): boolean {
 
 function stepAtIndex(i: number): TutorialStep | null { return TUTORIAL_STEPS[i] ?? null }
 
+/*
+  A step the player has started alone gets no card (founder, 15 Dec 2026).
+
+  The hand lies on the step's button as soon as that button exists, and the first card waits for
+  the base to be seen going up, so a newcomer can press OPEN a second before the card is due. Seen
+  in the local preview that day: three blows in a row and the box opens, the step pays and the
+  next card comes, which is what we want. But one press and a pause left the box standing with no
+  card for the twenty seconds the smash allows, and then the box went away and the card arrived to
+  teach a gesture already begun. A card teaches what the player has not found: once the gesture is
+  under way, the hand and the corner chip are enough. Only the two steps whose gesture takes more
+  than one press can be caught half way: a box under the hammer, a theft under way. The reward is
+  the server's and does not depend on the card (server/onboarding.ts).
+*/
+function stepUnderWay(): boolean {
+  const step = stepAtIndex(tutoView.etape)
+  return (step === 'open' && boxView.phase !== 'idle') || (step === 'steal' && theftView.stealing)
+}
+
 export function openStepCard(index: number): void {
   stepCardView.open = true
   stepCardView.index = index
@@ -228,6 +246,7 @@ function decide(loading: boolean): void {
     if (t >= PARTY_MS) party = null
     return
   }
+  if (!stepCardView.open && tutoView.known && tutoView.etape < tutoView.total && !shown.has(tutoView.etape) && stepUnderWay()) shown.add(tutoView.etape)
   if (stepCardView.open || busy(loading) || !theftView.walletRecu) return
   if (placingFirstBase()) { baseAwaited = true; return }
   if (baseAwaited) { baseAwaited = false; cardsNotBefore = now + AFTER_FIRST_BASE_MS }
