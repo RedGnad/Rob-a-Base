@@ -157,7 +157,11 @@ hand after reading the report answer the three cheats the Clan Battles page list
 
 New branch. No key and no payment code in the scene.
 
-## State of the build (15 Dec 2026, branch `grand-rush-prize`, nothing committed)
+## State of the build (15 Dec 2026, branch `grand-rush-prize`)
+
+Committed as `82490b7` and online in `basewar.dcl.eth` since 15 Dec 2026, 22:20 UTC (the founder signed the
+deploy). First paid rush: 16 Dec 2026, 20:00 UTC. Payment by hand to start with (the founder, the same evening).
+The event listing was submitted the same evening and waits for the Decentraland team's review.
 
 - The rule alone: `src/shared/grand-rush.ts`, with its switch `GRAND_PRIZE_ON` and its tests
   (`node --test tools/tests/grand-rush.test.ts`, nine, green).
