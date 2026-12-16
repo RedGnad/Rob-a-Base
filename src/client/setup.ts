@@ -23,6 +23,7 @@ import { setupSlots } from './slots'
 import { setupQuests } from './quests-ui'
 import { setupTutorial } from './tutorial'
 import { setupStepCard } from './step-card'
+import { setupPrestige } from './prestige-ui'
 import { setupRestart } from './restart'
 import { setupMerchant } from './merchant'
 import { setupGuidage } from './guidage'
@@ -185,6 +186,7 @@ export function startClient(): void {
   setupQuests()
   setupTutorial()
   setupStepCard()
+  setupPrestige()
   setupRestart()
   setupMerchant()
   setupGuidage()

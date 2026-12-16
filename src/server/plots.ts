@@ -6,9 +6,7 @@ import {
   Plot, MAX_BASES_AFFICHEES, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, shieldFor, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
-import {
-  itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation
-} from '../shared/loot-table'
+import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
 import { log, flushLog } from './log'
 import { clearJournal } from './records'
 import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '../shared/quests'
@@ -1845,10 +1843,9 @@ export function compterVol(address: string): void {
 /*
   What prestige actually does, because three screens said otherwise.
 
-  It does NOT wipe the coins: it charges a price and leaves the remainder. It does NOT clear
-  the base: it keeps the best `guard` items. Floors, sentries and crates are untouched. The
-  panel described a far more destructive act than this, which is the wrong way to be wrong
-  about the one decision that drives the whole late game.
+  It resets the purse to a hundredth of the price (`PRESTIGE_CASH_SHARE`, since 27 Aug), whatever
+  it held. It eats one piece, keeps the best `guard` of the others and clears the rest. Floors,
+  sentries, crates and gear are untouched.
 */
 /*
   What prestige eats: the LOWEST rarity that meets the requirement, and among those the least
@@ -1911,7 +1908,7 @@ export function objetConsommePar(address: string): number {
   return brut.length === 0 ? -1 : brut[0]
 }
 
-export function tenterRebirth(address: string): { ok: boolean; reason?: string; prestige?: number; multiplier?: number } {
+export function tenterRebirth(address: string): { ok: boolean; reason?: string; prestige?: number; multiplier?: number; kept?: number[] } {
   const p = profiles.get(address)
   if (!p) return { ok: false, reason: 'unknown profile' }
   const prestige = p.rebirths ?? 0
@@ -1938,14 +1935,9 @@ export function tenterRebirth(address: string): { ok: boolean; reason?: string; 
   const consomme = candidats[0]
   const reste = [...pleins]
   reste.splice(reste.indexOf(consomme), 1)
-  const tries = reste.sort((a, b) => itemIncome(b, INCOME_PER_RARITY) - itemIncome(a, INCOME_PER_RARITY))
   // The spared piece survives the cull too, and takes the first of the kept places.
-  const gardes = tries.slice(0, exige.guard)
-  if (spared >= 0 && reste.includes(spared) && !gardes.includes(spared)) {
-    gardes.pop()
-    gardes.unshift(spared)
-  }
-  p.items = gardes
+  const kept = prestigeKept(reste, spared, exige.guard, INCOME_PER_RARITY)
+  p.items = kept
   p.rebirths = prestige + 1
   dirtyProfiles.add(address)
   const b = bases.get(address)
@@ -1954,8 +1946,8 @@ export function tenterRebirth(address: string): { ok: boolean; reason?: string; 
   // replaced a moment later must not lose half of (4 Sep, items resurrected at prestige 2).
   void save()
   const et = openFloors(p.floorsBought ?? 0)
-  log(`${b?.name ?? address.slice(0, 8)} reached prestige ${p.rebirths}: -${exige.cost} coins, consumed a ${rarity(rarityOf(consomme)).name}, kept ${exige.guard} item(s), income x${exige.multiplier}, ${et} floors`)
-  return { ok: true, prestige: p.rebirths, multiplier: incomeMultiplier(p.rebirths) }
+  log(`${b?.name ?? address.slice(0, 8)} reached prestige ${p.rebirths}: -${exige.cost} coins, consumed a ${rarity(rarityOf(consomme)).name}, kept ${kept.length} item(s), income x${exige.multiplier}, ${et} floors`)
+  return { ok: true, prestige: p.rebirths, multiplier: incomeMultiplier(p.rebirths), kept }
 }
 
 /**

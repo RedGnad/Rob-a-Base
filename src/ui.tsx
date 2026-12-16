@@ -7,7 +7,7 @@ import { InputAction } from '@dcl/sdk/ecs'
 import { TYPE, C, HUE, TAP, SKIN, RAD, btn, lisible, largeurTexte, lignesDeTexte, FORCE_MOBILE_LAYOUT, setPhoneType } from './client/theme'
 import { Glyphs, glyphWidth } from './client/glyphs'
 import { FONT_FILES } from './client/font-metrics'
-import { PrestigePanel, prestigeView } from './client/prestige-ui'
+import { PrestigePanel, prestigeView, prestigeDone } from './client/prestige-ui'
 import { RestartPanel, restartView, closeRestart } from './client/restart'
 import { tickResults } from './client/grand-rush'
 import { GrandResults } from './client/grand-rush-ui'
@@ -1495,7 +1495,7 @@ const WaitBar = () => {
 
 /** A panel that takes the whole screen: nothing of the game draws behind it, not even tabs. */
 function modale(): boolean {
-  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || fuserPanelView.open || restartView.open
+  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || prestigeDone.open || fuserPanelView.open || restartView.open
 }
 
 /**
@@ -2750,14 +2750,10 @@ const uiComponent = () => {
               */
               : `+${formatIncome(theftView.income)}/S`
               /*
-                Le multiplicateur de prestige quitte cette ligne (proprietaire, 7 Sep).
-
-                Ce n'est pas une information dont le joueur a besoin TOUT DE SUITE: elle ne
-                change qu'a un prestige, c'est-a-dire quelques fois par partie, et elle est
-                deja lisible dans le panneau qui la vend. La ligne du taux, elle, est relue en
-                permanence et porte deja le revenu, le bonus de foule et la cagnotte. Une ligne
-                de HUD se paie en largeur et en temps de lecture: ce qui n'y change presque
-                jamais n'a pas a y occuper de place.
+                The prestige multiplier is not here, nor beside the counter (owner, 7 Sep): it changes
+                a few times in a whole game and this is read all the time. Tried again on 17 Dec 2026
+                as a star and "x4" left of the counter, and taken out the same day on sight: "ca
+                alourdit l'UI".
               */
               + (theftView.prime > 0 ? `   +${Math.round(theftView.prime * 100)}% CROWD` : '')
               /*

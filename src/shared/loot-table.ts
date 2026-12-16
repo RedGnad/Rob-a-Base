@@ -272,6 +272,22 @@ export function nomDuCode(code: number): string {
   return n > 0 ? `${nom} +${n}` : nom
 }
 
+/**
+ * The pieces a prestige leaves on the shelves, out of those left once the price is eaten: the best
+ * earners, as many as the rung keeps, and the spared piece always among them, first. One function
+ * for the server that does it and for the panel that says it.
+ */
+export function prestigeKept(rest: readonly number[], spared: number, guard: number, incomeTable: readonly number[]): number[] {
+  const kept = [...rest].sort((a, b) => itemIncome(b, incomeTable) - itemIncome(a, incomeTable)).slice(0, guard)
+  if (spared >= 0 && rest.includes(spared)) {
+    const at = kept.indexOf(spared)
+    if (at >= 0) kept.splice(at, 1)
+    else kept.pop()
+    kept.unshift(spared)
+  }
+  return kept
+}
+
 /** What selling an item pays. The server credits exactly this; the shop shows exactly this. */
 export function prixDeRevente(code: number): number {
   return Math.round(itemIncome(code, PRODUCTION_PER_RARITY) * RESELL_SECONDS)

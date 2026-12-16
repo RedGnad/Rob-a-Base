@@ -81,9 +81,12 @@ function uvsFor(index: number): number[] {
   return [u0, v0, u0, v1, u1, v1, u1, v0]
 }
 
+/** The face's capitals, and its one lowercase letter: a multiplication sign is drawn as the small `x`. */
+function inFace(value: string): string { return value.toUpperCase().replace(/\u00d7/g, 'x') }
+
 export function glyphWidth(value: string, size: number): number {
   let w = 0
-  for (const ch of value.toUpperCase()) {
+  for (const ch of inFace(value)) {
     w += ((ADVANCE[ch] ?? 0.5) + TRACKING) * size
   }
   return w
@@ -112,7 +115,7 @@ export const Glyphs = (props: {
   top?: number
   shadow?: boolean
 }) => {
-  const text = props.value.toUpperCase()
+  const text = inFace(props.value)
   const size = props.size
   const total = glyphWidth(text, size)
   const box = props.box ?? total

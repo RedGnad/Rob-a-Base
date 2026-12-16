@@ -30,7 +30,7 @@ export const MESSAGES = {
   inventory: Schemas.Map({ crates: Schemas.Array(Schemas.Int) }),
 
   rebirth: Schemas.Map({}),
-  rebirthDone: Schemas.Map({ prestige: Schemas.Int, multiplier: Schemas.Int }),
+  rebirthDone: Schemas.Map({ prestige: Schemas.Int, multiplier: Schemas.Int, kept: Schemas.Array(Schemas.Int) }),
 
 
   index: Schemas.Map({ vus: Schemas.Array(Schemas.Int), skin: Schemas.Int, sfxOff: Schemas.Boolean }),

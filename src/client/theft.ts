@@ -430,28 +430,6 @@ export function setupTheft(): void {
     }
   })
 
-  room.onMessage('rebirthDone', (d) => {
-    /*
-      Say what changed. It used to report the floor count, which prestige does not touch:
-      the player was handed a number about the one thing that had stayed the same, at the
-      exact moment they were trying to work out what they had just paid for.
-    */
-    /*
-      La seule fanfare du jeu, et le seul endroit ou elle a le droit d'exister.
-
-      Le prestige etait MUET: la seule decision irreversible du jeu, le seul multiplicateur
-      definitif, et il ne jouait rien pendant que le compteur repartait de zero. Le silence au
-      moment culminant de la boucle se lit "il ne s'est rien passe", exactement le contraire de
-      ce qui vient d'arriver. Il ne pouvait rien emprunter non plus: `reveal-huge` appartient a
-      la caisse la plus rare et `till` a la monnaie, et porter l'un des deux aurait dit "tu as
-      tire un Secret" ou "tu as achete un truc" a l'instant ou le joueur vient de tout rendre.
-      Un son de cette taille employe deux fois cesse de vouloir dire "la plus grande chose".
-    */
-    cue('prestige.wav', 0.9)
-    alerter(`PRESTIGE ${d.prestige}  ·  INCOME x${d.multiplier} FOR GOOD`, '#f5a524', TOAST.event)
-    console.log(`[CLIENT] prestige ${d.prestige}, income x${d.multiplier}`)
-  })
-
   /*
     The player's own switch, back from the profile ONCE, on the first index after joining.
 

@@ -1,65 +1,48 @@
 import { Color4 } from '@dcl/sdk/math'
+import { engine } from '@dcl/sdk/ecs'
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
-import { TYPE, C, TAP, SKIN } from './theme'
+import { TYPE, C, TAP, SKIN, RAD } from './theme'
 import { Glyphs, glyphWidth } from './glyphs'
-import { Btn, SURF } from './ui-kit'
-import { theftView, doPrestige } from './theft'
+import { Btn, cue } from './ui-kit'
+import { theftView, doPrestige, myClientAddress } from './theft'
 import { PieceDisc } from './piece'
-import { formatIncome, RARITIES, nomDuCode, itemOdds } from '../shared/loot-table'
-import { prestigeTier, incomeMultiplier, REBIRTH_MAX, MAX_FLOORS, GEARS } from '../shared/schemas'
-import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE } from '../shared/economy'
+import { formatIncome, RARITIES, nomDuCode, itemOdds, prestigeKept } from '../shared/loot-table'
+import { Plot, VIDE, prestigeTier, incomeMultiplier, REBIRTH_MAX, MAX_FLOORS, GEARS } from '../shared/schemas'
+import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE, PRODUCTION_PER_RARITY } from '../shared/economy'
+import { room } from '../shared/messages'
 import { chooseTab } from './menu'
 
 export const prestigeView = { open: false }
 export function openPrestige(): void { prestigeView.open = true }
 export function closePrestige(): void { prestigeView.open = false }
 
-/**
- * The one screen that asks before it acts, rewritten because it was describing another game.
- *
- * Three statements were wrong and all three pushed the same way, against ever pressing it.
- *
- * It promised a rarity floor. `Rare, the worst you can roll` sat under a heading that read
- * UNLOCKS, and nothing in this game floors a roll: `rollCrate` takes a crate id, reads that
- * tier's weights and rolls, with no input from prestige anywhere. Worse, the number printed
- * means the opposite of what the card claimed. `minRarity` is the ENTRY REQUIREMENT, the
- * rarity you must already own to be allowed to prestige at all. A cost was sold as a reward.
- *
- * It said the coins were reset. `tenterRebirth` does `p.coins -= required.cost`: it charges a
- * price and leaves the change. Somebody holding ten million read that as losing ten million,
- * when the loss is two and a half.
- *
- * It said everything on the base goes. The best `guard` items are kept, one at first and two
- * from the third tier on, and floors, sentries and crates are never touched.
- *
- * The shape stays, because the shape was right: what you get, what it costs, what it takes
- * away, one control that commits. Only the content is now what the server actually does.
- */
 /*
-  Laid out the way the genre lays out a rebirth: one hero figure, the price under it, what
-  stays and what goes as two short lines, one gold control. It was three headed sections of
-  cards each carrying a sentence, then two more sentences in amber: a form to read, not a
-  moment to want (owner, 3 Sep). Every figure still comes from `prestigeTier`, the function
-  the server decides with.
-*/
-/** The grid: two cards a row, one measure of air everywhere. */
-const CARD_W = 430
-const CARD_H = 104
-const GAP = 18
-const Card = (props: { children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]; right?: number; row?: boolean }) => (
-  <UiEntity
-    uiTransform={{
-      width: CARD_W, height: CARD_H, margin: props.right !== undefined ? { right: props.right } : undefined,
-      flexDirection: props.row === true ? 'row' : 'column', justifyContent: 'center', alignItems: 'center',
-      padding: props.row === true ? { left: 16, right: 16 } : undefined
-    }}
-    uiBackground={SKIN.card}
-  >
-    {props.children}
-  </UiEntity>
-)
+  PRESTIGE IN TWO MOMENTS (founder, 16 Dec 2026, on mock-ups; a player had prestiged without
+  understanding what it did).
 
+  1. BEFORE, the panel: what they GET first, large and in gold, because the multiplier is the reason
+     to do it; then what goes and what stays, one row each, in this player's own numbers. The first
+     version opened on the loss in a red frame, and the founder saw it as the reason not to press
+     (17 Dec 2026: "on voit une grosse alerte, on peut laisser tomber pour ca alors que ca vaut le
+     coup"). The loss is still said before the press, in figures: a player had prestiged without
+     knowing it (NN/g, Confirmation Dialogs: state the consequence).
+  2. RIGHT AFTER, a card that stays until CONTINUE is pressed: the multiplier bought, the pieces
+     kept, what opened. It was a message of six seconds while everything on screen fell to zero.
+  Nothing stays on the HUD: a star and the multiplier beside the coin counter were tried and taken
+  out on sight (founder, 17 Dec 2026).
+
+  Every figure comes from what the server decides with: `prestigeTier`, `prestigeKept`,
+  `PRESTIGE_CASH_SHARE`. The purse RESETS to a hundredth of the price; it does not keep the change.
+*/
+const INNER_W = 878
+const PAD = 22
+const GAP = 14
+const ROW_H = 82
+const HERO_H = 180
+const OPEN_W = 160
 const KEEP = Color4.fromHexString('#8fe08fff')
+/** The gain's plate: dark gold under a lit gold edge, the one framed thing on the panel. */
+const GAIN_PLATE = Color4.create(0.42, 0.27, 0.04, 0.95)
 
 /*
   Thousands, grouped by hand.
@@ -75,213 +58,239 @@ function thousands(n: number): string {
   for (let i = 0; i < s.length; i++) out += (i > 0 && (s.length - i) % 3 === 0 ? ',' : '') + s[i]
   return out
 }
-/** Big enough that two digits sit inside the star's waist, which is 0.60 of its width. */
-const BADGE = 76
+
+/** What reaching this prestige opens in the shop: a floor, and the tools that ask for it. */
+function opensAt(level: number): Array<{ name: string; what: string }> {
+  const floor = level + FLOOR_PRESTIGE_GATE
+  return [
+    ...(floor <= MAX_FLOORS ? [{ name: `FLOOR ${floor}`, what: 'opens' }] : []),
+    ...GEARS.filter((g) => g.prestige === level).map((g) => ({ name: g.name as string, what: 'new gear' }))
+  ]
+}
+
+function myShelves(): number[] {
+  const me = myClientAddress()
+  for (const [, p] of engine.getEntitiesWith(Plot)) {
+    if (p.ownerId.toLowerCase() === me) return p.items.filter((c) => c !== VIDE)
+  }
+  return []
+}
+
+/** One fact of the bill: the pieces it is about on their discs, the fact, and what explains it. */
+const Row = (props: { codes: number[]; head: string; color: Color4; detail: string }) => (
+  <UiEntity
+    uiTransform={{ width: INNER_W, height: ROW_H, flexDirection: 'row', alignItems: 'center', padding: { left: 16, right: 16 }, margin: { bottom: GAP } }}
+    uiBackground={SKIN.card}
+  >
+    {props.codes.map((c, i) => <PieceDisc key={`row-${i}`} code={c} size={62} right={14} />)}
+    <UiEntity uiTransform={{ width: INNER_W - 32 - props.codes.length * 76, height: 66, flexDirection: 'column', justifyContent: 'center' }}>
+      <Label value={props.head} fontSize={TYPE.label} color={props.color}
+        uiTransform={{ width: '100%', height: 36 }} textAlign="middle-left" textWrap="nowrap" />
+      <Label value={props.detail} fontSize={TYPE.caption} color={C.dim}
+        uiTransform={{ width: '100%', height: 28 }} textAlign="middle-left" textWrap="nowrap" />
+    </UiEntity>
+  </UiEntity>
+)
+
+/** A line in the game's face that comes down a size rather than leave its box. */
+const Line = (props: { value: string; size: number; role: 'money' | 'name'; box: number }) => {
+  const size = Math.min(props.size, Math.floor(props.size * props.box / Math.max(1, glyphWidth(props.value, props.size))))
+  return (
+    <UiEntity uiTransform={{ width: props.box, height: props.size + 4 }}>
+      <Glyphs value={props.value} size={size} role={props.role} align="center" box={props.box} top={Math.round((props.size - size) / 2)} />
+    </UiEntity>
+  )
+}
+
+/*
+  The star carries the level, placed on the star's own ink rather than on its box: the ink runs
+  from y 22 to y 218 of a 256 box, so its optical centre is at 0.469 of the height, and a digit's
+  ink occupies 0.215 to 0.738 of its cell, so its middle is at 0.4765 of the glyph size. The
+  star's waist is 0.60 of its width, which one digit at 0.55 of the star fills and two at 0.42 fit
+  (owner, 4 and 5 Sep).
+*/
+const PrestigeStar = (props: { level: number; size: number; right?: number }) => {
+  const digit = Math.round(props.size * (props.level >= 10 ? 0.42 : 0.55))
+  return (
+    <UiEntity uiTransform={{ width: props.size, height: props.size, margin: { right: props.right ?? 0 } }}
+      uiBackground={{ texture: { src: 'assets/ui/ui-prestige.png' }, textureMode: 'stretch' }}>
+      <Glyphs value={String(props.level)} size={digit} role="ink" align="center" box={props.size}
+        top={Math.round(0.469 * props.size - 0.4765 * digit)} />
+    </UiEntity>
+  )
+}
+
+const STAR = 76
+const Heading = (props: { level: number; text: string }) => (
+  <UiEntity uiTransform={{ width: '100%', height: STAR, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', margin: { bottom: 8 } }}>
+    <PrestigeStar level={props.level} size={STAR} right={14} />
+    <UiEntity uiTransform={{ width: glyphWidth(props.text, TYPE.title), height: TYPE.title + 8 }}>
+      <Glyphs value={props.text} size={TYPE.title} role="name" />
+    </UiEntity>
+  </UiEntity>
+)
 
 export const PrestigePanel = () => {
+  if (prestigeDone.open) return <DoneCard />
   if (!prestigeView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
+  if (theftView.prestige >= REBIRTH_MAX) return <MaxPanel />
 
   const tier = prestigeTier(theftView.prestige)
-  const max = theftView.prestige >= REBIRTH_MAX
   const cost = theftView.nextPrestige
-  const required = RARITIES[tier.minRarity]
-  const currentMult = incomeMultiplier(theftView.prestige)
-
+  const required = (RARITIES[tier.minRarity]?.name ?? '').toUpperCase()
   const enoughCoins = cost > 0 && theftView.coins >= cost
-  const ownsRung = theftView.bestRarity >= tier.minRarity
-  const ready = !max && enoughCoins && ownsRung
-
-  // The button names what is missing: a control that offers what the server will refuse
-  // is a defect this project has already written down once.
-  const missing = max ? 'MAX PRESTIGE'
-    : !enoughCoins ? 'NEED MORE COINS'
-    : `NEED ${(required?.name ?? '').toUpperCase()}`
-  // The badge's own figure, and the piece the server spares. Both are read, never chosen.
+  const eaten = theftView.prestigeEats
+  const ready = enoughCoins && eaten >= 0
+  // The button names what is missing: a control that offers what the server will refuse is a
+  // defect this project has already written down once.
+  const missing = !enoughCoins ? 'NEED MORE COINS' : `NEED ${required}`
   const level = theftView.prestige + 1
-  const digitSize = level >= 10 ? 32 : 42
-  const sparedCode = theftView.spared
-  const eatenName = theftView.prestigeEats >= 0
-    ? nomDuCode(theftView.prestigeEats).toUpperCase()
-    : `${(required?.name ?? '').toUpperCase()} OR BETTER`
+
+  const shelves = myShelves()
+  const rest = [...shelves]
+  if (eaten >= 0 && rest.includes(eaten)) rest.splice(rest.indexOf(eaten), 1)
+  const kept = prestigeKept(rest, theftView.spared, tier.guard, PRODUCTION_PER_RARITY)
+  const lost = shelves.length - kept.length
+  const purse = Math.round(cost * PRESTIGE_CASH_SHARE)
 
   /*
-    What this prestige opens (V1 scope, 1 Dec 2026). The shop says "needs prestige 1" on a locked
-    floor and on a locked tool; the panel that grants that prestige said neither, so the two ways
-    to grow, one more floor and one more prestige, looked unrelated.
+    Ready, the row is the bill in the player's own numbers. Not ready, there is no bill yet: it says
+    the price and how far the player stands from it, and that the rest goes with it.
   */
-  const floorOpened = level + FLOOR_PRESTIGE_GATE
-  const opens = [
-    ...(floorOpened <= MAX_FLOORS ? [`floor ${floorOpened}`] : []),
-    ...GEARS.filter((g) => g.prestige === level).map((g) => g.name.toLowerCase())
-  ]
-  const ROW_H = 26
+  const items = lost === shelves.length
+    ? (lost === 1 ? 'YOUR ONLY ITEM' : `ALL YOUR ${lost} ITEMS`)
+    : `${lost} OF YOUR ${shelves.length} ITEMS`
+  const bill = ready
+    ? `YOU LOSE ${items} AND ${formatIncome(Math.max(0, theftView.coins - purse))} COINS`
+    : `IT TAKES ${formatIncome(cost)} COINS AND 1 ${required} OR BETTER`
+  const detail = ready
+    ? `the ${nomDuCode(eaten)} pays the price  ·  ${formatIncome(purse)} coins stay`
+    : `you have ${formatIncome(theftView.coins)} coins  ·  your coins and most items start over`
+
+  const opens = opensAt(level)
+  const multW = INNER_W - opens.length * (OPEN_W + GAP)
+  const first = kept.length > 0 ? kept[0] : -1
+  const why = first === theftView.spared ? `your rarest, 1 in ${thousands(itemOdds(first))}` : 'your best earner'
 
   return (
     <UiEntity
       uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
     >
-      <UiEntity
-        uiTransform={{ width: CARD_W * 2 + GAP + 44, height: 616, flexDirection: 'column', alignItems: 'center', padding: 22 }}
-        uiBackground={SKIN.panel}
-      >
-        {/*
-          The badge and the word, as ONE centred group. The glyph text draws itself at the
-          left of whatever box holds it, so beside a centred row it sat in the corner while
-          the star sat in the middle (owner, 4 Sep): the box is now exactly the text's width,
-          and the star carries the level it is about to reach, so one star never reads as
-          "prestige one" on the screen for prestige two.
-        */}
-        {/* The row is the badge's height, or a 76 pixel star sits in a 64 pixel line. */}
-        <UiEntity uiTransform={{ width: '100%', height: BADGE, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', margin: { bottom: 8 } }}>
-          {/*
-            The star carries the level, placed on the star's own ink rather than on its box.
+      <UiEntity uiTransform={{ width: INNER_W + 2 * PAD, flexDirection: 'column', alignItems: 'center', padding: PAD }} uiBackground={SKIN.panel}>
+        <Heading level={level} text="PRESTIGE" />
 
-            Two attempts put a platform Label in the badge and both sat wrong, because both
-            centred against the wrong thing: the star's ink runs from y 22 to y 218 of a 256
-            box, so its optical centre is at 0.469 of the height, not 0.5, and a caption at
-            badge size is unreadable wherever you put it (owner, 4 and 5 Sep). Removing the
-            number was worse: an empty badge (owner, 5 Sep, third report).
-
-            So it is drawn in the game's own face, big, and both centres are measured off the
-            files rather than guessed. A digit's ink occupies 0.215 to 0.738 of its cell, so
-            its middle is 0.4765 of the glyph size below the text box top, and the star's is
-            0.469 of the badge height: the difference between those two is the offset below.
-            The star's waist is 0.60 of its width, which two digits at 32 fit and one at 42
-            fills. The heading beside it no longer repeats the figure.
-          */}
-          <UiEntity uiTransform={{ width: BADGE, height: BADGE, margin: { right: 14 } }}
-            uiBackground={{ texture: { src: 'assets/ui/ui-prestige.png' }, textureMode: 'stretch' }}>
-            <Glyphs value={String(level)} size={digitSize} role="ink" align="center" box={BADGE}
-              top={Math.round(0.469 * BADGE - 0.4765 * digitSize)} />
-          </UiEntity>
-          <UiEntity uiTransform={{ width: glyphWidth('PRESTIGE', TYPE.title), height: TYPE.title + 8 }}>
-            <Glyphs value="PRESTIGE" size={TYPE.title} role="name" />
-          </UiEntity>
-        </UiEntity>
-
-        {/*
-          Four cards on one grid, and air between them.
-
-          The panel had grown a card per idea, each sized to the idea rather than to the grid:
-          a 220 chip beside a 300 one, a 300 beside a 440, two rows that did not line up and no
-          gap worth the name, under two lines of prose. It read as a form (owner, 5 Sep). Now
-          every card is the same object, `CARD_W` wide and `CARD_H` tall, two to a row, with the
-          same air above, below and between; only the TYPE says which one matters, gold and
-          large for the multiplier you are buying. The last card runs the full width because
-          what it says is one sentence, not a figure.
-        */}
-        <UiEntity uiTransform={{ width: '100%', height: CARD_H, flexDirection: 'row', justifyContent: 'center', margin: { bottom: GAP } }}>
-          <Card right={GAP}>
-            <Label value={`x${currentMult}`} fontSize={TYPE.title} color={C.dim}
-              uiTransform={{ width: '100%', height: 58 }} textAlign="middle-center" textWrap="nowrap" />
-            <Label value="NOW" fontSize={TYPE.caption} color={C.dim}
-              uiTransform={{ width: '100%', height: 28 }} textAlign="middle-center" />
-          </Card>
-          <Card>
-            {/*
-              Title size, not hero: a seventy-two point figure in a sixty-two tall box ran
-              over the caption under it on the phone (tester's screenshot, 6 Sep). The two
-              multipliers now share one size and one box, and gold alone says which matters.
-            */}
-            <Label value={`x${tier.multiplier}`} fontSize={TYPE.title} color={C.money}
-              uiTransform={{ width: '100%', height: 58 }} textAlign="middle-center" textWrap="nowrap" />
-            <Label value="AFTER, ON EVERYTHING YOU EARN" fontSize={TYPE.caption} color={C.name}
-              uiTransform={{ width: '100%', height: 28 }} textAlign="middle-center" textWrap="nowrap" />
-          </Card>
-        </UiEntity>
-
-        {/* What it costs: coins on the left, the toy it eats on the right. */}
-        <UiEntity uiTransform={{ width: '100%', height: CARD_H, flexDirection: 'row', justifyContent: 'center', margin: { bottom: GAP } }}>
-          <Card right={GAP}>
-            <Label value={formatIncome(cost)} fontSize={TYPE.title} color={enoughCoins ? C.money : C.danger}
-              uiTransform={{ width: '100%', height: 58 }} textAlign="middle-center" textWrap="nowrap" />
-            <Label value="COINS" fontSize={TYPE.caption} color={C.dim}
-              uiTransform={{ width: '100%', height: 28 }} textAlign="middle-center" />
-          </Card>
-          <Card row>
-            <PieceDisc code={theftView.prestigeEats >= 0 ? theftView.prestigeEats : tier.minRarity * 100} size={64} right={14} />
-            <UiEntity uiTransform={{ width: CARD_W - 90, height: 72, flexDirection: 'column', justifyContent: 'center' }}>
-              <Label value={eatenName} fontSize={TYPE.label} color={ownsRung ? C.money : C.danger}
-                uiTransform={{ width: '100%', height: 38 }} textAlign="middle-left" textWrap="nowrap" />
-              <Label value="IS EATEN" fontSize={TYPE.caption} color={C.dim}
-                uiTransform={{ width: '100%', height: 26 }} textAlign="middle-left" textWrap="nowrap" />
-            </UiEntity>
-          </Card>
-        </UiEntity>
-
-        {/*
-          What prestige spares, and the odds that make it the rarest.
-
-          Rarest is not the biggest multiplier: it is the product of the two draws that made
-          the piece, the rung and the mutation, which `itemOdds` reads straight from the loot
-          tables. Saying the number out loud is also the only proof the player gets that the
-          panel picked the right one (owner, 5 Sep: a Divine Epic offered while a Cursed Secret
-          stood on the shelves, and the Cursed Secret is three times rarer).
-        */}
-        {sparedCode >= 0 && sparedCode !== theftView.prestigeEats && (
+        <UiEntity uiTransform={{ width: INNER_W, height: HERO_H, flexDirection: 'row', margin: { bottom: GAP } }}>
           <UiEntity
             uiTransform={{
-              width: CARD_W * 2 + GAP, height: 82, flexDirection: 'row', alignItems: 'center',
-              padding: { left: 18, right: 18 }, margin: { bottom: GAP }
+              width: multW, height: HERO_H, flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
+              borderWidth: 3, borderColor: C.money, borderRadius: RAD.card
             }}
-            uiBackground={SKIN.card}
+            uiBackground={{ color: GAIN_PLATE }}
           >
-            {/*
-              The piece itself, not a silhouette painted over.
-
-              This drew `toy-<rarity>.png` multiplied by the item's colour, and the two worst
-              cases were exactly the ones this line exists to show: a Secret is rendered white,
-              so multiplying it by the Cursed violet left a flat violet blob with no surface at
-              all (owner, 5 Sep: "on dirait une couleur unie"). There is now a picture per
-              rarity AND mutation, rendered from `item-<r>-<m>.glb` with its own baked surface,
-              so nothing has to be tinted afterwards. It stands on its rarity's disc, like every
-              piece on a card (client/piece.tsx): a dark mutation was a hole in the navy plate.
-            */}
-            <PieceDisc code={sparedCode} size={64} right={14} />
-            <Label value={nomDuCode(sparedCode).toUpperCase()} fontSize={TYPE.label} color={KEEP}
-              uiTransform={{ height: 40, margin: { right: 16 } }} textAlign="middle-left" textWrap="nowrap" />
-            <Label value={`IS SAFE  ·  YOUR RAREST, 1 IN ${thousands(itemOdds(sparedCode))}`}
-              fontSize={TYPE.caption} color={C.dim}
-              uiTransform={{ height: 30 }} textAlign="middle-left" textWrap="nowrap" />
+            <Line value={`\u00d7${tier.multiplier}`} size={104} role="money" box={multW - 24} />
+            <Line value="ON ALL YOU EARN, FOREVER" size={30} role="name" box={multW - 32} />
           </UiEntity>
-        )}
-
-        {/* What stays and what goes, one line each, no sentence. */}
-        <UiEntity uiTransform={{ width: CARD_W * 2 + GAP, height: ROW_H * (opens.length > 0 ? 3 : 2), flexDirection: 'column', margin: { bottom: 12 } }}>
-          {opens.length > 0 && (
-            <UiEntity uiTransform={{ width: '100%', height: ROW_H, flexDirection: 'row', alignItems: 'center' }}>
-              <Label value="OPENS" fontSize={TYPE.caption} color={C.money}
-                uiTransform={{ width: 90, height: ROW_H }} textAlign="middle-left" />
-              <Label value={opens.join('  ·  ')} fontSize={TYPE.caption} color={C.name}
-                uiTransform={{ width: CARD_W * 2 + GAP - 90, height: ROW_H }} textAlign="middle-left" textWrap="nowrap" />
+          {opens.map((o) => (
+            <UiEntity key={`open-${o.name}`}
+              uiTransform={{ width: OPEN_W, height: HERO_H, flexDirection: 'column', justifyContent: 'center', alignItems: 'center', margin: { left: GAP } }}
+              uiBackground={SKIN.card}>
+              <Line value={o.name} size={30} role="money" box={OPEN_W - 20} />
+              <Label value={o.what} fontSize={TYPE.caption} color={C.name}
+                uiTransform={{ width: OPEN_W - 12, height: 30, margin: { top: 8 } }} textAlign="middle-center" textWrap="nowrap" />
             </UiEntity>
-          )}
-          <UiEntity uiTransform={{ width: '100%', height: ROW_H, flexDirection: 'row', alignItems: 'center' }}>
-            <Label value="KEEP" fontSize={TYPE.caption} color={KEEP}
-              uiTransform={{ width: 90, height: ROW_H }} textAlign="middle-left" />
-            <Label value={`best ${tier.guard === 1 ? 'item' : tier.guard + ' items'}  ·  floors  ·  sentries  ·  boxes  ·  gear`} fontSize={TYPE.caption} color={C.name}
-              uiTransform={{ width: CARD_W * 2 + GAP - 90, height: ROW_H }} textAlign="middle-left" textWrap="nowrap" />
-          </UiEntity>
-          <UiEntity uiTransform={{ width: '100%', height: ROW_H, flexDirection: 'row', alignItems: 'center' }}>
-            <Label value="LOSE" fontSize={TYPE.caption} color={C.danger}
-              uiTransform={{ width: 90, height: ROW_H }} textAlign="middle-left" />
-            <Label value={`every other item  ·  coins above ${formatIncome(cost * PRESTIGE_CASH_SHARE)}`} fontSize={TYPE.caption} color={C.name}
-              uiTransform={{ width: CARD_W * 2 + GAP - 90, height: ROW_H }} textAlign="middle-left" textWrap="nowrap" />
-          </UiEntity>
+          ))}
         </UiEntity>
 
-        <UiEntity uiTransform={{ width: CARD_W * 2 + GAP, height: TAP.height, flexDirection: 'row', justifyContent: 'center' }}>
+        <Row codes={ready ? [eaten] : []} head={bill} color={ready ? C.danger : C.name} detail={detail} />
+        <Row codes={kept} color={KEEP}
+          head={first < 0 ? 'FLOORS, SENTRIES, BOXES AND GEAR STAY' : `${kept.map((c) => nomDuCode(c).toUpperCase()).join(' AND ')} ${kept.length > 1 ? 'STAY' : 'STAYS'}`}
+          detail={first < 0 ? 'they are never touched' : `${kept.length > 1 ? '' : `${why}  ·  `}floors, sentries, boxes and gear stay too`} />
+
+        <UiEntity uiTransform={{ width: INNER_W, height: TAP.height, flexDirection: 'row', justifyContent: 'center' }}>
           <Btn label={ready ? 'PRESTIGE' : missing} width={400} primary={ready}
             right={TAP.gap} onClick={() => { if (ready) { doPrestige(); closePrestige() } }} />
-          {/*
-            BACK goes back to the shop, not to the world.
+          <BackToShop />
+        </UiEntity>
+      </UiEntity>
+    </UiEntity>
+  )
+}
 
-            The shop closes the whole menu before it opens this panel (shop-ui.tsx), so a plain
-            close here dropped the player on the plaza: they came from the shop and expected the
-            shop (owner, 9 Sep). The confirmed PRESTIGE keeps closing everything, because the base
-            it just reset is the thing to look at.
-          */}
-          <Btn label="BACK" width={200} onClick={() => { closePrestige(); chooseTab('shop') }} />
+/*
+  BACK goes back to the shop, not to the world: the shop closes the whole menu before it opens
+  this panel (shop-ui.tsx), so a plain close here dropped the player on the plaza (owner, 9 Sep).
+*/
+const BackToShop = () => <Btn label="BACK" width={200} onClick={() => { closePrestige(); chooseTab('shop') }} />
+
+/** The last rung reached: nothing to buy, what it gave. */
+const MaxPanel = () => (
+  <UiEntity
+    uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
+  >
+    <UiEntity uiTransform={{ width: 640, flexDirection: 'column', alignItems: 'center', padding: PAD }} uiBackground={SKIN.panel}>
+      <Heading level={theftView.prestige} text="MAX PRESTIGE" />
+      <Line value={`\u00d7${incomeMultiplier(theftView.prestige)}`} size={88} role="money" box={596} />
+      <Label value="ON ALL YOU EARN, FOREVER" fontSize={TYPE.label} color={C.name}
+        uiTransform={{ width: 596, height: 40, margin: { top: 8, bottom: 20 } }} textAlign="middle-center" textWrap="nowrap" />
+      <BackToShop />
+    </UiEntity>
+  </UiEntity>
+)
+
+/*
+  RIGHT AFTER. Opened by the server's answer, so it says what was done and not what was asked: the
+  pieces are the ones the server kept. Only CONTINUE closes it; the veil does not, because the
+  press that prestiged is often still going when it opens.
+*/
+export const prestigeDone = { open: false, level: 0, multiplier: 1, kept: [] as number[] }
+
+export function setupPrestige(): void {
+  room.onMessage('rebirthDone', (d) => {
+    /*
+      The game's only fanfare, and the only place it may sound: prestige is the one irreversible
+      decision and the one permanent multiplier, and silence while the counter falls to zero reads
+      as "nothing happened". It borrows no other cue, so it keeps meaning the biggest thing.
+    */
+    cue('prestige.wav', 0.9)
+    prestigeDone.level = d.prestige
+    prestigeDone.multiplier = d.multiplier
+    prestigeDone.kept = [...d.kept]
+    prestigeDone.open = true
+    console.log(`[CLIENT] prestige ${d.prestige}, income x${d.multiplier}`)
+  })
+}
+
+const DONE_W = 640
+const DoneRow = (props: { children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]; word: string; color: Color4; value: string }) => (
+  <UiEntity uiTransform={{ width: DONE_W, height: 70, flexDirection: 'row', alignItems: 'center', padding: { left: 16, right: 16 }, margin: { bottom: 10 } }} uiBackground={SKIN.card}>
+    <Label value={props.word} fontSize={TYPE.caption} color={props.color}
+      uiTransform={{ width: 110, height: 40 }} textAlign="middle-left" textWrap="nowrap" />
+    {props.children}
+    <Label value={props.value} fontSize={TYPE.caption} color={C.name}
+      uiTransform={{ height: 40 }} textAlign="middle-left" textWrap="nowrap" />
+  </UiEntity>
+)
+
+const DoneCard = () => {
+  const opens = opensAt(prestigeDone.level)
+  return (
+    <UiEntity
+      uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
+    >
+      <UiEntity uiTransform={{ width: DONE_W + 2 * PAD, flexDirection: 'column', alignItems: 'center', padding: PAD }} uiBackground={SKIN.panel}>
+        <Heading level={prestigeDone.level} text={`PRESTIGE ${prestigeDone.level}`} />
+        <Line value={`\u00d7${prestigeDone.multiplier}`} size={110} role="money" box={DONE_W} />
+        <UiEntity uiTransform={{ width: DONE_W, height: 44, margin: { top: 4, bottom: 18 } }}>
+          <Line value="ON EVERYTHING YOU EARN, FOREVER" size={32} role="name" box={DONE_W} />
+        </UiEntity>
+        {prestigeDone.kept.length > 0 && (
+          <DoneRow word="KEPT" color={KEEP} value={prestigeDone.kept.map((c) => nomDuCode(c)).join('  ·  ')}>
+            {prestigeDone.kept.map((c, i) => <PieceDisc key={`done-${i}`} code={c} size={54} right={12} />)}
+          </DoneRow>
+        )}
+        {opens.length > 0 && <DoneRow word="OPENED" color={C.money} value={opens.map((o) => o.name.toLowerCase()).join('  ·  ')} />}
+        <UiEntity uiTransform={{ width: DONE_W, height: TAP.height, margin: { top: 10 }, justifyContent: 'center', flexDirection: 'row' }}>
+          <Btn label="CONTINUE" width={360} primary onClick={() => { prestigeDone.open = false }} />
         </UiEntity>
       </UiEntity>
     </UiEntity>

@@ -11,7 +11,7 @@ import { theftView } from './theft'
 import { flyCoins } from './juice'
 import { welcomeView } from './welcome'
 import { awayView } from './away'
-import { prestigeView } from './prestige-ui'
+import { prestigeView, prestigeDone } from './prestige-ui'
 import { fuserPanelView, fuserOffer } from './fusion-ui'
 import { menuView } from './menu'
 import { boxView } from './box'
@@ -141,7 +141,7 @@ let cardsNotBefore = 0
 
 /** Anything else on screen that a card or a celebration must not cover. */
 function busy(loading: boolean): boolean {
-  return loading || welcomeView.open || awayView.open || prestigeView.open || fuserPanelView.open || menuView.open
+  return loading || welcomeView.open || awayView.open || prestigeView.open || prestigeDone.open || fuserPanelView.open || menuView.open
     || boxView.phase !== 'idle' || combatView.aiming || theftView.stealing
     // The piece's name and income stay up after the crate is done; a success popped over them (Explorer, 9 Dec 2026).
     || Date.now() < boxView.resultatJusqua || revealToyView.visible

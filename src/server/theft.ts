@@ -760,7 +760,7 @@ export function startTheft(): void {
     if (!a) return
     const r = tenterRebirth(a)
     if (!r.ok) { refus(a, 'prestige', r.reason ?? 'refused'); return }
-    void room.send('rebirthDone', { prestige: r.prestige ?? 0, multiplier: r.multiplier ?? 1 }, { to: [a] })
+    void room.send('rebirthDone', { prestige: r.prestige ?? 0, multiplier: r.multiplier ?? 1, kept: r.kept ?? [] }, { to: [a] })
   })
 
   room.onMessage('setSkin', (d, ctx) => {
