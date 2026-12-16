@@ -384,10 +384,13 @@ function weatherLook(w: Weather): PBParticleSystem {
 export function setupVfx(): void {
   for (const channel of Object.keys(POOL) as Channel[]) {
     const pool: Shot[] = []
+    // An emitter whose first moment is smoke is born naming smoke: born naming a star, the first puff
+    // of the fuser drew untextured squares for a frame (Explorer, 17 Dec 2026).
+    const born = channel === 'steam' || channel === 'boss' ? { ...ZAP, sprite: 'puff' as Sprite } : ZAP
     for (let i = 0; i < POOL[channel]; i++) {
       const e = engine.addEntity()
       Transform.create(e, { position: PARKED })
-      const next = look(ZAP)
+      const next = look(born)
       ParticleSystem.create(e, { ...next, playbackState: PBParticleSystem_PlaybackState.PS_STOPPED })
       pool.push({ e, wait: -1, next, firedAt: 0, busyMs: 0 })
     }
@@ -520,8 +523,7 @@ export function fuseBurst(rarityId: number, hex: string): void {
     ...s, count: 30 + 12 * r, waves: r >= 4 ? 2 : 1, life: 1.8,
     // Bigger and denser than a theft: it is watched from across the plaza, thirteen metres and more.
     size: [0.26, 0.5], end: 0.5,
-    // A crown that opens wide and rains down the machine, not a jet: the records board hangs
-    // over the machine, and from the belt side it cut a jet off a metre above the ball.
+    // A crown that opens wide and rains down the machine, not a jet: the moment stays on the machine.
     speed: [2.2, 3.6], gravity: 0.6, fountain: 38, radius: 0.35, glow: false, colors: [hex, hex]
   })
 }
@@ -560,6 +562,14 @@ export function startFuserSteam(at: Vector3): void {
 export function steamPuff(at: Vector3): void {
   fire('steam', at, {
     count: 22, life: 1.7, size: [0.35, 0.6], end: 2.4, speed: [1.6, 3.2], gravity: -0.25, fountain: 18, radius: 0.15,
+    colors: ['#ffffff', '#d9d9d4'], sprite: 'puff'
+  })
+}
+
+/** The wake's puff (client/fusion.ts): a breath, lighter than the one a fusion blows. */
+export function steamBreath(at: Vector3): void {
+  fire('steam', at, {
+    count: 10, life: 1.4, size: [0.28, 0.46], end: 2.2, speed: [1.2, 2.2], gravity: -0.25, fountain: 14, radius: 0.12,
     colors: ['#ffffff', '#d9d9d4'], sprite: 'puff'
   })
 }

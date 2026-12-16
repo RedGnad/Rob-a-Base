@@ -1,4 +1,4 @@
-import { engine, Transform, MeshRenderer, MeshCollider, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Entity, ColliderLayer, Tween, EasingFunction, GltfContainer } from '@dcl/sdk/ecs'
+import { engine, Transform, MeshRenderer, MeshCollider, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Entity, ColliderLayer, Tween, TweenSequence, EasingFunction, GltfContainer, AudioSource, timers } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Fusion, FUSION_POS, FUSION_NEEDS, FUSION_ECHELLE, FUSION_RANGE, CENTER } from '../shared/schemas'
 import { room } from '../shared/messages'
@@ -9,10 +9,11 @@ import { revealItem } from './box'
 import { openFuser, closeFuser, fuserPanelView, fuserOffer, refreshFuserOffer } from './fusion-ui'
 import { clicMonde } from './monde'
 import { pushToFeed } from './theft'
-import { fuseBurst, startFuserSteam, steamPuff } from './vfx'
+import { fuseBurst, startFuserSteam, steamPuff, steamBreath } from './vfx'
+import { replay, volumeInitial } from './sfx'
 
 /**
- * The fusion machine, client side: a small steam machine beside the records board, with three
+ * The fusion machine, client side: a small steam machine across the walk from the merchant, with three
  * funnels, a pressure gauge, a porthole and a chimney (since 17 Nov 2026; it was a drum with
  * three sockets and a floating ball).
  *
@@ -106,8 +107,33 @@ const CHIMNEY_TOP = Vector3.create(0, 3.34, 0.42)
 /** The gauge's marks, in degrees on the dial seen from the front: empty, one third, two thirds, full. */
 function needleDeg(fed: number): number { return 225 - 90 * Math.max(0, Math.min(FUSION_NEEDS, fed)) * (3 / FUSION_NEEDS) }
 
-/** The machine turns its front, porthole and gauge to the middle of the plaza, where people walk. */
-const FACING_DEG = Math.atan2(-(CENTER.x - FUSION_POS.x), -(CENTER.z - FUSION_POS.z)) * 180 / Math.PI
+/*
+  The machine turns its front, porthole and gauge to the walk, ten metres up towards the arrival: a
+  player coming from the arrival sees the dial and the porthole all the way, and passes before them.
+*/
+const FACES = { x: CENTER.x, z: FUSION_POS.z + 10 }
+const FACING_DEG = Math.atan2(-(FACES.x - FUSION_POS.x), -(FACES.z - FUSION_POS.z)) * 180 / Math.PI
+
+/*
+  IT WAKES WHEN SOMEBODY COMES (founder, 17 Dec 2026).
+
+  The needle jumps, the funnels light one after the other, the chimney breathes and the machine
+  hums: an object that answers your presence asks to be tried before you know what it is for. An
+  attraction draws by "staging, size, form, colour, and motion" (Hench, quoted by Game Developer,
+  2019); the place gives the staging, this gives the motion. Three funnels lighting in turn is also
+  the rule of the machine, three of them, told without a word.
+
+  Nine metres takes in the walk, which passes at seven and a half. Once per approach: the player must
+  leave by twelve metres, and thirty seconds must pass, or a run along the belt would set it off at
+  every turn (tools/sounds/README.md: the more often a cue plays, the less it may intrude).
+*/
+const WAKE_IN_M = 9
+const WAKE_OUT_M = 12
+const WAKE_REST_MS = 30_000
+const WAKE_STEP_MS = 220
+// Gold, at a glow it survives: brighter or paler it ran to white, on a white sky (Explorer, 17 Dec 2026).
+const WAKE_LAMP = '#ffb01f'
+const WAKE_GLOW = 0.8
 
 /**
  * Where a player stands to use the machine: on the ground, in front of the porthole, 2.3 m from
@@ -192,6 +218,34 @@ export function setupFuser(): void {
 
   startFuserSteam(machinePoint(CHIMNEY_TOP))
 
+  // Its voice comes from it, so a passer-by turns towards it.
+  const voice = engine.addEntity()
+  Transform.create(voice, { parent: racine, position: Vector3.create(0, 1.4, 0) })
+  AudioSource.create(voice, { audioClipUrl: 'assets/sounds/hum.wav', playing: false, loop: false, volume: volumeInitial(0.45, voice) })
+
+  let near = false
+  let wokeAt = -WAKE_REST_MS
+  const wake = (): void => {
+    const fed = fuserView.codes.length
+    replay(voice)
+    steamBreath(machinePoint(CHIMNEY_TOP))
+    // The needle kicks one mark up and falls back to what has really been fed.
+    const rest = Quaternion.fromEulerDegrees(0, 0, needleDeg(fed))
+    const kick = Quaternion.fromEulerDegrees(0, 0, needleDeg(fed) - 70)
+    Tween.createOrReplace(needle, { mode: Tween.Mode.Rotate({ start: rest, end: kick }), duration: 240, easingFunction: EasingFunction.EF_EASEOUTBACK })
+    TweenSequence.createOrReplace(needle, { sequence: [{ mode: Tween.Mode.Rotate({ start: kick, end: rest }), duration: 800, easingFunction: EasingFunction.EF_EASEQUAD }] })
+    // A funnel that already holds a piece keeps its ball: only the empty ones light, in turn.
+    for (let i = fed; i < balls.length; i++) {
+      timers.setTimeout(() => {
+        if (i < fuserView.codes.length) return
+        const lit = Vector3.create(FUNNEL_BALL, FUNNEL_BALL, FUNNEL_BALL)
+        Material.setPbrMaterial(balls[i], plasticDe(Color4.fromHexString(WAKE_LAMP + 'ff'), WAKE_GLOW))
+        Tween.createOrReplace(balls[i], { mode: Tween.Mode.Scale({ start: Vector3.Zero(), end: lit }), duration: 180, easingFunction: EasingFunction.EF_EASEOUTBACK })
+        TweenSequence.createOrReplace(balls[i], { sequence: [{ mode: Tween.Mode.Scale({ start: lit, end: Vector3.Zero() }), duration: 900, easingFunction: EasingFunction.EF_EASEINQUAD }] })
+      }, (i - fed) * WAKE_STEP_MS)
+    }
+  }
+
   /*
     NO TEXT ABOVE THE MACHINE. There were two lines, the FUSE sign and the sentence explaining
     the rule; nobody reads an instruction floating over an object, and the sign went with it:
@@ -226,6 +280,16 @@ export function setupFuser(): void {
   engine.addSystem((dt) => {
     offerAcc += dt
     if (offerAcc >= 0.5) { offerAcc = 0; refreshFuserOffer() }
+
+    const here = Transform.getOrNull(engine.PlayerEntity)
+    if (here !== null) {
+      const d = Math.hypot(here.position.x - FUSION_POS.x, here.position.z - FUSION_POS.z)
+      if (d > WAKE_OUT_M) near = false
+      else if (d < WAKE_IN_M && !near) {
+        near = true
+        if (Date.now() - wokeAt >= WAKE_REST_MS) { wokeAt = Date.now(); wake() }
+      }
+    }
 
     // A toy in hand feeds the machine; empty hands open the panel that fuses from the shelves.
     if (clicMonde(body)) {
@@ -286,6 +350,8 @@ export function setupFuser(): void {
 
     for (let i = 0; i < balls.length; i++) {
       const full = i < mine
+      // The wake's light gives way: a tween left running would shrink a ball just fed.
+      if (Tween.has(balls[i])) { Tween.deleteFrom(balls[i]); TweenSequence.deleteFrom(balls[i]) }
       const t = Transform.getMutable(balls[i])
       t.scale = full ? Vector3.create(FUNNEL_BALL, FUNNEL_BALL, FUNNEL_BALL) : Vector3.Zero()
       if (full) Material.setPbrMaterial(balls[i], plasticDe(couleur(myRarity), 1.4))
@@ -295,6 +361,7 @@ export function setupFuser(): void {
     if (mine !== needleAt) {
       const from = needleDeg(needleAt)
       needleAt = mine
+      TweenSequence.deleteFrom(needle)
       Tween.createOrReplace(needle, {
         mode: Tween.Mode.Rotate({ start: Quaternion.fromEulerDegrees(0, 0, from), end: Quaternion.fromEulerDegrees(0, 0, needleDeg(mine)) }),
         duration: 450,

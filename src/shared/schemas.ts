@@ -1411,8 +1411,16 @@ export function poidsDesMutations(crateId: number, eventTheme: number, luck: num
 */
 export const FUSION_ECHELLE = 1.35
 export const FUSION_RANGE = 5.2
-/** Beside the records board, on the side of the belt away from the pit. */
-export const FUSION_POS = { x: CENTER.x - 9, z: CENTER.z - 7 }
+/*
+  ON THE WAY, across the walk from the merchant (founder, 17 Dec 2026).
+
+  It stood behind the belt beside the records board, thirty-seven metres from the arrival, hidden by
+  the boxes riding past and of their colour, and players missed it. The steps give a goal at every
+  moment, and a player with a goal does not leave the path to explore (Gomez-Maureira et al., CHI
+  PLAY 2021), so the machine comes to the path: before the belt, on the arrival's side, twenty-two
+  metres from it. Off the centre like the merchant, so the belt keeps the attention (founder, 10 Dec).
+*/
+export const FUSION_POS = { x: CENTER.x - 7.5, z: CENTER.z + 8 }
 
 /*
   The raid: one boss on the plaza, every so often, for three minutes. The server writes this
@@ -1454,7 +1462,7 @@ export const RAID_ENABLED = true
 */
 export const RAID_MINUTES = [5, 20, 35, 50] as const
 export const RAID_MS = 3 * 60_000
-/** On the plaza side of the belt lane, opposite the board and the fuser. */
+/** On the arrival's side of the belt lane, between the merchant and the fuser, 7.5 m from each. */
 export const RAID_POS = { x: CENTER.x, z: CENTER.z + 7 }
 export const RAID_RADIUS = 1.6
 /** Any weapon aimed at the boss lands within this range, whatever its own anti-player reach. */

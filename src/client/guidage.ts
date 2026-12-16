@@ -3,13 +3,14 @@ import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Plot, CENTER, BELT_HEIGHT } from '../shared/schemas'
 import { plastic } from './toy'
 import { currentStep, placingFirstBase } from './tutorial'
-import { nearestFreeSquare, slotView } from './slots'
+import { guidedFreeSquare, slotView } from './slots'
 import { crateFoot } from './box'
-import { myClientAddress } from './theft'
+import { myClientAddress, theftView } from './theft'
 import { rushAgeS } from './events'
 import { lockPostPoint } from './plots'
 import { carryView } from './carry'
 import { fuserFront } from './fusion'
+import { fuserInvites } from './fusion-ui'
 import { fuseStepGuiding } from './step-card'
 
 /**
@@ -26,6 +27,8 @@ import { fuseStepGuiding } from './step-card'
  * of free. Hidden by scale, parked underground, like every other transient in the scene.
  */
 const OR = '#ffd23f'
+/** How fast the beacon closes on its next free square, per second. */
+const SLIDE_SPEED = 8
 /** How long the beacon stands on the belt when a rush begins. */
 const RUSH_BEACON_S = 20
 let anneau: Entity | null = null
@@ -68,7 +71,13 @@ function cible(): Vector3 | null {
   const step = currentStep()
   if (step === null) {
     if (rush >= 0 && rush < RUSH_BEACON_S) return Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z)
-    return fuserCalls() ? fuserFront() : null
+    /*
+      Past the first fusion the ring alone comes back, each time the machine has something new to
+      make. Never with a piece in hand: the button there would feed it, and a fusion just made leaves
+      the player holding its result (Explorer, 17 Dec 2026).
+    */
+    const again = theftView.fusedOnce && carryView.code < 0 && fuserInvites()
+    return fuserCalls() || again ? fuserFront() : null
   }
   if (placingFirstBase()) {
     /*
@@ -78,7 +87,7 @@ function cible(): Vector3 | null {
       it go". It used to search with the base's side as the scene's side, which made every
       square "too close to the edge": the beacon never showed for this step.
     */
-    const spot = nearestFreeSquare()
+    const spot = guidedFreeSquare()
     return spot === null ? null : Vector3.create(spot.x, 0, spot.z)
   }
   if (step === 'open') {
@@ -174,6 +183,15 @@ const BELT_NEAR_M = 10
 /** The same for the lock post: inside the base the beacon on the post is in view. */
 const LOCK_NEAR_M = 9
 const PARKED = Vector3.create(0, -50, 0)
+/*
+  The arrow TURNS towards its target, it does not jump to it (founder, 16 Dec 2026). The turn closes
+  on the heading at this rate per second, measured in time: the same motion at any frame rate, done
+  in about a third of a second. And running along the plaza's edge, the square underfoot turns free
+  and refused several times a second: the arrow holds its last heading for that long before it
+  leaves, so it no longer blinks.
+*/
+const TURN_SPEED = 10
+const HOLD_S = 0.5
 
 function setupHeadArrow(): void {
   const root = engine.addEntity()
@@ -192,6 +210,9 @@ function setupHeadArrow(): void {
 
   let facing = true
   let pose = 0
+  let heading = 0
+  let held: { x: number; z: number } | null = null
+  let holdLeft = 0
   engine.addSystem((dt) => {
     const t = Transform.getMutableOrNull(root)
     if (t === null) return
@@ -204,9 +225,12 @@ function setupHeadArrow(): void {
     const step = currentStep()
     const placing = placingFirstBase() && slotView.active && slotView.auto && !slotView.valid
     const calling = fuserCalls()
-    const me = placing || step === 'buy' || step === 'lock' || calling ? Transform.getOrNull(engine.PlayerEntity) : null
+    // Still looking for the first square, on a free one for an instant: the hold below decides.
+    const passing = !placing && placingFirstBase() && slotView.active && slotView.auto && holdLeft > 0
+    const me = placing || passing || step === 'buy' || step === 'lock' || calling ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null
-    if (me !== null && placing) spot = nearestFreeSquare()
+    if (me !== null && placing) { spot = guidedFreeSquare(); held = spot; holdLeft = HOLD_S }
+    else if (me !== null && passing) { spot = held; holdLeft -= dt }
     else if (me !== null) {
       const goal = calling ? fuserFront() : step === 'lock' ? lockPostPoint() : CENTER
       const near = calling ? FUSER_NEAR_M : step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
@@ -214,9 +238,14 @@ function setupHeadArrow(): void {
     }
     if (me === null || spot === null) {
       if (t.scale.x !== 0) { t.scale = Vector3.Zero(); t.position = PARKED }
+      holdLeft = 0
       return
     }
-    const yaw = Math.atan2(spot.x - me.position.x, spot.z - me.position.z) * 180 / Math.PI
+    const wanted = Math.atan2(spot.x - me.position.x, spot.z - me.position.z) * 180 / Math.PI
+    // Appearing, it already points the right way; shown, it turns by the shorter side.
+    if (t.scale.x === 0) heading = wanted
+    else heading += (((wanted - heading) % 360 + 540) % 360 - 180) * (1 - Math.exp(-dt * TURN_SPEED))
+    const yaw = heading
     /*
       With stolen goods the loot stands where the arrow does (carry.ts, `raiseTrophy`), and higher
       up it would leave the screen: the arrow goes to the ground, a stride ahead on the way home.
@@ -276,10 +305,18 @@ export function setupGuidage(): void {
     worth throttling: a target moves at walking pace. Two Transforms a frame are not.
   */
   let acc = 1
+  let goal: Vector3 | null = null
   let ou: Vector3 | null = null
   engine.addSystem((dt) => {
     acc += dt
-    if (acc >= 0.2) { acc = 0; ou = cible() }
+    if (acc >= 0.2) { acc = 0; goal = cible() }
+    /*
+      While the first base is being placed the beacon SLIDES to its next square; everywhere else a
+      new target is another place, and the beacon stands there at once. On the square underfoot it
+      stands at once too: the ring belongs at the feet, not a step behind them.
+    */
+    if (goal === null || ou === null || !placingFirstBase() || (slotView.active && slotView.valid)) ou = goal
+    else ou = Vector3.lerp(ou, goal, 1 - Math.exp(-dt * SLIDE_SPEED))
     const c = anneau === null ? null : Transform.getMutableOrNull(anneau)
     const f = fleche === null ? null : Transform.getMutableOrNull(fleche)
     if (c === null || f === null) return

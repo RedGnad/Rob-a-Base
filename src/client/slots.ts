@@ -145,7 +145,7 @@ function startLetterJump(jump: Entity, quad: Entity, s: Vector3): void {
 */
 function turnTowardsFreeSquare(): void {
   const me = Transform.getOrNull(engine.PlayerEntity)
-  const spot = nearestFreeSquare()
+  const spot = guidedFreeSquare()
   if (me === null || spot === null) return
   moveTo('follow the arrow', Vector3.create(me.position.x, me.position.y, me.position.z), Vector3.create(spot.x, 1.2, spot.z))
 }
@@ -206,6 +206,28 @@ export function nearestFreeSquare(): { x: number; z: number } | null {
     freeSquare = freeSpotNear(x, z, SCENE_SIDE, obstacles())
   }
   return freeSquare
+}
+
+/*
+  The square the GUIDANCE points at: the same one, but it does not change its mind at every step.
+
+  Running, the nearest free square changes each time the player crosses a grid line, and between two
+  squares at nearly the same distance it alternates: the arrow swung from one to the other (founder,
+  16 Dec 2026: "le mouvement est saccade et desagreable"). So the square already pointed at is kept
+  while it is still free and no other is nearer by a clear margin. On a square that can be taken the
+  answer is that square at once, since it is where the press builds.
+*/
+const SWITCH_MARGIN_M = 5
+let guided: { x: number; z: number } | null = null
+export function guidedFreeSquare(): { x: number; z: number } | null {
+  const t = Transform.getOrNull(engine.PlayerEntity)
+  const nearest = nearestFreeSquare()
+  if (t === null || nearest === null) { guided = null; return null }
+  const here = nearest.x === snapToGrid(t.position.x) && nearest.z === snapToGrid(t.position.z)
+  if (guided === null || here) { guided = nearest; return guided }
+  const far = (s: { x: number; z: number }): number => Math.hypot(s.x - t.position.x, s.z - t.position.z)
+  if (far(guided) - far(nearest) > SWITCH_MARGIN_M || invalidReason(guided.x, guided.z, SCENE_SIDE, obstacles()) !== null) guided = nearest
+  return guided
 }
 
 /** Every other base: my own is never in my way, since placing again moves it. */

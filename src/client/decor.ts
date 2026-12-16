@@ -221,7 +221,7 @@ export function setupDecor(): void {
     pose sa base, les ballons se retrouvent dans son salon (proprietaire, 2 Sep).
 
     Donc ils tiennent sur une ellipse interieure, 13 sur 8,5, ou le bord d'un bouquet (1,7 m
-    d'anneau plus 1,3 m de ballon) reste dans la place, ou chacun est a plus de neuf metres du
+    d'anneau plus 1,3 m de ballon) reste dans la place, ou chacun est a plus de cinq metres du
     fuser et du poste de raid, et a plus de quatre du tapis. Verifie par le calcul, pas a l'oeil.
   */
   const bouquets: Array<[number, number]> = [30, 150, 270].map((deg) => {

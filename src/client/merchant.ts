@@ -16,10 +16,10 @@ import { chooseTab } from './menu'
   wearable of ours would leave him without it on a phone: the outfit comes from the catalog.
 
   Inside the plaza and off its centre, as the fuser is (founder, same day: "pas centre pour que
-  l'attention soit sur le belt et pas lui, un peu comme le fuser"). The fuser stands at nine metres
-  left and seven below the centre; the merchant takes the opposite quarter, on the arrival's side and
-  to its right: off the walk from the arrival to the belt, more than five metres from the raid post
-  and from the balloon bouquet on that side, the belt in front of him. He faces the arrival.
+  l'attention soit sur le belt et pas lui, un peu comme le fuser"). He stands on the arrival's side of
+  the belt, off the walk from the arrival to it, more than five metres from the raid post and from the
+  balloon bouquet on that side. Since 17 Dec 2026 the fuser stands across the walk, at the same
+  distance. He faces the arrival.
 
   Tapping him opens the shop tab, and standing by him turns the action button into SHOP, the same
   proximity rule as the fuser and the belt, so a phone needs no aim. The menu keeps its tab.

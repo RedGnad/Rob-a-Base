@@ -35,7 +35,7 @@ import { fuserView } from './fusion'
   instant is the origin every `Defilant` in here is given.
 */
 export const fuserPanelView = { open: false, openedAt: 0 }
-export function openFuser(): void { fuserPanelView.open = true; fuserPanelView.openedAt = Date.now() }
+export function openFuser(): void { fuserPanelView.open = true; fuserPanelView.openedAt = Date.now(); answered = fuserOffer.pieces }
 export function closeFuser(): void { fuserPanelView.open = false }
 
 /*
@@ -131,7 +131,16 @@ function priceOf(m: { hopper: number[]; shelf: number[] }, r: number): number {
   fuse step (step-card.tsx) until their first fusion, the porthole in the colour of what it would
   make (fusion.ts) for good. Refreshed twice a second by the machine's system.
 */
-export const fuserOffer = { from: -1 }
+export const fuserOffer = { from: -1, pieces: '' }
+/*
+  Each NEW offer calls once (founder, 17 Dec 2026): the ring returns in front of the machine when it
+  has something to make that the player has not looked at yet, and leaves when they open the panel.
+  An offer is the pieces it would take, not the rarity: three other Rares are another occasion, the
+  same three after a purse that dipped and filled again are not.
+*/
+let answered = ''
+export function fuserInvites(): boolean { return fuserOffer.from >= 0 && fuserOffer.pieces !== answered }
+
 export function refreshFuserOffer(): void {
   const m = mine()
   let best = -1
@@ -142,6 +151,7 @@ export function refreshFuserOffer(): void {
     best = r.id
   }
   fuserOffer.from = best
+  fuserOffer.pieces = best < 0 ? '' : [...taken(m, best)].sort((a, b) => a - b).join(',')
 }
 
 export const FusionPanel = () => {
