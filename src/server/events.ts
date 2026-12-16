@@ -7,7 +7,6 @@ import { room } from '../shared/messages'
 import { setEventTheme } from './loot'
 import { presents, displayName, addCrate, cratesOf, marquerTrait } from './plots'
 import { noter } from './records'
-import { grandRushOpened, grandRushClosed } from './grand-rush'
 import { GRAND_PROBE, GRAND_PROBE_DELAY_MS, GRAND_PROBE_MS } from '../shared/grand-rush'
 import { log } from './log'
 
@@ -58,8 +57,8 @@ function open(clock: Clock, choix: Theme, dureeMs: number, grand: boolean, now: 
     void room.send('rushGift', { crateTier: crate, code: code ?? -1, grand, name: choix.name }, { to: [a] })
     if (code !== null) noter('trait', displayName(a), choix.name, code)
   }
+  // The Grand Rush prize keeps its own clock (server/grand-rush.ts): it opens at the same hour and runs on after the rush.
   log(`${grand ? 'GRAND ' : ''}event: ${choix.name} for ${Math.round(dureeMs / 60000)} min, ${ici.size} present and paid`)
-  if (grand) grandRushOpened(now)
 }
 
 export function startEvents(): void {
@@ -96,7 +95,6 @@ export function startEvents(): void {
         ev.theme = -1; ev.untilMs = 0
         if (ev.grand) { ev.grand = false; ev.nextGrandMs = nextGrandAt(now) }
       }
-      if (lu.grand) grandRushClosed(now)
       setEventTheme(-1)
       grandRunning = false
       prochain = now + prochainDelai()

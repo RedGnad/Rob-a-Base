@@ -176,8 +176,6 @@ export type FestiveCount = { season: string; thefts: number; victims: string[]; 
 const bases = new Map<string, Base>()
 const profiles = new Map<string, Profil>()
 const dirtyBases = new Set<string>()
-/** Une semaine sans venir et la base sort du terrain, sans rien perdre de son contenu. */
-const BASE_FRAICHEUR_MS = 7 * 24 * 60 * 60 * 1000
 /*
   AN EMPTY BASE FOLDS AFTER SIX HOURS AWAY; a base with loot never folds on a clock.
 
@@ -658,21 +656,16 @@ async function loadBases(): Promise<void> {
       // Les comptes que la remise a zero est en train d'effacer ne remontent pas.
       .filter((l) => !efface.has(l.address))
       /*
-        La rue montre les joueurs qui jouent, pas l'archive de tous les passages.
+        Every stored base with something on its shelves comes back, however long its owner has been away.
 
-        Tant que les bases etaient posees ou leur proprietaire les avait posees, elles etaient
-        eparpillees sur cent quatre-vingt-douze metres et personne ne croisait les anciennes.
-        Depuis qu'elles tiennent sur seize emplacements au milieu de la carte, TOUTES sont
-        visibles d'un coup, et un monde qui montrait trois bases s'est mis a en aligner seize,
-        dont des comptes invites d'un seul passage: le testeur y a vu des bots (1 Sep). Ce
-        n'etait pas des bots, c'etaient de vrais visiteurs, mais l'effet est le meme et il est
-        pire: la rue raconte une frequentation qui n'existe pas.
-
-        Une base absente depuis plus d'une semaine reste enregistree, avec ses objets, ses
-        etages et son prestige; elle n'occupe simplement plus le terrain, et se releve au
-        retour de son proprietaire.
+        From 1 Sep to 16 Dec 2026 a base whose owner had not come for a week left the street: a tester
+        took a street of one-visit guests for bots. On 16 Dec the founder found the street down to a
+        few bases and asked for them back (« ca enleve du contenu pour rien », « les joueurs ont peu de
+        base a voler »). An absent owner's base is the genre's target, the inactive village of Clash of
+        Clans; to win the daily prize a player needs three different bases, and an absent base takes a
+        quarter of its pieces before it seals for eight hours. The street's limit stays the phone's,
+        the object budget below, most recently seen first; empty bases still fold after six hours.
       */
-      .filter((l) => Date.now() - l.lastSeen < BASE_FRAICHEUR_MS)
       // The standing rule of EMPTY_FOLD_MS applies at boot too, or every restart (each deploy,
       // each cold start after two idle minutes) would raise the empty bases for a minute.
       .filter((l) => !(occupe(l.items) === 0 && Date.now() - l.lastSeen > EMPTY_FOLD_MS))

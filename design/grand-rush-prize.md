@@ -11,16 +11,24 @@ that follows known practice. Founder's frame, 14 Dec: MANA only as a fixed sum f
 
 ## What it is
 
-A seven-day test. During the Grand Rush (20:00 UTC, ten minutes) the server counts, for each
-player, the number of DIFFERENT bases they robbed. The three best counts share 100 MANA. The
-founder pays by hand after reading the rush report. Nothing is paid by the scene.
+A seven-day test. For one hour from the Grand Rush (20:00 to 21:00 UTC) the server counts, for
+each player, the number of DIFFERENT bases they robbed. The three best counts share 100 MANA. The
+founder pays by hand after reading the report. Nothing is paid by the scene.
+
+The count ran on the rush's ten minutes until 16 Dec 2026. That evening the founder saw players come
+after 20:10 UTC and asked for the hour (« Il ne faudrait pas plutot compter l'heure »). One hour is
+the median length of the listings on the events page that day (56 of 139 events last an hour, 33 last
+two) and the length of Royal Match's Lightning Rush, the timed contest this page follows. The rush
+itself keeps its ten minutes: the belt at double speed and the crate for those present at 20:00 sharp
+are the reward for coming on time, as the genre's early-bird gifts are. Built on the branch, not online
+yet: see "State of the build".
 
 ## The feat
 
-- Score: one point per different base robbed during the rush. A theft counts where a robbery
+- Score: one point per different base robbed during the hour. A theft counts where a robbery
   already ends today: the stolen piece standing on the thief's own shelf (`noteLanded`,
   `src/server/theft.ts`). The rarity of the piece does not count, so luck decides nothing.
-- A second piece taken from the same base in the same rush adds nothing.
+- A second piece taken from the same base in the same hour adds nothing.
 - Tie: the player who reached the score first.
 - Floor: a minimum number of bases to be paid at all. The festive mission already asks for three
   different bases (`FESTIVE_BASES`, `src/shared/festive.ts`). The number for ten minutes is set
@@ -183,6 +191,36 @@ The event listing was submitted the same evening and waits for the Decentraland 
   the code, the rest is the review by hand.
 - Still open: the floor (three, the festive mission's number, until the timed run), the number of
   robbable bases live at 20:00 UTC, the listing text and the banner badge.
+
+### The hour, built on 16 Dec 2026 (branch, not committed, not online)
+
+- The window: `prizeWindowStart` and `windowOver` in `src/shared/grand-rush.ts`, `PRIZE_WINDOW_MS` one
+  hour, with five tests (fourteen in all, green). The server opens the count on its own clock, no
+  longer on the rush's (`src/server/grand-rush.ts`; the hooks in `events.ts` are gone).
+- An hour is long enough for the server to sleep in the middle of it (two minutes after the last
+  player leaves). The open count is written to Storage (`grand-rush:open`) every two seconds when it
+  moves, taken back by a server that starts inside the same hour, and closed by the next server to
+  start when the hour ended with nobody there; that report says "closed late", and nobody present then
+  gets the results card.
+- The screen: after the rush the chip stays, in the board's gold, "PRIZE 41:12 · 2 BASES · #1"; during
+  the rush it already shows the hour's time, not the rush's. The card says "Rob different bases till
+  21:00 UTC. Top 3 share 100 MANA." and opens once for a player who arrives after 20:10. The board reads
+  "GRAND RUSH · EVERY DAY 20:00 TO 21:00 UTC", then "LIVE TILL 21:00 UTC" during the hour. The Mythic
+  Box over the board stays for the hour.
+- The card no longer names the crate given for being there while the prize runs: with the hour's end
+  on its third line, four parts ran off the card. The crate's flight to the box button still says it.
+- Seen in the local preview on 16 Dec 2026 with `GRAND_PROBE` (an eight-minute prize window around a
+  three-minute rush; image `Master/data/rob-a-base-event-2026-12-15/prize-hour-before-after.jpg`): the
+  chip and the card during and after the rush, the count taken back after a restart (three times), the
+  report at the end. Found in that run and fixed: the card's clock ran under the loading screen and under
+  the tutorial window, so a late arrival never saw it; it now runs only while the card is drawn (seen
+  after the fix, behind the tutorial window during the rush and on a reload after it).
+- The founder's word for the first evening (16 Dec 2026): the players who came between 20:00 and 21:00
+  UTC count as if the hour had been the rule already (« doivent etre compté comme si ils etaient la »).
+  Read in the server log of that evening: Luvlee17 robbed three different bases between 20:34 and 20:45
+  UTC (paulyong, Jax Nightwing, the founder's own), a signed-in wallet with a claimed name; nobody else
+  robbed a base, so one place is paid, 50 MANA, by hand.
+- Then: the listing's end moved to 21:00 UTC (the edit sends the listing back to review).
 
 ## The test and its stop rule
 

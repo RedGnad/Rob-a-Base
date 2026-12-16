@@ -1,8 +1,11 @@
 import { engine, Entity, executeTask, PlayerIdentityData } from '@dcl/sdk/ecs'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
-import { GrandRush } from '../shared/schemas'
-import { GRAND_PRIZE_ON, GRAND_PROBE, GRAND_PROBE_GUEST_WINS, RushEntry, RushWinner, rankRush, rankOf, rushWinners } from '../shared/grand-rush'
+import { GrandRush, GRAND_RUSH_UTC_HOUR } from '../shared/schemas'
+import {
+  GRAND_PRIZE_ON, GRAND_PROBE, GRAND_PROBE_GUEST_WINS, GRAND_PROBE_DELAY_MS, GRAND_PROBE_PRIZE_MS, PRIZE_WINDOW_MS,
+  RushEntry, RushWinner, rankRush, rankOf, rushWinners, prizeWindowStart, windowOver
+} from '../shared/grand-rush'
 import { isOwner } from '../shared/owner'
 import { room } from '../shared/messages'
 import { presents, displayName } from './plots'
@@ -13,29 +16,43 @@ import { log } from './log'
  * prize is on.
  *
  * A base counts where a robbery really ends, the stolen piece standing on the thief's own shelf
- * (theft.ts, `noteLanded`), once per victim and per rush. The count lives in memory for the ten
- * minutes of the rush; every base that counts is also a line of the server log, so the log alone
- * tells a rush again if the server stops in the middle of one.
+ * (theft.ts, `noteLanded`), once per victim and per day. The count runs on its own clock, one hour
+ * from the Grand Rush's hour (`PRIZE_WINDOW_MS`, founder, 16 Dec 2026), and no longer on the rush's
+ * ten minutes: the rush still opens at the same hour, and the count goes on after it.
  *
- * Nothing is paid here. When the rush ends the server writes the report the founder reads before
+ * An hour is long enough for the server to stop in the middle of it: it sleeps two minutes after the
+ * last player leaves. So the open count is kept in Storage as it moves, taken back when a server
+ * starts inside the same hour, and closed by the next server to start when the hour ended with nobody
+ * there. Every base that counts is also a line of the server log, so the log alone tells the day again.
+ *
+ * Nothing is paid here. When the hour ends the server writes the report the founder reads before
  * paying by hand: one line per player who robbed anything (wallet, guest or not, each base and the
- * second of the rush it counted at), then the winners. The winners are also kept in Storage, for
- * the records board of whoever comes the next day: the server stops two minutes after the last
- * player leaves.
+ * second of the hour it counted at), then the winners. The winners are also kept in Storage, for the
+ * records board of whoever comes the next day.
  */
 type Score = { name: string; guest: boolean; victims: string[]; atS: number[]; reachedAt: number }
-type Stored = { at: number; winners: RushWinner[] }
+/** `start`: the window these winners close, so a stale open record is never reported twice. */
+type Stored = { at: number; winners: RushWinner[]; start?: number }
+type OpenWindow = { start: number; ms: number; present: number; scores: Array<[string, Score]> }
 
 const LAST_KEY = 'grand-rush:last'
+const OPEN_KEY = 'grand-rush:open'
 const TOP_SHOWN = 3
+const WRITE_EVERY_S = 2
 
 let board: Entity | null = null
 let running = false
-let openedAt = 0
+let windowStart = 0
+let windowMs = PRIZE_WINDOW_MS
 let presentAtOpening = 0
 const scores = new Map<string, Score>()
 let last: Stored | null = null
 let lastDirty = false
+let openDirty = false
+/** The open window read from Storage at start, waiting to be taken back or closed. */
+let stored: OpenWindow | null = null
+let storageRead = false
+const bootAt = Date.now()
 
 /** Signed-in or not, read where the platform says it. Unknown (the player has just left) counts as a guest. */
 function isGuestNow(address: string): boolean {
@@ -53,6 +70,18 @@ function canWin(address: string, guest: boolean): boolean {
   return (!guest || GUEST_WINS) && !isOwner(address)
 }
 
+/** The window `now` falls in. The probe opens one a moment after the start, for a local run. */
+function currentWindow(now: number): { start: number; ms: number } | null {
+  if (GRAND_PROBE) {
+    const start = bootAt + GRAND_PROBE_DELAY_MS
+    return now >= start && now < start + GRAND_PROBE_PRIZE_MS ? { start, ms: GRAND_PROBE_PRIZE_MS } : null
+  }
+  const start = prizeWindowStart(now, GRAND_RUSH_UTC_HOUR)
+  return start === null ? null : { start, ms: PRIZE_WINDOW_MS }
+}
+
+const utc = (t: number): string => new Date(t).toISOString().slice(11, 16)
+
 function entries(): RushEntry[] {
   const out: RushEntry[] = []
   for (const [id, s] of scores) out.push({ id, name: s.name, bases: s.victims.length, reachedAt: s.reachedAt, canWin: canWin(id, s.guest) })
@@ -69,7 +98,7 @@ function publish(): void {
   g.winnersAt = last?.at ?? 0
 }
 
-/** A player's own count and place, to them alone. Sent when it moves and when they arrive during the rush. */
+/** A player's own count and place, to them alone. Sent when it moves and when they arrive during the hour. */
 export function pushRushScore(address: string, gained = false): void {
   if (!GRAND_PRIZE_ON || !running) return
   const s = scores.get(address)
@@ -79,16 +108,21 @@ export function pushRushScore(address: string, gained = false): void {
   }, { to: [address] })
 }
 
-export function grandRushOpened(now: number): void {
-  if (!GRAND_PRIZE_ON) return
+/** Opens a window, fresh or taken back from Storage after a restart in the same hour. */
+function openWindow(start: number, ms: number, from: OpenWindow | null): void {
   scores.clear()
+  if (from !== null) for (const [id, s] of from.scores) scores.set(id, s)
   running = true
-  openedAt = now
+  windowStart = start
+  windowMs = ms
   const here = presents()
-  presentAtOpening = here.size
+  presentAtOpening = from !== null ? from.present : here.size
+  openDirty = true
   publish()
   for (const a of here) pushRushScore(a)
-  log(`grand rush prize: counting opened, ${here.size} present`)
+  log(from !== null
+    ? `grand rush prize: counting resumed after a restart, ${scores.size} player(s) taken back, until ${utc(start + ms)} UTC`
+    : `grand rush prize: counting opened, ${here.size} present, until ${utc(start + ms)} UTC`)
 }
 
 /** A stolen piece stands on the thief's own shelf (theft.ts). */
@@ -99,13 +133,14 @@ export function grandRushTheft(thief: string, victim: string): void {
     s = { name: displayName(thief), guest: isGuestNow(thief), victims: [], atS: [], reachedAt: 0 }
     scores.set(thief, s)
   }
-  // One point per base per rush: an account that lets itself be robbed ten times is worth one.
+  // One point per base per day: an account that lets itself be robbed ten times is worth one.
   if (s.victims.includes(victim)) return
   const now = Date.now()
   s.victims.push(victim)
-  s.atS.push(Math.round((now - openedAt) / 1000))
+  s.atS.push(Math.round((now - windowStart) / 1000))
   s.reachedAt = now
   s.name = displayName(thief)
+  openDirty = true
   log(`grand rush prize: ${s.name} ${thief}${s.guest ? ' (guest)' : ''} robbed ${displayName(victim)} ${victim}, ${s.victims.length} base(s)`)
   publish()
   // Everybody ranked may have moved a place: each present player with a count hears their own.
@@ -113,13 +148,18 @@ export function grandRushTheft(thief: string, victim: string): void {
   for (const a of scores.keys()) if (here.has(a)) pushRushScore(a, a === thief)
 }
 
-export function grandRushClosed(now: number): void {
-  if (!GRAND_PRIZE_ON || !running) return
+/**
+ * Closes the open window: the report, the winners kept, the results to whoever is there. `announce`
+ * false for a window closed late by the next server: whoever is there now came another day.
+ */
+function closeWindow(now: number, announce = true): void {
+  if (!running) return
   running = false
   const all = entries()
   const ranked = rankRush(all)
   const winners = rushWinners(ranked)
-  log(`grand rush prize: REPORT ${new Date(openedAt).toISOString()}, ${presentAtOpening} present at the opening, ${scores.size} player(s) robbed a base`)
+  const late = now - (windowStart + windowMs) > 60_000 ? `, closed late at ${new Date(now).toISOString()}` : ''
+  log(`grand rush prize: REPORT ${new Date(windowStart).toISOString()} to ${utc(windowStart + windowMs)} UTC${late}, ${presentAtOpening} present at the opening, ${scores.size} player(s) robbed a base`)
   for (const [id, s] of scores) {
     const place = rankOf(ranked, id)
     const why = isOwner(id) ? 'owner, no prize' : s.guest && !GUEST_WINS ? 'guest, no prize' : `place ${place}`
@@ -129,12 +169,14 @@ export function grandRushClosed(now: number): void {
     ? 'grand rush prize: nobody reached the floor, nothing to pay'
     : `grand rush prize: TO PAY BY HAND ${winners.map((w) => `${w.mana} MANA to ${w.name} ${w.id} (${w.bases} bases)`).join(', ')}`)
 
-  last = { at: now, winners }
+  last = { at: now, winners, start: windowStart }
   lastDirty = true
+  openDirty = false
+  void Storage.delete(OPEN_KEY)
   publish()
 
   const shown = winners.map((w) => ({ name: w.name, bases: w.bases, mana: w.mana }))
-  for (const a of presents()) {
+  for (const a of announce ? presents() : []) {
     const s = scores.get(a)
     const guest = s?.guest ?? isGuestNow(a)
     void room.send('rushOver', {
@@ -143,6 +185,14 @@ export function grandRushClosed(now: number): void {
     }, { to: [a] })
   }
   scores.clear()
+}
+
+/** Reads a Storage value that may come back as a string or as the object itself. */
+function parse<T>(raw: unknown): T | null {
+  try {
+    const v = (typeof raw === 'string' && raw !== '' ? JSON.parse(raw) : raw) as T | null | undefined
+    return v === undefined ? null : v
+  } catch { return null }
 }
 
 export function startGrandRush(): void {
@@ -157,22 +207,59 @@ export function startGrandRush(): void {
   syncEntity(board, [GrandRush.componentId])
 
   executeTask(async () => {
-    const raw: unknown = await Storage.get(LAST_KEY)
-    try {
-      const parsed = (typeof raw === 'string' && raw !== '' ? JSON.parse(raw) : raw) as Stored | null | undefined
-      // A rush that ended while this was being read is newer than what was stored.
-      if (last === null && parsed !== null && parsed !== undefined && Array.isArray(parsed.winners)) last = parsed
-    } catch { /* an unreadable record is no record */ }
+    const lastRead = parse<Stored>(await Storage.get(LAST_KEY))
+    // A window that ended while this was being read is newer than what was stored.
+    if (last === null && lastRead !== null && Array.isArray(lastRead.winners)) last = lastRead
+    const open = parse<OpenWindow>(await Storage.get(OPEN_KEY))
+    if (open !== null && typeof open.start === 'number' && Array.isArray(open.scores)) {
+      // Already reported: the record outlived its delete (a write still in flight when the hour closed).
+      if (last?.start === open.start) void Storage.delete(OPEN_KEY)
+      else stored = open
+    }
+    storageRead = true
     publish()
-    console.log(`[SERVER] grand rush prize ready, last winners: ${last === null ? 'none yet' : last.winners.map((w) => w.name).join(', ') || 'nobody'}`)
+    console.log(`[SERVER] grand rush prize ready, last winners: ${last === null ? 'none yet' : last.winners.map((w) => w.name).join(', ') || 'nobody'}${stored !== null ? `, an open window of ${utc(stored.start)} UTC found` : ''}`)
   })
 
+  let sinceTick = 0
   let sinceWrite = 0
   engine.addSystem((dt) => {
+    sinceTick += dt
     sinceWrite += dt
-    if (!lastDirty || last === null || sinceWrite < 2) return
+    if (sinceTick >= 1 && storageRead) {
+      sinceTick = 0
+      const now = Date.now()
+      if (running && windowOver(windowStart, windowMs, now)) closeWindow(now)
+      if (!running && stored !== null) {
+        const s = stored
+        stored = null
+        const ms = typeof s.ms === 'number' ? s.ms : PRIZE_WINDOW_MS
+        if (!windowOver(s.start, ms, now)) openWindow(s.start, ms, s)
+        else {
+          // The hour ended with no server up: its count is closed now, reported as late, and told to nobody.
+          scores.clear()
+          for (const [id, sc] of s.scores) scores.set(id, sc)
+          running = true
+          windowStart = s.start
+          windowMs = ms
+          presentAtOpening = s.present
+          log(`grand rush prize: the window of ${new Date(s.start).toISOString()} ended with no server up, ${scores.size} player(s) in it`)
+          closeWindow(now, false)
+        }
+      }
+      const w = currentWindow(now)
+      if (!running && w !== null && last?.start !== w.start) openWindow(w.start, w.ms, null)
+    }
+    if (sinceWrite < WRITE_EVERY_S) return
     sinceWrite = 0
-    lastDirty = false
-    void Storage.set(LAST_KEY, JSON.stringify(last)).then((ok) => { if (!ok) lastDirty = true })
+    if (openDirty && running) {
+      openDirty = false
+      const record: OpenWindow = { start: windowStart, ms: windowMs, present: presentAtOpening, scores: [...scores] }
+      void Storage.set(OPEN_KEY, JSON.stringify(record)).then((ok) => { if (!ok) openDirty = true })
+    }
+    if (lastDirty && last !== null) {
+      lastDirty = false
+      void Storage.set(LAST_KEY, JSON.stringify(last)).then((ok) => { if (!ok) lastDirty = true })
+    }
   })
 }

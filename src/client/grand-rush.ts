@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { CENTER } from '../shared/schemas'
 import { GRAND_PRIZE_ON, GRAND_PROBE, GRAND_PROBE_GUEST_WINS } from '../shared/grand-rush'
 import { room } from '../shared/messages'
-import { rushPrize, prizeRushRunning } from './events'
+import { rushPrize, prizeRushRunning, openRushCard } from './events'
 import { arrivalView } from './crate-arrival'
 import { RECORDS_TOP_Y } from './records'
 import { montable } from './toy'
@@ -118,7 +118,13 @@ export function setupGrandRush(): void {
     if (running === wasRunning) return
     wasRunning = running
     rushPrize.guest = guestNow()
-    if (running) return
+    /*
+      The card with the rule opens when the prize's hour opens for this client. It used to open with
+      the rush alone; the prize now has its own record, which can reach the client a second after the
+      rush, and a player who arrives after the rush's ten minutes never saw the rush open at all
+      (founder, 16 Dec 2026). Opened again a second after the rush opened it, it only stays longer.
+    */
+    if (running) { openRushCard(true); return }
     // An ended rush leaves nothing on the chip, so the next one starts from nothing. Not cleared
     // at the start: a player who comes back in the middle of a rush hears their count on arrival,
     // and that can be before this client has seen the rush.

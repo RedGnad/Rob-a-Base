@@ -1,7 +1,7 @@
 import { engine, Material, Entity, AudioSource, Transform, Tween, TextureWrapMode, TextureMovementType, PBMaterial_PbrMaterial, MeshRenderer } from '@dcl/sdk/ecs'
 import { Vector2, Vector3, Color3, Color4 } from '@dcl/sdk/math'
 import { replay } from './sfx'
-import { Event, EVENT_THEMES, SCENE_SIDE } from '../shared/schemas'
+import { Event, EVENT_THEMES, SCENE_SIDE, GrandRush, GRAND_RUSH_UTC_HOUR } from '../shared/schemas'
 import { mutation, CRATES, nomDuCode } from '../shared/loot-table'
 import { room } from '../shared/messages'
 import { raidView } from './raid'
@@ -11,7 +11,7 @@ import { plastic, TOY } from './toy'
 import { TOAST } from './theme'
 import { startRushAir, stopRushAir } from './vfx'
 import { FESTIVE, SNOW_GROUND } from '../shared/festive'
-import { GRAND_PRIZE_ON, GRAND_PRIZE_TOTAL } from '../shared/grand-rush'
+import { GRAND_PRIZE_ON, GRAND_PRIZE_TOTAL, GRAND_PROBE, GRAND_PROBE_PRIZE_MS, PRIZE_WINDOW_MS, prizeWindowStart } from '../shared/grand-rush'
 
 /**
  * What an event looks like, which is the part that makes it one.
@@ -43,8 +43,38 @@ const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padS
 export const rushPrize = { bases: 0, rank: 0, guest: false, gainedAt: 0 }
 /** How long the "+1 BASE" stays beside the chip. */
 export const RUSH_GAIN_MS = 1800
-/** The Grand Rush with its prize is the one that runs. */
-export function prizeRushRunning(): boolean { return GRAND_PRIZE_ON && eventView.theme >= 0 && eventView.grand }
+/**
+ * The prize's hour is open. It has its own clock since 16 Dec 2026 (server/grand-rush.ts): it opens
+ * with the Grand Rush and runs on for the hour, so it is read from the server's own record, not from
+ * the rush.
+ */
+export function prizeRushRunning(): boolean {
+  if (!GRAND_PRIZE_ON) return false
+  for (const [, g] of engine.getEntitiesWith(GrandRush)) if (g.running) return true
+  return false
+}
+/** When this client first saw the prize open: the probe's window has no fixed hour to read. */
+let prizeSeenAt = 0
+/** The end of the open prize window, read from the hour every client knows. */
+function prizeEndMs(now: number): number {
+  if (GRAND_PROBE) return prizeSeenAt + GRAND_PROBE_PRIZE_MS
+  const start = prizeWindowStart(now, GRAND_RUSH_UTC_HOUR)
+  return start === null ? now : start + PRIZE_WINDOW_MS
+}
+/** Seconds left in the prize's hour, 0 when it is not open. */
+export function prizeLeftS(): number {
+  if (!prizeRushRunning()) { prizeSeenAt = 0; return 0 }
+  const now = Date.now()
+  if (prizeSeenAt === 0) prizeSeenAt = now
+  return Math.max(0, Math.ceil((prizeEndMs(now) - now) / 1000))
+}
+/** "21:00 UTC": when the prize's hour ends, for the card and the board. */
+export function prizeEndLabel(): string {
+  const end = (GRAND_RUSH_UTC_HOUR + Math.round(PRIZE_WINDOW_MS / 3_600_000)) % 24
+  return `${String(end).padStart(2, '0')}:00 UTC`
+}
+/** The prize's colour when no rush lends it one: the board's gold. */
+const PRIZE_GOLD = '#ffd447'
 
 /**
  * The band's one line: the raid boss, or nothing.
@@ -73,17 +103,28 @@ export function raidLine(): { text: string; color: string } | null {
  * what the belt is dropping without a word. `mult` is what the crate icon is tinted with.
  */
 export function rushChip(): { text: string; color: string; mult: number } | null {
-  if (eventView.theme < 0) return null
+  const prize = prizeRushRunning()
+  /*
+    After the rush's ten minutes the prize's hour runs on: the chip stays, in the board's gold, with
+    the hour's time left, the count and the place (founder, 16 Dec 2026: players came after 20:10 UTC).
+  */
+  if (eventView.theme < 0) {
+    if (!prize) return null
+    const n = rushPrize.bases
+    const place = rushPrize.rank > 0 ? `  ·  #${rushPrize.rank}` : ''
+    return { text: `PRIZE  ${mmss(prizeLeftS())}  ·  ${n} ${n === 1 ? 'BASE' : 'BASES'}${place}`, color: PRIZE_GOLD, mult: 1 }
+  }
   const m = mutation(eventView.theme)
   /*
     With the prize, the chip is the player's score: the time, their count of different bases and
     their place (design/grand-rush-prize.md, "During": one unit, read at a glance in the middle of
     a theft). The multiplier leaves the chip for those ten minutes; the card still says it.
   */
-  if (prizeRushRunning()) {
+  if (prize && eventView.grand) {
     const n = rushPrize.bases
     const place = rushPrize.rank > 0 ? `  ·  #${rushPrize.rank}` : ''
-    return { text: `GRAND  ${mmss(eventView.leftS)}  ·  ${n} ${n === 1 ? 'BASE' : 'BASES'}${place}`, color: eventView.color, mult: m.mult }
+    // The hour's time, not the rush's: the count goes on after the ten minutes, and one clock is read as one end.
+    return { text: `GRAND  ${mmss(prizeLeftS())}  ·  ${n} ${n === 1 ? 'BASE' : 'BASES'}${place}`, color: eventView.color, mult: m.mult }
   }
   return { text: `${eventView.grand ? 'GRAND  ' : ''}x${m.mult}   ${mmss(eventView.leftS)}`, color: eventView.color, mult: m.mult }
 }
@@ -115,10 +156,22 @@ export function openRushCard(auto: boolean): void {
   rushCard.holdMs = !auto || prizeRushRunning() ? 7000 : 4000
 }
 export function closeRushCard(): void { rushCard.open = false }
+/** When the interface last asked for the card: it asks every frame the card can be drawn. */
+let rushCardAskedAt = 0
 export function rushCardVisible(): boolean {
   if (!rushCard.open) return false
-  if (rushCard.until === 0) rushCard.until = Date.now() + rushCard.holdMs
-  if (eventView.theme < 0 || Date.now() > rushCard.until) { rushCard.open = false; return false }
+  const now = Date.now()
+  if (rushCard.until === 0) rushCard.until = now + rushCard.holdMs
+  /*
+    The clock runs only while the card is drawn. Asked from a free screen only, its first ask was
+    its first sight, but a window that opened over it later still ate its seconds: a client loaded
+    during the prize's hour opened the card, then the tutorial step window covered it until it had
+    run out (local preview, 16 Dec 2026). A gap of a second between two asks is time it was not on
+    screen; a slow phone draws several frames a second, so its clock still runs.
+  */
+  else if (now - rushCardAskedAt > 1000) rushCard.until += now - rushCardAskedAt
+  rushCardAskedAt = now
+  if ((eventView.theme < 0 && !prizeRushRunning()) || now > rushCard.until) { rushCard.open = false; return false }
   return true
 }
 
@@ -130,12 +183,18 @@ const rushGift = { caisse: '', theme: -1 }
  * `rule`: the prize's rule in one line, for the Grand Rush that has one; `guest`: this player cannot win as they are.
  */
 export function rushInfo(): { name: string; color: string; toy: string; mult: number; leftS: number; grand: boolean; gift: string; rule: string; guest: boolean } | null {
-  if (eventView.theme < 0) return null
+  const prize = prizeRushRunning()
+  // The hour's end is said on the third line: with it, this one ran off the card (local preview, 16 Dec 2026).
+  const rule = prize ? `Rob different bases. Top 3 share ${GRAND_PRIZE_TOTAL} MANA.` : ''
+  // The prize's hour after the rush: the card says the rule and the hour's time, with no belt to describe.
+  if (eventView.theme < 0) {
+    if (!prize) return null
+    return { name: 'RUSH PRIZE', color: PRIZE_GOLD, toy: '', mult: 1, leftS: prizeLeftS(), grand: true, gift: '', rule, guest: rushPrize.guest }
+  }
   const m = mutation(eventView.theme)
   const gift = rushGift.theme === eventView.theme && rushGift.caisse !== '' ? `a ${rushGift.caisse} for being here` : ''
-  const prize = prizeRushRunning()
-  const rule = prize ? `Rob different bases. Top 3 share ${GRAND_PRIZE_TOTAL} MANA.` : ''
-  return { name: eventView.name, color: eventView.color, toy: m.name.toUpperCase(), mult: m.mult, leftS: eventView.leftS, grand: eventView.grand, gift, rule, guest: prize && rushPrize.guest }
+  // With the prize the time is the hour's, as on the chip: one end, read the same in both places.
+  return { name: eventView.name, color: eventView.color, toy: m.name.toUpperCase(), mult: m.mult, leftS: prize ? prizeLeftS() : eventView.leftS, grand: eventView.grand, gift, rule, guest: prize && rushPrize.guest }
 }
 
 /** Seconds since the running rush began, or -1. The beacon and the flight read it. */

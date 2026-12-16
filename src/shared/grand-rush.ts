@@ -33,6 +33,38 @@ export const GRAND_PROBE: boolean = false
 export const GRAND_PROBE_GUEST_WINS: boolean = true
 export const GRAND_PROBE_DELAY_MS = 40_000
 export const GRAND_PROBE_MS = 3 * 60_000
+/** The probe's prize window: longer than its rush, so the hour after the rush can be seen too. */
+export const GRAND_PROBE_PRIZE_MS = 8 * 60_000
+
+/*
+  The prize counts for one hour from the Grand Rush's hour (founder, 16 Dec 2026: players came after
+  the ten minutes, « Il ne faudrait pas plutot compter l'heure »). The rush itself, the belt at double
+  speed and the crate for those present at the opening, keeps its ten minutes: only the count runs on.
+  One hour is the median length of the listings on the events page (56 of 139 on 16 Dec 2026), and the
+  length of Royal Match's Lightning Rush, the timed contest this design already follows.
+*/
+export const PRIZE_WINDOW_MS = 60 * 60_000
+
+/**
+ * The start of the prize window `now` falls in, or null outside it. The window opens every day at
+ * `hourUtc`:00 UTC and lasts `windowMs`, which must stay under a day.
+ */
+export function prizeWindowStart(now: number, hourUtc: number, windowMs: number = PRIZE_WINDOW_MS): number | null {
+  const d = new Date(now)
+  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hourUtc, 0, 0, 0)
+  for (const start of [today, today - 86_400_000]) {
+    if (now >= start && now < start + windowMs) return start
+  }
+  return null
+}
+
+/**
+ * A window kept in Storage is closed when its end has passed: the server sleeps two minutes after the
+ * last player leaves, so the hour can end with nobody there, and the report is written at the next start.
+ */
+export function windowOver(start: number, windowMs: number, now: number): boolean {
+  return now >= start + windowMs
+}
 
 /** One player's rush. `reachedAt`: when they reached the count they have now. */
 export type RushEntry = { id: string; name: string; bases: number; reachedAt: number; canWin: boolean }

@@ -1,7 +1,7 @@
 // The Grand Rush prize rule (src/shared/grand-rush.ts). Run: node --test tools/tests/grand-rush.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rankRush, rankOf, rushWinners, GRAND_PRIZE_FLOOR, GRAND_PRIZE_MANA, GRAND_PRIZE_TOTAL } from '../../src/shared/grand-rush.ts'
+import { rankRush, rankOf, rushWinners, prizeWindowStart, windowOver, GRAND_PRIZE_FLOOR, GRAND_PRIZE_MANA, GRAND_PRIZE_TOTAL, PRIZE_WINDOW_MS } from '../../src/shared/grand-rush.ts'
 import type { RushEntry } from '../../src/shared/grand-rush.ts'
 
 const e = (id: string, bases: number, reachedAt: number, canWin = true): RushEntry => ({ id, name: id.toUpperCase(), bases, reachedAt, canWin })
@@ -49,4 +49,36 @@ test('nobody above the floor, nobody paid', () => {
 test('one prize per player: an id appears once', () => {
   const w = rushWinners(rankRush([e('a', 6, 1), e('b', 5, 2), e('c', 4, 3)]))
   assert.equal(new Set(w.map((x) => x.id)).size, w.length)
+})
+
+// The prize window: one hour from 20:00 UTC (founder, 16 Dec 2026).
+const at = (h: number, m: number, s = 0, day = 17): number => Date.UTC(2026, 11, day, h, m, s)
+
+test('the window is one hour', () => {
+  assert.equal(PRIZE_WINDOW_MS, 60 * 60_000)
+})
+
+test('20:00 UTC opens the window, 20:59:59 is still in it, 21:00 is out', () => {
+  assert.equal(prizeWindowStart(at(19, 59, 59), 20), null)
+  assert.equal(prizeWindowStart(at(20, 0), 20), at(20, 0))
+  assert.equal(prizeWindowStart(at(20, 37), 20), at(20, 0))
+  assert.equal(prizeWindowStart(at(20, 59, 59), 20), at(20, 0))
+  assert.equal(prizeWindowStart(at(21, 0), 20), null)
+})
+
+test('a late arrival after the ten minutes of the rush still counts', () => {
+  assert.equal(prizeWindowStart(at(20, 10, 1), 20), at(20, 0))
+})
+
+test('a window that crosses midnight belongs to the day it opened', () => {
+  const twoHours = 2 * 60 * 60_000
+  assert.equal(prizeWindowStart(at(0, 30, 0, 18), 23, twoHours), at(23, 0, 0, 17))
+  assert.equal(prizeWindowStart(at(23, 30, 0, 17), 23, twoHours), at(23, 0, 0, 17))
+  assert.equal(prizeWindowStart(at(1, 0, 0, 18), 23, twoHours), null)
+})
+
+test('a stored window is over at its end, not before', () => {
+  assert.equal(windowOver(at(20, 0), PRIZE_WINDOW_MS, at(20, 59, 59)), false)
+  assert.equal(windowOver(at(20, 0), PRIZE_WINDOW_MS, at(21, 0)), true)
+  assert.equal(windowOver(at(20, 0), PRIZE_WINDOW_MS, at(19, 0, 0, 18)), true)
 })

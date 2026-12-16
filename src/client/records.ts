@@ -2,7 +2,7 @@ import { engine, Transform, MeshRenderer, Material, TextShape, TextAlignMode, En
 import { getPlayer } from '@dcl/sdk/players'
 import { Vector3, Color4, Color3, Quaternion } from '@dcl/sdk/math'
 import { Records, Festive, GrandRush, CENTER, BELT_HEIGHT, GRAND_RUSH_UTC_HOUR } from '../shared/schemas'
-import { GRAND_PRIZE_ON, GRAND_PRIZE_TOTAL, GRAND_PRIZE_FLOOR } from '../shared/grand-rush'
+import { GRAND_PRIZE_ON, GRAND_PRIZE_TOTAL, GRAND_PRIZE_FLOOR, PRIZE_WINDOW_MS } from '../shared/grand-rush'
 import { FESTIVE_MISSION, FESTIVE_THEFTS, FESTIVE_BASES } from '../shared/festive'
 import { formatIncome, nomDuCode } from '../shared/loot-table'
 import { TOY, plastic, plasticDe, montable, sansOmbre } from './toy'
@@ -303,11 +303,13 @@ function refreshPrizeStrip(): void {
   if (prizeHead === null || prizeLine === null) return
   let g: ReturnType<typeof GrandRush.get> | null = null
   for (const [, v] of engine.getEntitiesWith(GrandRush)) g = v
-  const hour = `${String(GRAND_RUSH_UTC_HOUR).padStart(2, '0')}:00 UTC`
-  let head = `GRAND RUSH  ·  EVERY DAY ${hour}`
+  const hour = `${String(GRAND_RUSH_UTC_HOUR).padStart(2, '0')}:00`
+  // The prize counts for an hour from the rush's hour (shared/grand-rush.ts, founder, 16 Dec 2026).
+  const end = `${String((GRAND_RUSH_UTC_HOUR + Math.round(PRIZE_WINDOW_MS / 3_600_000)) % 24).padStart(2, '0')}:00 UTC`
+  let head = `GRAND RUSH  ·  EVERY DAY ${hour} TO ${end}`
   let line = ''
   if (g !== null && g.running) {
-    head = 'GRAND RUSH  ·  LIVE  ·  ROB DIFFERENT BASES'
+    head = `LIVE TILL ${end}  ·  ROB DIFFERENT BASES`
     line = g.top.length === 0
       ? 'NOBODY HAS ROBBED A BASE YET'
       : g.top.map((e, i) => `${i + 1}. ${shortName(e.name)}  ${e.bases}`).join('   ·   ')

@@ -25,7 +25,7 @@ import { loadingView } from './client/loading'
 import { setIconePrimaire, setReticuleClient, setMenuIcone, iconeArme } from './client/locomotion'
 import { theftView, lockBase, recover, doPrestige, collectPending, pendingShown, cancelSteal, alertesVisibles, feedLine, setHudVisible } from './client/theft'
 import { gearView, placeTrap } from './client/gear'
-import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCardVisible, rushInfo, rushPrize, RUSH_GAIN_MS } from './client/events'
+import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCardVisible, rushInfo, rushPrize, RUSH_GAIN_MS, prizeEndLabel } from './client/events'
 import { beltView, crateInReach, buyCrate } from './client/belt'
 import { convoyInReach, surencherir } from './client/convoy'
 import { fuserInReach, agirSurFuser } from './client/fusion'
@@ -3018,7 +3018,12 @@ const uiComponent = () => {
             <Label value={r.rule !== '' ? r.rule : `belt boxes drop ${r.toy} toys  ·  x${r.mult} income`} fontSize={TYPE.label} color={r.rule !== '' ? C.money : C.name}
               uiTransform={{ width: '100%', height: 34 }} textAlign="middle-left" textWrap="nowrap" />
             <Label value={r.rule !== ''
-              ? `${r.guest ? 'SIGN IN TO WIN  ·  ' : ''}${Math.floor(r.leftS / 60)}:${String(r.leftS % 60).padStart(2, '0')} left  ·  ${r.toy} toys x${r.mult}${r.gift !== '' && !r.guest ? `  ·  ${r.gift}` : ''}`
+              /*
+                With the prize: when the hour ends and its time left, then the rush's toys while it runs.
+                The gift's name left this line for the hour's end; the crate's flight to the box button
+                still says it (seen in the local preview, 16 Dec 2026: four parts ran off the card).
+              */
+              ? `${r.guest ? 'SIGN IN TO WIN  ·  ' : ''}till ${prizeEndLabel()}  ·  ${Math.floor(r.leftS / 60)}:${String(r.leftS % 60).padStart(2, '0')} left${r.toy !== '' && !r.guest ? `  ·  ${r.toy} toys x${r.mult}` : ''}`
               : `${Math.floor(r.leftS / 60)}:${String(r.leftS % 60).padStart(2, '0')} left  ·  at the belt${r.grand ? '  ·  belt at double speed' : ''}${r.gift !== '' ? `  ·  ${r.gift}` : ''}`}
               fontSize={TYPE.caption} color={C.dim}
               uiTransform={{ width: '100%', height: 28 }} textAlign="middle-left" textWrap="nowrap" />
