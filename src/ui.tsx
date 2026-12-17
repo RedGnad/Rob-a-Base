@@ -898,7 +898,7 @@ const PRECHAUFFE = [
   // while a panel is drawing arrives a beat late, and the player sees an empty square where
   // the crate should be (owner, 1 Sep). Anything the interface can show has to be listed
   // here the moment it is created, which is the whole job of this list.
-  'ui-crate', 'ui-floor', 'ui-shield', 'ui-prestige', 'ui-luck', 'ui-close', 'ui-sound', 'ui-mute', 'vignette',
+  'ui-crate', 'ui-floor', 'ui-shield', 'icon-sentry', 'ui-prestige', 'ui-luck', 'ui-close', 'ui-sound', 'ui-mute', 'vignette',
   'ui-gear-0', 'ui-gear-1', 'ui-gear-2', 'ui-gear-3', 'ui-gear-4', 'ui-gear-5', 'ui-gear-6', 'ui-gear-7',
   'burst',
   // The pad's own discs, which the verb list does not cover: they are named directly rather
@@ -1075,7 +1075,8 @@ const PadControls = () => {
           bas={0} droite={0} primaire actions={[InputAction.IA_PRIMARY]}
           presseePar={tirDesktop}
           frames={!combatView.aiming && peutConstruireIci(a) ? posesDe(a.icon) : undefined}
-          pulse={!combatView.aiming && attendu(a.id) && peutConstruireIci(a)}
+          pulse={!combatView.aiming && attendu(a.id) && peutConstruireIci(a) && a.guarded !== true}
+          warning={!combatView.aiming && a.guarded === true ? 'GUARDED' : undefined}
           bump={a.id === 'ouvrir-caisse' ? Math.max(claimLandingBump(), arrivalBump()) : 1}
           periodMs={cadenceDe(a.id)} touche={touche('E')}
           amount={combatView.aiming ? undefined : a.amount} />
@@ -1085,7 +1086,8 @@ const PadControls = () => {
           actions={combatView.aiming ? [InputAction.IA_PRIMARY] : undefined}
           presseePar={tirDesktop} touche={touche('E')} />
       )}
-      {a !== null && !combatView.aiming && attendu(a.id) && peutConstruireIci(a) && handAllowed() && (
+      {/* Neither the swell nor the hand invites to rob a floor whose sentry fires at once. */}
+      {a !== null && !combatView.aiming && attendu(a.id) && peutConstruireIci(a) && a.guarded !== true && handAllowed() && (
         <TutorialHand gros={pad.gros} boite={pad.boite} />
       )}
     </UiEntity>
@@ -1242,13 +1244,13 @@ function announceBackdrop(): Color4 {
  * when pressed is worse than an absent one, and the reference games put those states in
  * the world or in a line of text instead. What cannot be tapped now goes to `hint`.
  */
-function nextAction(): { id: string; label: string; action: () => void; icon?: string; amount?: string } | null {
+function nextAction(): { id: string; label: string; action: () => void; icon?: string; amount?: string; guarded?: boolean } | null {
   const choix = choisirAction()
   verb.id = choix?.id ?? ''
   return choix
 }
 
-function choisirAction(): { id: string; label: string; action: () => void; icon?: string; amount?: string } | null {
+function choisirAction(): { id: string; label: string; action: () => void; icon?: string; amount?: string; guarded?: boolean } | null {
   /*
     Almost everything here carries a picture, and the two exceptions are on purpose.
 
@@ -1385,7 +1387,7 @@ function choisirAction(): { id: string; label: string; action: () => void; icon?
   if (elevatorInReach()) return { id: 'monter', label: 'GO UP', icon: ico('up'), action: monterIci }
   const pad = padEnFace()
   // In front of a thief's shelf the same press is the revenge their shield cannot stop (away.tsx).
-  if (pad !== null && !pad.mine) return { id: 'voler', label: `${revengeOn(pad.ownerId) ? 'REVENGE' : 'STEAL'} ${pad.nom}`, icon: ico('steal'), action: () => agirSurPad(pad) }
+  if (pad !== null && !pad.mine) return { id: 'voler', label: `${revengeOn(pad.ownerId) ? 'REVENGE' : 'STEAL'} ${pad.nom}`, icon: ico('steal'), guarded: pad.guarded, action: () => agirSurPad(pad) }
   /*
     Se planter devant son propre socle passe avant l'offre d'ouvrir une caisse.
 

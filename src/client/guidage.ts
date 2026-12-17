@@ -7,7 +7,7 @@ import { guidedFreeSquare, slotView } from './slots'
 import { crateFoot } from './box'
 import { myClientAddress, theftView } from './theft'
 import { rushAgeS } from './events'
-import { lockPostPoint } from './plots'
+import { lockPostPoint, easyRaidBase } from './plots'
 import { carryView } from './carry'
 import { fuserFront } from './fusion'
 import { fuserInvites } from './fusion-ui'
@@ -107,21 +107,8 @@ function cible(): Vector3 | null {
   if (step === 'collect') return null
   if (step === 'buy') return Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z)
   if (step === 'steal') {
-    // The nearest base that is not mine and has something on its shelves worth taking.
-    const moi = myClientAddress()
-    const ici = Transform.getOrNull(engine.PlayerEntity)
-    if (ici === null) return null
-    let best: Vector3 | null = null
-    let dist = Infinity
-    for (const [e, p] of engine.getEntitiesWith(Plot)) {
-      if (p.ownerId.toLowerCase() === moi) continue
-      if (p.newcomer || !p.items.some((c) => c >= 0)) continue
-      const t = Transform.getOrNull(e)
-      if (t === null) continue
-      const d = Math.hypot(t.position.x - ici.position.x, t.position.z - ici.position.z)
-      if (d < dist) { dist = d; best = Vector3.create(t.position.x, 0, t.position.z) }
-    }
-    return best
+    // A base a first theft can succeed in (plots.ts, `easyRaidBase`). The step ends when the piece leaves the shelf.
+    return easyRaidBase()
   }
   // The lock: its own post, and the middle of the base until the post is drawn.
   if (step === 'lock') return lockPostPoint() ?? maBase()
@@ -182,6 +169,8 @@ const GROUND_ARROW_AHEAD = 1.7
 const BELT_NEAR_M = 10
 /** The same for the lock post: inside the base the beacon on the post is in view. */
 const LOCK_NEAR_M = 9
+/** The same for the base to rob: its gate and its beacon fill the view. */
+const RAID_NEAR_M = 14
 const PARKED = Vector3.create(0, -50, 0)
 /*
   The arrow TURNS towards its target, it does not jump to it (founder, 16 Dec 2026). The turn closes
@@ -227,13 +216,19 @@ function setupHeadArrow(): void {
     const calling = fuserCalls()
     // Still looking for the first square, on a free one for an instant: the hold below decides.
     const passing = !placing && placingFirstBase() && slotView.active && slotView.auto && holdLeft > 0
-    const me = placing || passing || step === 'buy' || step === 'lock' || calling ? Transform.getOrNull(engine.PlayerEntity) : null
+    /*
+      The Steal step too (17 Dec 2026): its base is the nearest one that can be robbed, no longer the
+      nearest of all, so it may stand across the plaza. Only with empty hands: a piece of
+      their own is on its way to a shelf.
+    */
+    const raiding = step === 'steal' && carryView.code < 0 && !placingFirstBase()
+    const me = placing || passing || step === 'buy' || step === 'lock' || raiding || calling ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null
     if (me !== null && placing) { spot = guidedFreeSquare(); held = spot; holdLeft = HOLD_S }
     else if (me !== null && passing) { spot = held; holdLeft -= dt }
     else if (me !== null) {
-      const goal = calling ? fuserFront() : step === 'lock' ? lockPostPoint() : CENTER
-      const near = calling ? FUSER_NEAR_M : step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
+      const goal = calling ? fuserFront() : raiding ? easyRaidBase() : step === 'lock' ? lockPostPoint() : CENTER
+      const near = calling ? FUSER_NEAR_M : raiding ? RAID_NEAR_M : step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
       if (goal !== null && Math.hypot(goal.x - me.position.x, goal.z - me.position.z) > near) spot = goal
     }
     if (me === null || spot === null) {

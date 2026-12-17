@@ -631,6 +631,53 @@ const keptOut = new Map<string, number>()
   preview). So the state only changes clearly away from the wall, and holds in between.
 */
 const keptOutside = new Map<string, boolean>()
+/*
+  The base the steal step leads to: the nearest whose GROUND floor can be robbed right now.
+
+  It was the nearest base with anything on a shelf, sentries or not: on 16 Dec 2026 a newcomer tried
+  five times, was shot five times within a second, lost 103,314 coins and left. So a base counts only
+  if it is open to this player (no lock, no ban, no newcomer protection), and its ground floor holds
+  a piece and no sentry. The choice is kept until another base is nearer by a margin, so the beacon
+  does not hop between two neighbours while the player runs.
+
+  With no such base the nearest open one is the answer: a gift placed there completes the step too,
+  and the button's GUARDED plate keeps the theft honest.
+*/
+const RAID_SWITCH_M = 8
+let raidTarget = ''
+/** Looked up five times a second at most: the arrow asks every frame, and it walks every base. */
+const RAID_LOOKUP_MS = 200
+let raidSpot: Vector3 | null = null
+let raidLookedUp = 0
+export function easyRaidBase(): Vector3 | null {
+  if (Date.now() - raidLookedUp >= RAID_LOOKUP_MS) { raidLookedUp = Date.now(); raidSpot = findEasyRaidBase() }
+  return raidSpot
+}
+function findEasyRaidBase(): Vector3 | null {
+  const me = Transform.getOrNull(engine.PlayerEntity)
+  if (me === null) return null
+  const now = serverNow()
+  const mine = myClientAddress()
+  type Spot = { id: string; x: number; z: number; d: number }
+  let best = null as Spot | null
+  let held = null as Spot | null
+  let fallback = null as Spot | null
+  for (const [e, p] of engine.getEntitiesWith(Plot)) {
+    const id = p.ownerId.toLowerCase()
+    if (id === mine || p.newcomer || Number(p.lockedUntil) > now || (keptOut.get(id) ?? 0) > Date.now()) continue
+    if (occupe(p.items) === 0) continue
+    const t = Transform.getOrNull(e)
+    if (t === null) continue
+    const here = { id, x: t.position.x, z: t.position.z, d: Math.hypot(t.position.x - me.position.x, t.position.z - me.position.z) }
+    if (fallback === null || here.d < fallback.d) fallback = here
+    if ((p.sentryFloors[0] ?? 0) > 0 || occupe(p.items.slice(0, SLOTS_PER_FLOOR)) === 0) continue
+    if (best === null || here.d < best.d) best = here
+    if (id === raidTarget) held = here
+  }
+  const chosen = held !== null && best !== null && held.d - best.d < RAID_SWITCH_M ? held : best ?? fallback
+  raidTarget = chosen?.id ?? ''
+  return chosen === null ? null : Vector3.create(chosen.x, 0, chosen.z)
+}
 function keptOutOf(ownerId: string, baseX: number, baseZ: number, floors: number): boolean {
   const key = ownerId.toLowerCase()
   const until = keptOut.get(key) ?? 0
@@ -2207,9 +2254,11 @@ export function setupPlots(): void {
         : 'Steal'
       for (let k = 0; k < v.items.length; k++) {
         const code = p.items[k]
+        // The cursor's own words carry the same warning as the button's plate (ui-kit.tsx, `WarningPlate`).
+        const guarded = !mine && (p.sentryFloors[Math.floor(k / SLOTS_PER_FLOOR)] ?? 0) > 0
         const label = code === undefined || code === VIDE
           ? verb
-          : `${verb} ${nomDuCode(code)} · ${formatIncome(itemIncome(code, INCOME_UI))}/s`
+          : `${guarded ? 'GUARDED · ' : ''}${verb} ${nomDuCode(code)} · ${formatIncome(itemIncome(code, INCOME_UI))}/s`
         PointerEvents.createOrReplace(v.items[k], {
           pointerEvents: [
             { eventType: PointerEventType.PET_DOWN, eventInfo: { showFeedback: false, button: InputAction.IA_POINTER, hoverText: label } }
@@ -2360,7 +2409,7 @@ export function setupPlots(): void {
  * shelf is not offered the toy at their elbow. Of the pedestals that pass, the nearest.
  */
 export const PAD_REACH = 2.4
-export function padEnFace(): { ownerId: string; k: number; mine: boolean; nom: string } | null {
+export function padEnFace(): { ownerId: string; k: number; mine: boolean; nom: string; guarded: boolean } | null {
   const pad = padAhead()
   // A new player's shelf offers no STEAL: the server would refuse it, and the hint says why (`protectedOwner`).
   return pad === null || pad.newcomer ? null : pad
@@ -2375,7 +2424,7 @@ export function shelfSale(): { slot: number; code: number } | null {
   const pad = padAhead()
   return pad !== null && pad.mine && pad.full ? { slot: pad.k, code: pad.code } : null
 }
-function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: boolean; code: number; k: number; mine: boolean; nom: string } | null {
+function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: boolean; code: number; k: number; mine: boolean; nom: string; guarded: boolean } | null {
   const t = Transform.getOrNull(engine.PlayerEntity)
   if (t === null) return null
   let base: { p: ReturnType<typeof Plot.get>; x: number; z: number } | null = null
@@ -2411,6 +2460,8 @@ function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: 
     ownerId: base.p.ownerId, owner: base.p.ownerName, newcomer: base.p.newcomer && !mine,
     full: occupe(base.p.items) >= base.p.floors * SLOTS_PER_FLOOR, code: base.p.items[choisi], k: choisi,
     mine,
+    // A sentry on this storey fires within the second: the button says so before the press.
+    guarded: !mine && (base.p.sentryFloors[Math.floor(choisi / SLOTS_PER_FLOOR)] ?? 0) > 0,
     nom: nomDuCode(base.p.items[choisi])
   }
 }
