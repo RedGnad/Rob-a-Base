@@ -1111,6 +1111,21 @@ export const PLAZA_B = 13
 const PLAZA_INTERDIT_A = PLAZA_A + BASE_SIDE / 2 + 2
 const PLAZA_INTERDIT_B = PLAZA_B + BASE_SIDE / 2 + 2
 
+/**
+ * The street: the checkered strip down the middle of the field, from wall to wall (decor.ts).
+ *
+ * The plaza was reserved, its two arms were not: a base could stand across the strip that every
+ * bought crate travels along (founder, 17 Dec 2026, two bases seen on it). Same margin as the
+ * plaza: half a footprint plus two metres, which leaves 1.2 m between a slab and the checkers.
+ * The width is the reference's own render: about a third of a base.
+ */
+export const STREET_WIDTH = 6
+const STREET_CLEARANCE = STREET_WIDTH / 2 + BASE_SIDE / 2 + 2
+/** Whether a base centred at this z would stand on the street. */
+export function onStreet(z: number): boolean {
+  return Math.abs(z - CENTER.z) < STREET_CLEARANCE
+}
+
 /** Vrai quand ce point est dans l'ellipse de la place, grossie de `marge` sur les deux axes. */
 export function inPlaza(x: number, z: number, marge = 0): boolean {
   const dx = (x - CENTER.x) / (PLAZA_A + marge)
@@ -1132,6 +1147,7 @@ export function invalidReason(
   const px = (x - CENTER.x) / PLAZA_INTERDIT_A
   const pz = (z - CENTER.z) / PLAZA_INTERDIT_B
   if (px * px + pz * pz < 1) return 'the plaza stays open'
+  if (onStreet(z)) return 'the street stays open'
   for (const a of autres) {
     const dx = Math.abs(a.x - x), dz = Math.abs(a.z - z)
     // The square metric, not the round one: see MIN_BASE_GAP.

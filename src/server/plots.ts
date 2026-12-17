@@ -3,7 +3,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import {
-  Plot, MAX_BASES_AFFICHEES, MIN_BASE_GAP, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, shieldFor, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
+  Plot, MAX_BASES_AFFICHEES, MIN_BASE_GAP, onStreet, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, shieldFor, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
 import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
@@ -711,7 +711,10 @@ async function loadBases(): Promise<void> {
       first, so the base nobody has visited in longest gives ground, to the nearest free square: the
       rule its owner would meet on coming back (`invalidReason`, at their arrival). The new square is
       saved, so the base does not move again at the next start. With no free square it stays in the
-      record and off the street.
+      record and is not raised.
+
+      The same day the street itself was closed to building (`onStreet`): a base standing on it steps
+      aside the same way, once.
     */
     let raised = 0
     const raise = (l: BaseBlob, x: number, z: number): void => {
@@ -726,15 +729,15 @@ async function loadBases(): Promise<void> {
     // The bases whose square is taken wait for all the others, so none of them lands on a square that is owed.
     const displaced: BaseBlob[] = []
     for (const l of loaded) {
-      if (basePoints().some((b) => Math.max(Math.abs(b.x - l.x), Math.abs(b.z - l.z)) < MIN_BASE_GAP)) displaced.push(l)
+      if (onStreet(l.z) || basePoints().some((b) => Math.max(Math.abs(b.x - l.x), Math.abs(b.z - l.z)) < MIN_BASE_GAP)) displaced.push(l)
       else raise(l, l.x, l.z)
     }
     for (const l of displaced) {
       const who = l.name || l.address.slice(0, 8)
       const spot = freeSpotNear(l.x, l.z, SCENE_SIDE, basePoints())
-      if (spot === null) { log(`${who} stays off the street: ${l.x},${l.z} is taken and no square is free`); continue }
+      if (spot === null) { log(`${who} is not raised: ${l.x},${l.z} cannot be kept and no square is free`); continue }
       raise(l, spot.x, spot.z)
-      log(`${who} comes back at ${spot.x},${spot.z}: the recorded ${l.x},${l.z} was taken`)
+      log(`${who} comes back at ${spot.x},${spot.z}: the recorded ${l.x},${l.z} ${onStreet(l.z) ? 'is on the street' : 'was taken'}`)
     }
     log(`${raised} of ${res.pagination.total} bases restored`)
     // The one-off pass over what just came back (see EMPTY_FOLD_MARK); the standing rule runs every minute.

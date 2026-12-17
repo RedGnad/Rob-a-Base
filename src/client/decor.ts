@@ -1,7 +1,7 @@
 import { FESTIVE } from '../shared/festive'
 import { GltfNodeModifiers, TextureWrapMode, engine, Transform, GltfContainer, MeshRenderer, MeshCollider, Material, PBMaterial_PbrMaterial, ColliderLayer, Entity } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector2, Vector3, Quaternion } from '@dcl/sdk/math'
-import { CENTER, SCENE_SIDE, EDGE_MARGIN, FUSION_POS, MAX_FLOORS, FLOOR_HEIGHT } from '../shared/schemas'
+import { CENTER, SCENE_SIDE, STREET_WIDTH, EDGE_MARGIN, FUSION_POS, MAX_FLOORS, FLOOR_HEIGHT } from '../shared/schemas'
 import { TOY, plastic } from './toy'
 import { POSED_TREES } from './vegetation-clusters'
 
@@ -97,10 +97,6 @@ function pose(src: string, x: number, y: number, z: number, sc: number, ry: numb
   point d'apparition bouge, une des deux serait restee en arriere. C'est deja arrive (1 Sep).
 */
 
-
-
-/** The carpet's width, taken from the reference's own render: about a third of a base. */
-const LARGEUR_RUE = 6
 
 /** One garland per wall, hung under the frieze, with a wreath on each tower: one shared file, four bodies. Festive builds only. */
 const GARLAND_Y = 8.9
@@ -259,12 +255,12 @@ export function setupDecor(): void {
   const rue = engine.addEntity()
   Transform.create(rue, {
     position: Vector3.create(CENTER.x, 0.03, CENTER.z),
-    scale: Vector3.create(SCENE_SIDE, 0.06, LARGEUR_RUE)
+    scale: Vector3.create(SCENE_SIDE, 0.06, STREET_WIDTH)
   })
   MeshRenderer.setBox(rue)
   // The box's top face runs its u ACROSS the street (z): with the long count first, the
   // chessboard came out as 6 cm stripes 64 m long (30 Oct). Width first, length second.
-  Material.setPbrMaterial(rue, streetMaterial(LARGEUR_RUE / 4, SCENE_SIDE / 4))
+  Material.setPbrMaterial(rue, streetMaterial(STREET_WIDTH / 4, SCENE_SIDE / 4))
 
   /*
     Le trait au sol qui EST la regle qu'on ne peut pas construire ici.
