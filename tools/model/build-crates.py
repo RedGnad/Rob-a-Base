@@ -455,8 +455,9 @@ def build(c):
         m.gem((0, 0.69, 0), 1, 1, 0.10, 0.06)
     return m
 
-def write(path, m):
-    """X is flipped here, and only here: glTF is right-handed, the engine left-handed."""
+def write(path, m, wrap=33071):
+    """X is flipped here, and only here: glTF is right-handed, the engine left-handed.
+    `wrap` is the picture's behaviour past its borders: 33071 stops, 10497 repeats."""
     pos = [(-x, y, z) for x, y, z in m.p]; nor = [(-x, y, z) for x, y, z in (norm(n) for n in m.n)]
     idx = [m.i[k + j] for k in range(0, len(m.i), 3) for j in (0, 2, 1)]
     parts = [b''.join(struct.pack('<3f', *v) for v in pos), b''.join(struct.pack('<3f', *v) for v in nor),
@@ -473,7 +474,7 @@ def write(path, m):
         'materials': [{'name': 'crate', 'emissiveFactor': [1, 1, 1], 'emissiveTexture': {'index': 2},
                        'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 1}, 'metallicFactor': 1, 'roughnessFactor': 1}}],
         'textures': [{'source': k, 'sampler': 0} for k in range(3)],
-        'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
+        'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': wrap, 'wrapT': wrap}],
         'images': [{'uri': name} for name in PICTURES],
         'accessors': [
             {'bufferView': 0, 'componentType': 5126, 'count': len(pos), 'type': 'VEC3', 'min': [min(v[k] for v in pos) for k in range(3)], 'max': [max(v[k] for v in pos) for k in range(3)]},

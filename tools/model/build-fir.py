@@ -15,7 +15,7 @@ about one third snow and two thirds green, and the top tier wears a full white c
 - The fir of the treeline, at scale 1, trunk at the origin: four tiers, a lit bauble under every
   branch tip of the three lower ones, a gold star on top. It is not served: build-vegetation.py
   merges it per cell into assets/Models/vegetation-firs-<x>-<z>.glb, at the places the round trees
-  stand, with the glow picture written beside it.
+  stand, with the glow picture written beside it. Fringed with needles too, fewer of them.
 - The great fir of the plaza, one object at its real size: seven tiers to 13.7 m, fringed with
   needles, a glass ball or a lamp under every tip, a row of small lights on every skirt, a star,
   and wrapped boxes round the trunk.
@@ -101,12 +101,12 @@ def ball(m, c, r, name):
     m.lathe([(r * 0.3, r * 0.9), (r * 0.3, r * 1.22), (0.001, r * 1.26)], 'cap', put, seg=6)
 
 
-def fringe(m, foot, y1, rng, length):
+def fringe(m, foot, y1, rng, length, each=4):
     """Needles along a skirt's edge, pointing out and down: the silhouette of a branch, not of a cone."""
     for i, p in enumerate(foot):
         q = foot[(i + 1) % len(foot)]
-        for k in range(4):
-            t = (k + rng.random()) / 4
+        for k in range(each):
+            t = (k + rng.random()) / each
             c = tuple(a + (b - a) * t for a, b in zip(p, q))
             rad = math.hypot(c[0], c[2]); out = (c[0] / rad, 0.0, c[2] / rad)
             up = rng.uniform(0.0, 0.10)                          # some start a little higher on the skirt
@@ -139,7 +139,7 @@ def star(m, c, r, name):
                 m.tri(hub, pts[k], pts[(k + 1) % 10])
 
 
-def tier(m, y0, r, y1, seg, notch_up, thick, rng=None):
+def tier(m, y0, r, y1, seg, notch_up, thick, rng=None, needles=4):
     """One tier; returns its branch tips and, per notch, a point on the green skirt."""
     apex = (0.0, y1, 0.0)
     foot, reach = [], []
@@ -192,7 +192,7 @@ def tier(m, y0, r, y1, seg, notch_up, thick, rng=None):
         m.tri(under[i], under[(i + 1) % seg], centre)
 
     tips = [foot[i] for i in range(0, seg, 2)]
-    if rng is not None: fringe(m, foot, y1, rng, r * 0.10 + 0.16)
+    if rng is not None: fringe(m, foot, y1, rng, r * 0.10 + 0.16, needles)
     skirt = []
     for i in range(1, seg, 2):
         p, n = on_cone(i, (1 + reach[i]) / 2), cone_normal(i)
@@ -201,11 +201,12 @@ def tier(m, y0, r, y1, seg, notch_up, thick, rng=None):
 
 
 def fir():
-    m = S.Mesh()
+    # Two needles between a tip and a notch: there are over a hundred of these trees, and their file is copied as many times.
+    m, rng = S.Mesh(), random.Random(5)
     r, ya, yb = TRUNK
     m.lathe([(r, ya), (r * 0.8, yb)], 'bark', seg=7)
     for k, (y0, rr, y1) in enumerate(TIERS):
-        tips, _ = tier(m, y0, rr, y1, SEG, NOTCH_UP, SNOW_THICK)
+        tips, _ = tier(m, y0, rr, y1, SEG, NOTCH_UP, SNOW_THICK, rng, 2)
         if k < len(TIERS) - 1:
             for i, (x, y, z) in enumerate(tips):
                 gem(m, (x, y - BAUBLE * 1.1, z), BAUBLE, LIGHTS[(i + k) % 3])
