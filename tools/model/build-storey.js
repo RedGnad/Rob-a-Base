@@ -30,7 +30,7 @@ const path = require('path')
 const zlib = require('zlib')
 
 const ROOT = path.join(__dirname, '..', '..')
-const OUT = path.join(ROOT, 'assets', 'Models')
+const OUT = process.argv[2] ? path.resolve(process.argv[2]) : path.join(ROOT, 'assets', 'Models')
 
 function lire(fichier) { return fs.readFileSync(path.join(ROOT, fichier), 'utf8') }
 
@@ -297,31 +297,193 @@ const FORT_ROWS = 512
 const ZONES = {
   brick: { r0: 0, r1: 256, parHauteur: 4.0 },
   frieze: { r0: 256, r1: 320 },
-  accent: { r0: 320, r1: 384, plat: true }
+  accent: { r0: 320, r1: 368 },
+  accentEdge: { r0: 368, r1: 384, plat: true },
+  gold: { r0: 384, r1: 400, plat: true },
+  quoin: { r0: 400, r1: 424 },
+  stoneEdge: { r0: 424, r1: 436, plat: true },
+  iron: { r0: 436, r1: 456, plat: true },
+  lamp: { r0: 472, r1: 488, plat: true }          // dark rows on both sides: its light must not spill
 }
-const RAMPART = { cream: [242, 233, 216], mortar: [214, 202, 180], yellow: [255, 210, 63], yellowDark: [222, 168, 34], light: [240, 217, 181], dark: [181, 136, 99], frame: [122, 88, 58] }
+/** The zone a cut edge wears, by the zone of its box: a brighter line, the way a worn edge catches light. */
+const EDGE_OF = { brick: 'stoneEdge', quoin: 'stoneEdge', frieze: 'gold', accent: 'accentEdge', gold: 'gold', iron: 'iron', lamp: 'iron' }
+const RAMPART = { cream: [242, 233, 216], mortar: [196, 182, 158], yellow: [255, 210, 63], yellowDark: [222, 168, 34], light: [240, 217, 181], dark: [181, 136, 99], frame: [122, 88, 58] }
+const times = (col, k) => col.map((v) => Math.max(0, Math.min(255, Math.round(v * k))))
+const toWhite = (col, k) => col.map((v) => Math.round(v + (255 - v) * k))
+/**
+ * A block of masonry, `x, y` inside it, `w, h` its size: lit along its upper and left edges, shaded
+ * along the other two, and a few of them chipped at a corner. The light is painted because the cut
+ * of a brick is far too small to be modelled on a wall this long.
+ */
+function masonry(x, y, w, h, seed) {
+  const l = x, r = w - 1 - x, u = y, d = h - 1 - y
+  if (seed % 5 === 0 && l + d < 4) return 0.80
+  if (seed % 7 === 0 && r + u < 5) return 0.84
+  if (u === 0 || l === 0) return 1.07
+  if (d === 0 || r === 0) return 0.86
+  return 1 - 0.05 * (y / h)
+}
+/*
+  THE LEVEL OF FINISH (founder, 17 Dec 2026: the complexity of the textures, the shapes and the
+  lights). The bricks are laid with their own light and wear, the bands have depth, every cap and
+  merlon has its edges cut and lit, and the gate carries a shield and two lanterns. Same masonry,
+  same colours, same footprint, and still one picture, one material, one draw call a storey.
+*/
 function fortAtlas(hexa) {
   const acc = hex(hexa).map((v) => Math.round(v * 255))
   // A fixed shade per brick, so every atlas lays the same wall.
-  const teinte = (i, j) => ((i * 73856093) ^ (j * 19349663)) % 13 - 7
+  const seedOf = (i, j) => Math.abs((i * 73856093) ^ (j * 19349663))
   return rgbPng(256, FORT_ROWS, (x, y) => {
     if (y < 256) {
       const rang = Math.floor(y / 16), decal = (rang % 2) * 32
-      const bx = (x + decal) % 64, by = y % 16
-      if (bx < 2 || by < 2) return RAMPART.mortar
-      const k = teinte(Math.floor((x + decal) / 64), rang)
-      return RAMPART.cream.map((v) => Math.max(0, Math.min(255, v + k)))
+      const bx = (x + decal) % 64, by = y % 16, seed = seedOf(Math.floor((x + decal) / 64) % 4, rang)
+      if (bx < 2 || by < 2) return by === 0 || bx === 0 ? times(RAMPART.mortar, 0.86) : RAMPART.mortar
+      return times(RAMPART.cream, masonry(bx - 2, by - 2, 62, 14, seed) * (0.93 + (seed % 11) / 100))
     }
     if (y < 320) {
-      const r = y - 256
-      if (r < 6) return RAMPART.frame
-      if (r < 46) { const sq = (Math.floor(x / 32) + (r < 26 ? 0 : 1)) % 2; return sq ? RAMPART.dark : RAMPART.light }
-      if (r < 50) return RAMPART.yellowDark
-      return RAMPART.yellow
+      const k = y - 256
+      if (k < 5) return times(RAMPART.frame, k === 0 ? 0.7 : 1)
+      if (k < 45) {                                // inlaid squares, each with its own lit edge
+        const row = k < 25 ? 0 : 1, sy = (k - 5) % 20, sx = x % 32
+        const base = (Math.floor(x / 32) + row) % 2 ? RAMPART.dark : RAMPART.light
+        return times(base, sy === 0 || sx === 0 ? 1.1 : sy === 19 || sx === 31 ? 0.78 : 1 - 0.08 * (sy / 20))
+      }
+      if (k < 49) return times(RAMPART.yellowDark, 0.8 + 0.05 * (k - 45))
+      const rivet = Math.hypot((x % 32) - 16, k - 56)
+      if (rivet < 2.6) return k < 56 ? toWhite(RAMPART.yellow, 0.6) : times(RAMPART.yellowDark, 0.85)
+      return k < 51 ? toWhite(RAMPART.yellow, 0.45) : times(RAMPART.yellow, 1.02 - 0.012 * (k - 51))
     }
-    // The accent band, and below it the same colour: filtering at the band's edge stays in colour.
+    if (y < 368) return times(acc, 1.10 - 0.28 * (y - 320) / 48)
+    if (y < 384) return toWhite(times(acc, 1.1), 0.30)
+    if (y < 400) return toWhite(RAMPART.yellow, 0.25)
+    if (y < 424) return times([250, 243, 228], masonry(x % 64, y - 400, 64, 24, 1))
+    if (y < 436) return [255, 251, 240]
+    if (y < 464) return [52, 56, 68]
+    if (y < 496) return [255, 214, 120]
     return acc
   })
+}
+/** The fort's light: its lanterns, and nothing else. */
+const FORT_GLOW = rgbPng(4, 64, (x, y) => (y >= 59 && y < 61 ? [255, 190, 90] : [0, 0, 0]))
+
+/*
+  THE FLOOR ATLAS, the same idea for a storey's slab: stone paving in staggered flags of a metre,
+  the slab's edge, and the footing the ground floor alone carries under its towers, darker toward
+  the ground. Only there (founder, 17 Dec 2026): the towers are one file repeated at every storey,
+  and a shade painted on them would come back at each floor.
+*/
+const FLOOR_ROWS = 256
+const FLOOR_ZONES = { paving: { r0: 0, r1: 128 }, side: { r0: 128, r1: 160 }, foot: { r0: 160, r1: 224 }, footEdge: { r0: 224, r1: 256, plat: true } }
+const FLOOR_ATLAS = rgbPng(256, FLOOR_ROWS, (x, y) => {
+  // The slab used to be a bare factor, which glTF reads as linear light; a picture is read as sRGB.
+  const stone = hex(COULEURS.slab).map((v) => Math.round(255 * v ** (1 / 2.2)))
+  if (y < 128) {
+    const row = Math.floor(y / 64), fx = (x + row * 32) % 64, fy = y % 64
+    const seed = Math.abs((Math.floor((x + row * 32) / 64) % 4 * 73856093) ^ ((row + 3) * 19349663))
+    if (fx < 2 || fy < 2) return times(stone, 0.82)
+    const l = Math.min(fx - 2, fy - 2), d = Math.min(63 - fx, 63 - fy)
+    return times(stone, (l === 0 ? 1.05 : d === 0 ? 0.90 : 0.98) * (0.97 + (seed % 5) / 100))
+  }
+  if (y < 160) return times(stone, 1.0 - 0.35 * (y - 128) / 32)
+  if (y < 224) return times(RAMPART.cream, (x % 64 < 2 ? 0.75 : 1) * (0.96 - 0.50 * ((y - 160) / 64) ** 1.6))
+  return [236, 227, 209]
+})
+
+// --- shapes with cut edges -------------------------------------------------------------------
+
+const dominant = (n) => (Math.abs(n[0]) >= Math.abs(n[1]) && Math.abs(n[0]) >= Math.abs(n[2]) ? 0 : Math.abs(n[1]) >= Math.abs(n[2]) ? 1 : 2)
+const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((k) => k / l) }
+
+/** Where a point of a box falls in an atlas. `n` is the face's normal, `box` its [centre y, height]. */
+function zoneUv(zones, rows, name, p, n, box) {
+  const Z = zones[name], flat = Math.abs(n[1]) > 0.5
+  const u = flat && !Z.plat ? p[0] / FORT_METRES : (Math.abs(n[0]) >= Math.abs(n[2]) ? p[2] : p[0]) / FORT_METRES
+  let t
+  if (Z.plat) t = 0.5
+  else if (flat) t = n[1] > 0 ? 0.12 : 0.95
+  else if (Z.parHauteur) t = 1 - Math.max(0, Math.min(1, p[1] / Z.parHauteur))
+  else t = 1 - (p[1] - (box[0] - box[1] / 2)) / (box[1] || 1)
+  return [u, (Z.r0 + 1 + Math.max(0, Math.min(1, t)) * (Z.r1 - Z.r0 - 2)) / rows]
+}
+/** A pattern laid in metres, on the two axes a face lies in. */
+function metreUv(size, p, n) {
+  const k = dominant(n)
+  return k === 0 ? [p[2] / size, p[1] / size] : k === 1 ? [p[0] / size, p[2] / size] : [p[0] / size, p[1] / size]
+}
+
+/** A mesh being built in the world's frame. X is flipped on the way out, see `MIROIR`. */
+class Piece {
+  /** `dress`: { zones, rows } for an atlas, { metres } for a pattern. */
+  constructor(dress) { this.dress = dress; this.pos = []; this.nor = []; this.uv = []; this.idx = [] }
+  place(name, p, n, box) { return this.dress.zones ? zoneUv(this.dress.zones, this.dress.rows, name, p, n, box) : metreUv(this.dress.metres, p, n) }
+  add(p, n, uv) { this.pos.push(-p[0], p[1], p[2]); this.nor.push(-n[0], n[1], n[2]); this.uv.push(...uv); return this.pos.length / 3 - 1 }
+  /** Wound so that the face looks the way its normals do, in the file's own frame. */
+  tri(a, b, c) {
+    const P = (i) => this.pos.slice(i * 3, i * 3 + 3), N = (i) => this.nor.slice(i * 3, i * 3 + 3)
+    const [p, q, r] = [P(a), P(b), P(c)], u = q.map((v, k) => v - p[k]), v = r.map((w, k) => w - p[k])
+    const x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const n = [a, b, c].map(N).reduce((s, m) => s.map((w, k) => w + m[k]), [0, 0, 0])
+    this.idx.push(...(x[0] * n[0] + x[1] * n[1] + x[2] * n[2] >= 0 ? [a, b, c] : [a, c, b]))
+  }
+  polygon(points, n, uvs) {
+    const q = points.map((p, k) => this.add(p, n, uvs[k]))
+    for (let k = 1; k < q.length - 1; k++) this.tri(q[0], q[k], q[k + 1])
+  }
+  /**
+   * A box of a zone. `bevel` cuts its edges: the cuts keep the normals of the faces they join, so
+   * they read as rounded, and wear the zone's bright line. `hidden` names faces nobody sees
+   * (['-y'], ['+y', '-z']), which are not written.
+   */
+  box(cx, cy, cz, sx, sy, sz, zone, { bevel = 0, hidden = [], tilt = 0 } = {}) {
+    const h = [sx / 2, sy / 2, sz / 2], b = Math.min(bevel, ...h.map((v) => v * 0.8)), at = [cx, cy, cz]
+    const co = Math.cos(tilt * Math.PI / 180), si = Math.sin(tilt * Math.PI / 180)
+    const turn = (p) => [p[0], p[1] * co - p[2] * si, p[1] * si + p[2] * co]
+    const gone = (ax, s) => hidden.includes((s > 0 ? '+' : '-') + 'xyz'[ax])
+    const local = (s, ax) => s.map((v, k) => v * (k === ax ? h[k] : h[k] - b))
+    const world = (p) => turn(p).map((v, k) => v + at[k])
+    const normal = (s, ax) => s.map((v, k) => (k === ax ? v : 0))
+    const put = (s, ax, name) => {
+      const n = normal(s, ax), q = world(local(s, ax))
+      // A pattern is read before the tilt, so it lies straight along a ramp.
+      return this.add(q, turn(n), this.place(name, this.dress.zones || tilt === 0 ? q : local(s, ax), n, [cy, sy]))
+    }
+    for (let ax = 0; ax < 3; ax++) {
+      const [u, v] = [0, 1, 2].filter((k) => k !== ax)
+      for (const side of [-1, 1]) {
+        if (gone(ax, side)) continue
+        const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => { const s = [0, 0, 0]; s[ax] = side; s[u] = a; s[v] = c; return put(s, ax, zone) })
+        this.tri(q[0], q[1], q[2]); this.tri(q[0], q[2], q[3])
+      }
+    }
+    if (b <= 0) return
+    const edge = EDGE_OF[zone] ?? (zone === 'foot' ? 'footEdge' : zone), rim = new Map()
+    const corner = (s, ax) => { const k = s.join() + ax; if (!rim.has(k)) rim.set(k, put(s, ax, edge)); return rim.get(k) }
+    for (let ax = 0; ax < 3; ax++) {
+      const [u, v] = [0, 1, 2].filter((k) => k !== ax)
+      for (const a of [-1, 1]) for (const c of [-1, 1]) {
+        if (gone(u, a) || gone(v, c)) continue
+        const lo = [0, 0, 0], hi = [0, 0, 0]
+        lo[ax] = -1; hi[ax] = 1; lo[u] = hi[u] = a; lo[v] = hi[v] = c
+        const q = [corner(lo, u), corner(hi, u), corner(hi, v), corner(lo, v)]
+        this.tri(q[0], q[1], q[2]); this.tri(q[0], q[2], q[3])
+      }
+    }
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+      if (gone(0, x) || gone(1, y) || gone(2, z)) continue
+      const s = [x, y, z]; this.tri(corner(s, 0), corner(s, 1), corner(s, 2))
+    }
+  }
+  /** A flat shape facing +z, given as (x, y) points around (cx, cy), `deep` thick. */
+  plaque(cx, cy, z, points, deep, zone) {
+    const n = [0, 0, 1], box = [cy, 1], edge = EDGE_OF[zone] ?? zone
+    this.polygon(points.map(([x, y]) => [cx + x, cy + y, z + deep]), n, points.map(([x, y]) => this.place(zone, [cx + x, cy + y, z + deep], n, box)))
+    points.forEach(([x0, y0], k) => {
+      const [x1, y1] = points[(k + 1) % points.length]
+      let out = unit([y1 - y0, x0 - x1, 0]); if (out[0] * (x0 + x1) + out[1] * (y0 + y1) < 0) out = out.map((v) => -v)
+      const q = [[cx + x0, cy + y0, z], [cx + x1, cy + y1, z], [cx + x1, cy + y1, z + deep], [cx + x0, cy + y0, z + deep]]
+      this.polygon(q, out, q.map((p) => this.place(edge, p, out, box)))
+    })
+  }
 }
 
 function ecrire(nomFichier, groupes) {
@@ -335,8 +497,8 @@ function ecrire(nomFichier, groupes) {
   const aligner = () => { while (octets % 4 !== 0) { bin.push({ pad: 1 }); octets += 1 } }
 
   for (const g of groupes) {
-    const pos = [], nor = [], uv = [], idx = []
-    for (const b of g.boites) {
+    const { pos, nor, uv, idx } = g.piece ?? { pos: [], nor: [], uv: [], idx: [] }
+    for (const b of g.boites ?? []) {
       const d = boite(b[0], b[1], b[2], b[3], b[4], b[5], b[6], g.tuile, g.atlas ? b[7] : undefined)
       const base = pos.length / 3
       pos.push(...d.pos); nor.push(...d.nor); uv.push(...d.uv)
@@ -450,11 +612,11 @@ const rampeX = G.STAIRWELL_WIDTH - 0.3
   when that storey exists, which is the same thing as saying it belongs to that storey's own
   shell. Moving it there costs nothing and removes a piece that would otherwise have to hide.
 */
-function coque(etageZero) {
+function shellBoxes(ground) {
   const b = [
     [-G.STAIRWELL_WIDTH / 2, G.SLAB_THICKNESS / 2, 0, c - G.STAIRWELL_WIDTH, G.SLAB_THICKNESS, c]
   ]
-  if (etageZero) {
+  if (ground) {
     b.push([bande, G.SLAB_THICKNESS / 2, 0, G.STAIRWELL_WIDTH, G.SLAB_THICKNESS, c])
   } else {
     b.push([bande, G.SLAB_THICKNESS / 2, (-c / 2 + finArriere) / 2, G.STAIRWELL_WIDTH, G.SLAB_THICKNESS, finArriere + c / 2])
@@ -465,25 +627,55 @@ function coque(etageZero) {
   return b
 }
 
-/*
-  La montee: la rampe et ses deux rambardes, AUTOUR DE L'ORIGINE et sans pente bakee.
-
-  Elle etait ecrite a sa place finale, decalage `rdx` et rotation comprises, pendant que le
-  collisionneur qu'on gravit etait place separement par `plots.ts` avec son propre calcul.
-  Deux objets, deux chemins, donc deux endroits possibles: le proprietaire a vu la rampe
-  dessinee d'un cote de la piece et la rampe marchable de l'autre, devant l'ascenseur
-  (3 Sep). Le modele est desormais centre sur rien: c'est l'entite qui porte la position et
-  la pente, et le collisionneur est son ENFANT. Une seule transformation pour les deux, donc
-  ils ne peuvent plus diverger, quelle qu'en soit la raison.
-*/
-function montee() {
-  const RAIL_H = 1.1
-  const dy = (RAIL_H + 0.18) / 2
-  const out = [[0, 0, 0, rampeX, 0.18, G.RAMP_LENGTH, 0]]
-  for (const cote of [-1, 1]) {
-    out.push([cote * (rampeX / 2 - 0.03), dy, 0, 0.06, RAIL_H, G.RAMP_LENGTH, 0])
+/** The slab, paved: its faces are cut into rows of two metres, so the flags repeat inside one atlas zone. */
+function shell(ground) {
+  const m = new Piece({ zones: FLOOR_ZONES, rows: FLOOR_ROWS })
+  const lie = (v) => (1 + v * 126) / FLOOR_ROWS
+  for (const [cx, cy, cz, sx, sy, sz] of shellBoxes(ground)) {
+    const [x0, x1, z0, z1] = [cx - sx / 2, cx + sx / 2, cz - sz / 2, cz + sz / 2]
+    for (const side of [1, -1]) {
+      for (let a = z0; a < z1 - 1e-6;) {
+        const row = Math.floor(a / 2 + 1e-6) * 2, b = Math.min(z1, row + 2), y = cy + side * sy / 2
+        m.polygon([[x0, y, a], [x1, y, a], [x1, y, b], [x0, y, b]], [0, side, 0],
+          [[x0, a], [x1, a], [x1, b], [x0, b]].map(([x, z]) => [x / FORT_METRES, lie((z - row) / 2)]))
+        a = b
+      }
+    }
+    m.box(cx, cy, cz, sx, sy, sz, 'side', { hidden: ['+y', '-y'] })
   }
-  return out
+  if (ground) {
+    // The footings, on the ground floor alone: what the fort stands on.
+    const high = 0.42
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(sx * c / 2, high / 2, sz * c / 2, TOUR + 0.26, high, TOUR + 0.26, 'foot', { bevel: 0.05, hidden: ['-y'] })
+    for (const sx of [-1, 1]) m.box(sx * (G.DOOR_WIDTH + GATE_W) / 2, high / 2, c / 2, GATE_W - 0.02, high, 0.95, 'foot', { bevel: 0.05, hidden: ['-y'] })
+  }
+  return m
+}
+
+/*
+  The climb: the ramp and its two sides, AROUND THE ORIGIN and with no slope baked in.
+
+  It used to be written at its final place, offset and rotation included, while the collider a
+  player walks on was placed apart by `plots.ts` with its own sums. Two objects, two paths, so two
+  possible places: the owner saw the ramp drawn on one side of the room and the walkable one on the
+  other (3 Sep). The model is centred on nothing now: the entity carries position and slope, and the
+  collider is its CHILD.
+
+  Its detail (founder, 17 Dec 2026): treads across the ramp, posts along the sides and a rounded
+  handrail. The treads are 2 cm proud of a collider that stays flat, less than a foot shows.
+*/
+function climb(dress) {
+  const SIDE_H = 1.1, m = new Piece(dress), L = G.RAMP_LENGTH
+  m.box(0, 0, 0, rampeX, 0.18, L, 'accent')
+  const treads = Math.floor(L / 0.5)
+  for (let k = 0; k < treads; k++) m.box(0, 0.10, (k + 0.5) * L / treads - L / 2, rampeX - 0.14, 0.04, 0.10, 'accent', { bevel: 0.012, hidden: ['-y'] })
+  for (const side of [-1, 1]) {
+    const x = side * (rampeX / 2 - 0.03)
+    m.box(x, (SIDE_H + 0.10) / 2, 0, 0.05, SIDE_H - 0.08, L, 'accent')
+    m.box(x, SIDE_H + 0.05, 0, 0.12, 0.09, L, 'accent', { bevel: 0.03 })
+    for (let k = 0; k < 5; k++) m.box(x, (SIDE_H + 0.10) / 2, (k / 4 - 0.5) * (L - 0.14), 0.10, SIDE_H - 0.06, 0.12, 'accent', { bevel: 0.02, hidden: ['+y'] })
+  }
+  return m
 }
 
 function socles() {
@@ -539,44 +731,50 @@ const GATE_W = 0.6
 const LINTEAU_BAS = 3.2
 const RAIL_H = 0.32
 const RAIL_EP = 0.36
-function fort() {
-  const out = []
-  const box = (cx, cy, cz, sx, sy, sz, zone) => out.push([cx, cy, cz, sx, sy, sz, 0, zone])
+function fort(dress, plain) {
+  const m = new Piece(dress)
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const x = sx * c / 2, z = sz * c / 2
-      box(x, (h - COL_H) / 2, z, TOUR, h - COL_H, TOUR, 'brick')
-      box(x, h - COL_H / 2, z, TOUR + 0.12, COL_H, TOUR + 0.12, 'frieze')
-      box(x, h + 0.1, z, TOUR + 0.1, 0.2, TOUR + 0.1, 'accent')
-      for (const mx of [-1, 1]) for (const mz of [-1, 1]) box(x + mx * 0.27, h + 0.2 + 0.22, z + mz * 0.27, MERLON, 0.44, MERLON, 'accent')
+      m.box(x, (h - COL_H) / 2, z, TOUR, h - COL_H, TOUR, 'brick', { hidden: ['+y', '-y'] })
+      // Corner stones, one course in four, a little proud. They start above the crown of the tower below.
+      for (const y of [1.0, 2.0, 3.0]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        m.box(x + a * (TOUR / 2 - 0.125), y, z + b * (TOUR / 2 - 0.125), 0.33, 0.48, 0.33, 'quoin', { hidden: [a > 0 ? '-x' : '+x', b > 0 ? '-z' : '+z'] })
+      }
+      m.box(x, h - COL_H / 2, z, TOUR + 0.12, COL_H, TOUR + 0.12, 'frieze', { bevel: 0.025 })
+      m.box(x, h + 0.1, z, TOUR + 0.1, 0.2, TOUR + 0.1, 'accent', { bevel: 0.045 })
+      for (const mx of [-1, 1]) for (const mz of [-1, 1]) m.box(x + mx * 0.27, h + 0.2 + 0.22, z + mz * 0.27, MERLON, 0.44, MERLON, 'accent', { bevel: 0.05, hidden: ['-y'] })
     }
   }
   // The gate, on the front wall (+z), around the opening.
-  const jx = G.DOOR_WIDTH / 2 + GATE_W / 2
-  for (const sx of [-1, 1]) box(sx * jx, LINTEAU_BAS / 2, c / 2, GATE_W, LINTEAU_BAS, 0.75, 'brick')
-  const gw = G.DOOR_WIDTH + 2 * GATE_W
-  box(0, (LINTEAU_BAS + h) / 2, c / 2, gw, h - LINTEAU_BAS, 0.8, 'frieze')
-  box(0, h + 0.1, c / 2, gw + 0.2, 0.2, 0.9, 'accent')
-  for (const sx of [-1, 1]) box(sx * jx, h + 0.2 + 0.22, c / 2, 0.5, 0.44, 0.56, 'accent')
+  const jx = G.DOOR_WIDTH / 2 + GATE_W / 2, gw = G.DOOR_WIDTH + 2 * GATE_W, front = c / 2
+  for (const sx of [-1, 1]) m.box(sx * jx, LINTEAU_BAS / 2, front, GATE_W, LINTEAU_BAS, 0.75, 'brick', { hidden: ['+y', '-y'] })
+  m.box(0, (LINTEAU_BAS + h) / 2, front, gw, h - LINTEAU_BAS, 0.8, 'frieze', { bevel: 0.03 })
+  m.box(0, h + 0.1, front, gw + 0.2, 0.2, 0.9, 'accent', { bevel: 0.045 })
+  for (const sx of [-1, 1]) m.box(sx * jx, h + 0.2 + 0.22, front, 0.5, 0.44, 0.56, 'accent', { bevel: 0.05, hidden: ['-y'] })
+  if (plain) {
+    // The owner's shield over the door, rimmed in gold, and a lantern on each side of it. A skin
+    // keeps its own matter on every part, so it has neither.
+    const shield = (k) => [[-0.30, 0.31], [0.30, 0.31], [0.30, -0.02], [0.17, -0.24], [0, -0.36], [-0.17, -0.24], [-0.30, -0.02]].map(([x, y]) => [x * k, y * k])
+    const y = (LINTEAU_BAS + h) / 2 + 0.02
+    m.plaque(0, y, front + 0.40, shield(1), 0.05, 'gold')
+    m.plaque(0, y, front + 0.45, shield(0.78), 0.03, 'accent')
+    for (const sx of [-1, 1]) {
+      const x = sx * jx, z = front + 0.375 + 0.16
+      m.box(x, 2.62, front + 0.375 + 0.09, 0.07, 0.07, 0.18, 'iron', { hidden: ['-z'] })
+      m.box(x, 2.53, z, 0.27, 0.06, 0.27, 'iron', { bevel: 0.025 })
+      m.box(x, 2.36, z, 0.19, 0.28, 0.19, 'lamp', { hidden: ['+y', '-y'] })
+      m.box(x, 2.20, z, 0.23, 0.05, 0.23, 'iron', { bevel: 0.02 })
+    }
+  }
   // Rails between the towers; the front one stops at the gate.
-  const long = c - TOUR
-  box(0, h - RAIL_H / 2, -c / 2, long, RAIL_H, RAIL_EP, 'accent')
-  box(c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent')
-  box(-c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent')
+  const long = c - TOUR, rail = { bevel: 0.05 }
+  m.box(0, h - RAIL_H / 2, -c / 2, long, RAIL_H, RAIL_EP, 'accent', rail)
+  m.box(c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', rail)
+  m.box(-c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', rail)
   const bout = (c / 2 - TOUR / 2) - gw / 2
-  for (const sx of [-1, 1]) box(sx * (gw / 2 + bout / 2), h - RAIL_H / 2, c / 2, bout, RAIL_H, RAIL_EP, 'accent')
-  return out
-}
-function accent() {
-  return [
-    [0, h - JAMBE / 2, c / 2, G.DOOR_WIDTH + 2 * JAMBE, JAMBE, ep],
-    [-(G.DOOR_WIDTH + JAMBE) / 2, h / 2, c / 2, JAMBE, h, ep],
-    [(G.DOOR_WIDTH + JAMBE) / 2, h / 2, c / 2, JAMBE, h, ep],
-    [-c / 2, h / 2, -c / 2, 0.28, h, 0.28],
-    [c / 2, h / 2, -c / 2, 0.28, h, 0.28],
-    [-c / 2, h / 2, c / 2, 0.28, h, 0.28],
-    [c / 2, h / 2, c / 2, 0.28, h, 0.28]
-  ]
+  for (const sx of [-1, 1]) m.box(sx * (gw / 2 + bout / 2), h - RAIL_H / 2, c / 2, bout, RAIL_H, RAIL_EP, 'accent', rail)
+  return m
 }
 
 /*
@@ -647,28 +845,24 @@ const MOTIFS = {
   // that spends fill rate on a phone; judged on the field before it is kept.
   13: { couleur: [0.53, 1.0, 0.82, 0.62] }                                                         // Phantom
 }
-/** One group for a skin's part: its surface, and its pattern when it has one. */
-function habit(nom, hexa, boites, id) {
-  const g = { nom, couleur: hex(hexa), boites, ...(SURFACE[id] ?? {}) }
-  // A plain base (no skin) wears the moulded plastic; a skin keeps its own surface below.
-  if (id === undefined) { g.albedo = MOULDED_TILE; g.tuile = MOULDED_METRES; return g }
-  return habitSkin(g, id)
-}
-/** A plain base's fort: the atlas carries every colour, so the factor is white. */
-function habitFort(hexa, boites) {
-  return { nom: 'accent', couleur: [1, 1, 1], boites, albedo: fortAtlas(hexa), atlas: true, rugosite: 0.8 }
-}
-function habitSkin(g, id) {
-  const m = MOTIFS[id]
-  if (!m) return g
-  if (m.couleur) g.couleur = m.couleur
-  if (m.albedo) { g.couleur = [1, 1, 1]; g.albedo = tuile(m.albedo) }
+/** One group for a skin's part: its surface, and its pattern when it has one. `shape(dress)` builds it. */
+function dressSkin(name, hexa, id, shape) {
+  const pattern = MOTIFS[id] ?? {}
+  const g = { nom: name, couleur: pattern.couleur ?? (pattern.albedo ? [1, 1, 1] : hex(hexa)), ...(SURFACE[id] ?? {}) }
+  if (pattern.albedo) g.albedo = tuile(pattern.albedo)
   // Its own copy even when the same tile: the docs forbid one image serving albedo and emissive.
-  if (m.lueur) { g.lueur = Buffer.from(tuile(m.lueur)); g.emissif = m.emissif }
+  if (pattern.lueur) { g.lueur = Buffer.from(tuile(pattern.lueur)); g.emissif = pattern.emissif }
   // A flat glow with no pattern: the white pixel as the emissive map, the factor as the colour.
-  else if (m.emissif) { g.lueur = PIXEL; g.emissif = m.emissif }
-  if (m.tuile) g.tuile = m.tuile
+  else if (pattern.emissif) { g.lueur = PIXEL; g.emissif = pattern.emissif }
+  const made = shape({ metres: pattern.tuile ?? 1 })
+  if (made instanceof Piece) g.piece = made
+  else { g.boites = made; g.tuile = pattern.tuile }
   return g
+}
+const FORT_DRESS = { zones: ZONES, rows: FORT_ROWS }
+/** A plain base: the atlas carries every colour, so the factor is white. */
+function dressPlain(name, hexa, piece, lit) {
+  return { nom: name, couleur: [1, 1, 1], piece, albedo: fortAtlas(hexa), rugosite: 0.7, ...(lit ? { lueur: FORT_GLOW } : {}) }
 }
 const teintes = [...ACCENTS.map((hexa, i) => ({ suffixe: String(i), hexa })), ...MUTATIONS.map((m) => ({ suffixe: `skin-${m.id}`, hexa: m.color, id: m.id }))]
 
@@ -676,15 +870,15 @@ for (const [nom, zero] of [['storey-ground', true], ['storey-upper', false]]) {
   // No pedestals here: what the scene calls a `socle` is the TOY's own entity, which carries
   // its pad as a child. Drawing six grey cubes at those spots would double every shelf.
   octetsTotal += ecrire(path.join(OUT, `${nom}.glb`), [
-    { nom: 'cream', couleur: hex(COULEURS.slab), boites: coque(zero), rugosite: 0.85 }
+    { nom: 'cream', couleur: [1, 1, 1], piece: shell(zero), albedo: FLOOR_ATLAS, rugosite: 0.85 }
   ])
   n += 1
 }
 for (const t of teintes) {
   // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
   // which the thicker towers and the gate show far more of than the old posts did.
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? habitFort(t.hexa, fort()) : habit('accent', t.hexa, fort(), t.id)])
-  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [habit('climb', t.hexa, montee(), t.id)])
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true), true) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false))])
+  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, climb)])
   n += 2
 }
 octetsTotal += ecrire(path.join(OUT, 'glass.glb'), [{ nom: 'glass', couleur: [GLASS.r, GLASS.g, GLASS.b, GLASS.a], boites: vitres(), rugosite: 0.15 }])
@@ -695,9 +889,9 @@ const VERRE = { 5: '#f5a742' }
 for (const m of MUTATIONS) {
   const [r, g, b] = hex(VERRE[m.id] ?? m.color)
   octetsTotal += ecrire(path.join(OUT, `glass-skin-${m.id}.glb`), [{ nom: 'glass', couleur: [r, g, b, 0.3], boites: vitres(), rugosite: 0.15 }])
-  octetsTotal += ecrire(path.join(OUT, `frame-skin-${m.id}.glb`), [habit('frame', m.color, cadre(), m.id)])
+  octetsTotal += ecrire(path.join(OUT, `frame-skin-${m.id}.glb`), [dressSkin('frame', m.color, m.id, cadre)])
   n += 2
 }
-console.log(`${n} modeles ecrits, ${(octetsTotal / 1024).toFixed(1)} Ko au total`)
-console.log(`  teintes: ${teintes.length} (${ACCENTS.length} accents proprietaire + ${MUTATIONS.length} skins)`)
-console.log(`  rendus par etage: 1 coque + 1 vitrage + 1 accent + 1 montee = 4, 3 au dernier etage`)
+console.log(`${n} models written, ${(octetsTotal / 1024).toFixed(1)} KB in all`)
+console.log(`  colours: ${teintes.length} (${ACCENTS.length} owner accents + ${MUTATIONS.length} skins)`)
+console.log(`  rendered per storey: 1 shell + 1 glass + 1 accent + 1 climb = 4, 3 on the top storey`)
