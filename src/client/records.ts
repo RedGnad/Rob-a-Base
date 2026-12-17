@@ -306,10 +306,14 @@ function refreshPrizeStrip(): void {
   const hour = `${String(GRAND_RUSH_UTC_HOUR).padStart(2, '0')}:00`
   // The prize counts for an hour from the rush's hour (shared/grand-rush.ts, founder, 16 Dec 2026).
   const end = `${String((GRAND_RUSH_UTC_HOUR + Math.round(PRIZE_WINDOW_MS / 3_600_000)) % 24).padStart(2, '0')}:00 UTC`
-  let head = `GRAND RUSH  ·  EVERY DAY ${hour} TO ${end}`
+  /*
+    The head shares its line with TOP 3 SHARE 100 MANA. Forty characters ran into it once the end of the
+    hour was added (founder, 17 Dec 2026): both heads stay under thirty-seven.
+  */
+  let head = `GRAND RUSH  ·  DAILY ${hour}-${end}`
   let line = ''
   if (g !== null && g.running) {
-    head = `LIVE TILL ${end}  ·  ROB DIFFERENT BASES`
+    head = `ROB DIFFERENT BASES TILL ${end}`
     line = g.top.length === 0
       ? 'NOBODY HAS ROBBED A BASE YET'
       : g.top.map((e, i) => `${i + 1}. ${shortName(e.name)}  ${e.bases}`).join('   ·   ')

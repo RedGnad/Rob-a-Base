@@ -118,13 +118,17 @@ export function rushChip(): { text: string; color: string; mult: number } | null
   /*
     With the prize, the chip is the player's score: the time, their count of different bases and
     their place (design/grand-rush-prize.md, "During": one unit, read at a glance in the middle of
-    a theft). The multiplier leaves the chip for those ten minutes; the card still says it.
+    a theft). The multiplier leaves the chip for the hour; the card still says it.
+
+    An ordinary rush opens inside the hour too, three times on 16 Dec 2026, and its own chip then
+    took the count, the place and the hour's clock off the screen for five minutes each time (local
+    preview, 17 Dec 2026). The score stays for the whole hour; the rush lends it its colour.
   */
-  if (prize && eventView.grand) {
+  if (prize) {
     const n = rushPrize.bases
     const place = rushPrize.rank > 0 ? `  ·  #${rushPrize.rank}` : ''
     // The hour's time, not the rush's: the count goes on after the ten minutes, and one clock is read as one end.
-    return { text: `GRAND  ${mmss(prizeLeftS())}  ·  ${n} ${n === 1 ? 'BASE' : 'BASES'}${place}`, color: eventView.color, mult: m.mult }
+    return { text: `${eventView.grand ? 'GRAND' : 'PRIZE'}  ${mmss(prizeLeftS())}  ·  ${n} ${n === 1 ? 'BASE' : 'BASES'}${place}`, color: eventView.color, mult: m.mult }
   }
   return { text: `${eventView.grand ? 'GRAND  ' : ''}x${m.mult}   ${mmss(eventView.leftS)}`, color: eventView.color, mult: m.mult }
 }
