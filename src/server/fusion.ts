@@ -1,3 +1,4 @@
+import { contestedFor, contestedReason } from './contested'
 import { engine } from '@dcl/sdk/ecs'
 import { syncEntity } from '@dcl/sdk/network'
 import { Fusion, FUSION_NEEDS, FUSION_RANGE, FUSION_POS, VIDE, LUCK_MULT, poidsDesMutations, incomeMultiplier } from '../shared/schemas'
@@ -102,6 +103,9 @@ export function startFuser(): void {
     const main = carriedDetail(a)
     if (main === null) { refuser(a, 'carry a toy to the fuser, or open it with empty hands'); return }
     if (main.origin !== a) { refuser(a, 'not yours to fuse, put it down at home first'); return }
+    // The fuser eats a piece as surely as a sale does (contested.ts).
+    const held = contestedFor(a, main.code, Date.now())
+    if (held > 0) { refuser(a, contestedReason(held)); return }
     const r = rarityOf(main.code)
     if (r >= RARITIES.length - 1) { refuser(a, `a ${rarity(r).name} is the top: nothing above it`); return }
     const hopper = fusionOf(a)
@@ -161,6 +165,8 @@ export function startFuser(): void {
     }
     // Holes are left where the toys stood (removeItem), so earlier indices stay valid.
     const pris = onShelf.slice(0, besoin)
+    const held = Math.max(0, ...pris.map((x) => contestedFor(a, x.c, Date.now())))
+    if (held > 0) { refuser(a, contestedReason(held)); return }
     const prix = prixDeLaFusion(a, r, [...dedans, ...pris.map((x) => x.c)])
     if (coinsOf(a) < prix) { refuser(a, `fusing needs ${prix} coins`); return }
     for (const x of pris) removeItem(a, x.i)

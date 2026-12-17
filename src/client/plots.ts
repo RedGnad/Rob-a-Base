@@ -1967,7 +1967,7 @@ export function setupPlots(): void {
       const txt = TextShape.getOrNull(v.label) === null ? null : v.label
       if (txt !== null) {
         const lock = Math.max(0, Math.ceil((p.lockedUntil - Date.now()) / 1000))
-        const state = (lock > 0 ? `\nLOCKED ${lock}s` : (p.ownerPresent ? '' : '\n(away)'))
+        const state = (lock > 0 ? `\nLOCKED ${lock >= 3600 ? gateClock(lock) : `${lock}s`}` : (p.ownerPresent ? '' : '\n(away)'))
           + (p.newcomer ? '\nNEW HERE  ·  SAFE' : '')
         const ledger = (p.given > 0 || p.received > 0)
           ? `\n${p.received} received  ·  ${p.given} given`
@@ -2194,7 +2194,8 @@ export function setupPlots(): void {
       */
       const now = Date.now()
       const sealed = p.lockedUntil > now
-      const field = !sealed && Number(p.fieldUntil) > now
+      // After a server restart only the one it is closed to is told (`bannedFrom`), and still has to see the wall.
+      const field = !sealed && (Number(p.fieldUntil) > now || (!monBase && (keptOut.get(p.ownerId.toLowerCase()) ?? 0) > now))
       const keptHere = field && !monBase && keptOutOf(p.ownerId, t.position.x, t.position.z, p.floors)
       const shieldState = `${sealed}|${field}|${keptHere}|${p.floors}|${monBase}`
       const ptr = shieldState === v.vuBouclier ? null : Transform.getMutableOrNull(v.door)

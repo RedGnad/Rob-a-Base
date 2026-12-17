@@ -69,7 +69,7 @@ export const TOY = {
   beltPit: '#2b2d42',
   beltRing: '#8d99ae',
   /** Defences and traps share the interface's colours so the world and the HUD agree. */
-  sentry: '#4dd2ff',
+  sentry: '#ff3b2a',
   trapPlate: '#adb5bd',
   bomb: '#ff4d6d',
   mine: HUE.money,

@@ -3,7 +3,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import {
-  Plot, MAX_BASES_AFFICHEES, MIN_BASE_GAP, onStreet, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, shieldFor, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
+  Plot, MAX_BASES_AFFICHEES, MIN_BASE_GAP, onStreet, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
 import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
@@ -13,6 +13,8 @@ import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '..
 import { hasSomethingToRecover } from './theft'
 import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
+import { AwayLedger, DAY_MS, awayStage, countAwayLoss } from '../shared/absence'
+import { banFromBase, bannedUntil } from './bans'
 import { TUTORIAL_VERSION, WELCOME_VERSION, stepIndex } from '../shared/tutorial'
 
 const BASE_KEY = (a: string) => `base:${a}`
@@ -51,10 +53,10 @@ type Base = {
   skin: number
   /** Mines set inside the base: kept until stepped on, whoever is away, and regrown at every server start. */
   mines: PlacedGear[]
-  /** Pieces stolen during the owner's current absence, counted from `awayLossesSince` (see `recordAwayLoss`). */
-  awayLosses?: number
-  /** The `lastSeen` the count belongs to: a new departure starts a new count. */
-  awayLossesSince?: number
+  /** What the owner's current absence has cost (shared/absence.ts, `recordAwayLoss`). */
+  awayLedger?: AwayLedger
+  /** Who this base is closed to, and until when: the bans of server/bans.ts, kept through a restart. */
+  keptOut?: KeptOut[]
   /** Its owner has not bought a box or robbed anyone yet: see `newcomerSafe`. Copied from the profile. */
   newcomer: boolean
 }
@@ -63,6 +65,7 @@ type Base = {
   (`plate`). Stored under the base's `mines` key, which predates the plates.
 */
 export type PlacedGear = { x: number; y: number; z: number; plate?: boolean }
+type KeptOut = { by: string; until: number }
 type Profil = {
   coins: number
   items: number[]
@@ -312,8 +315,10 @@ function publish(b: Base, ici?: Set<string>): void {
   c.given = b.given
   c.received = b.received
   c.skin = b.skin ?? 0
-  c.sentries = totalCharges(b.sentryFloors)
-  c.sentryFloors = [...b.sentryFloors]
+  // Off after a week away, and seen off: the building shows no turret, so a thief reads an open floor.
+  const off = abandoned(b.address)
+  c.sentries = off ? 0 : totalCharges(b.sentryFloors)
+  c.sentryFloors = off ? [] : [...b.sentryFloors]
   c.newcomer = newcomerSafe(b.address)
 }
 
@@ -329,7 +334,7 @@ function publish(b: Base, ici?: Set<string>): void {
   everybody else is playing. Two clocks keep it from becoming a vault: the beginner's forty-five
   minutes of play, and a day of absence, after which an abandoned base is a target like another.
 */
-const NEWCOMER_AWAY_MS = 24 * 3600_000
+const NEWCOMER_AWAY_MS = DAY_MS
 export function newcomerSafe(address: string): boolean {
   const p = profiles.get(address)
   const flag = p !== undefined ? p.newcomer === true : bases.get(address)?.newcomer === true
@@ -458,6 +463,12 @@ function makeRoom(pourQui: string, cout: number): boolean {
   if (victime === null) return false
   const heures = Math.round((Date.now() - vu) / 3600_000)
   log(`budget plein: la base de ${nameOf(victime)} se retire (absent depuis ${heures} h) pour ${nameOf(pourQui)}`)
+  // Its last theft may not be written yet: removed unsaved, the stolen piece would come back with the record.
+  const leaving = bases.get(victime)
+  if (leaving !== undefined && dirtyBases.delete(victime)) {
+    const gone = victime
+    void Storage.set(BASE_KEY(gone), blobDeBase(leaving)).then((ok) => { if (!ok) log(`ERROR base save failed ${gone}, as it left the street`) })
+  }
   removeBase(victime)
   return budgetUsed() + cout <= OBJECT_BUDGET || makeRoom(pourQui, cout)
 }
@@ -670,6 +681,20 @@ async function storedBases(): Promise<Array<{ key: string; value: unknown }>> {
   }
 }
 
+/*
+  What the top rarities amount to, once per server start: in every record, on the street, and on
+  the street past a week away, which is what thieves can reach (founder, 17 Dec 2026: the abandoned
+  bases must not flood the game with Secrets). Read it over the days to see whether a floor a day holds.
+*/
+function census(all: BaseBlob[]): void {
+  const top = (l: BaseBlob[]): string => {
+    const r = l.flatMap((b) => b.items).filter((c) => c !== VIDE).map(rarityOf)
+    return `${l.length} base(s), ${r.length} piece(s), ${r.filter((x) => x === 6).length} Secret, ${r.filter((x) => x === 5).length} Mythic`
+  }
+  const street = all.filter((l) => bases.has(l.address))
+  log(`census: recorded ${top(all)}; on the street ${top(street)}; past a week away ${top(street.filter((l) => abandoned(l.address)))}`)
+}
+
 async function loadBases(): Promise<void> {
   const efface = await worldReset()
   try {
@@ -689,8 +714,8 @@ async function loadBases(): Promise<void> {
         took a street of one-visit guests for bots. On 16 Dec the founder found the street down to a
         few bases and asked for them back (« ca enleve du contenu pour rien », « les joueurs ont peu de
         base a voler »). An absent owner's base is the genre's target, the inactive village of Clash of
-        Clans; to win the daily prize a player needs three different bases, and an absent base takes a
-        quarter of its pieces before it seals for eight hours. The street's limit stays the phone's,
+        Clans; to win the daily prize a player needs three different bases, and what an absent
+        base may lose is in shared/absence.ts. The street's limit stays the phone's,
         the object budget below, most recently seen first; empty bases still fold after six hours.
       */
       // The standing rule of EMPTY_FOLD_MS applies at boot too, or every restart (each deploy,
@@ -739,8 +764,9 @@ async function loadBases(): Promise<void> {
       const nb = createBase(l.address, l.name, l.items, l.lastSeen, x, z, movedShopfront(l.vitrine ?? VITRINE_VIDE, l, { x, z }))
       if (nb === null) return
       raised++
-      nb.awayLosses = l.awayLosses
-      nb.awayLossesSince = l.awayLossesSince
+      nb.awayLedger = l.awayLedger
+      nb.keptOut = l.keptOut
+      for (const k of l.keptOut) banFromBase(k.by, l.address, k.until)
       if (l.lockedUntil > Date.now()) setLock(l.address, l.lockedUntil)
       if (x !== l.x || z !== l.z) dirtyBases.add(l.address)
     }
@@ -758,6 +784,7 @@ async function loadBases(): Promise<void> {
       log(`${who} comes back at ${spot.x},${spot.z}: the recorded ${l.x},${l.z} ${onStreet(l.z) ? 'is on the street' : 'was taken'}`)
     }
     log(`${raised} of ${stored.length} bases restored`)
+    census(stored.map(({ key, value }) => baseDepuisBlob(key, value)).filter((l): l is BaseBlob => l !== null))
     // The one-off pass over what just came back (see EMPTY_FOLD_MARK); the standing rule runs every minute.
     const marque = readMarker(await Storage.get<string>(EMPTY_FOLD_KEY))
     if (marque !== EMPTY_FOLD_MARK) {
@@ -806,7 +833,17 @@ async function loadBases(): Promise<void> {
 }
 
 /** Everything about a base that has to survive it, written in one place so nothing is dropped. */
-type BaseBlob = { address: string; name: string; items: number[]; lastSeen: number; x: number; z: number; vitrine: Vitrine | null; lockedUntil: number; awayLosses: number; awayLossesSince: number }
+type BaseBlob = { address: string; name: string; items: number[]; lastSeen: number; x: number; z: number; vitrine: Vitrine | null; lockedUntil: number; awayLedger?: AwayLedger; keptOut: KeptOut[] }
+
+/** The record of the current absence. Before 17 Dec 2026 it was a count and the departure it belonged to. */
+function ledgerDe(v: any): AwayLedger | undefined {
+  const l = v.awayLedger
+  if (l !== undefined && l !== null && Number.isFinite(l.since) && Number.isFinite(l.lost) && Number.isFinite(l.ends)) {
+    return { since: l.since, lost: l.lost, ends: l.ends }
+  }
+  if (typeof v.awayLosses !== 'number' || typeof v.awayLossesSince !== 'number') return undefined
+  return { since: v.awayLossesSince, lost: v.awayLosses, ends: v.awayLossesSince + DAY_MS }
+}
 
 /** A stored `base:` record read back, or null when it cannot be parsed. */
 function baseDepuisBlob(key: string, value: unknown): BaseBlob | null {
@@ -821,8 +858,8 @@ function baseDepuisBlob(key: string, value: unknown): BaseBlob | null {
       // empties) reloaded it at zero. Older records simply have none.
       lockedUntil: typeof v.lockedUntil === 'number' ? v.lockedUntil : 0,
       // The losses of the current absence, kept since 18 Nov 2026 so a restart cannot reopen a capped base.
-      awayLosses: typeof v.awayLosses === 'number' ? v.awayLosses : 0,
-      awayLossesSince: typeof v.awayLossesSince === 'number' ? v.awayLossesSince : 0,
+      awayLedger: ledgerDe(v),
+      keptOut: Array.isArray(v.keptOut) ? v.keptOut.filter((k: KeptOut) => typeof k?.by === 'string' && k.until > Date.now()) : [],
       // Left null on purpose when the blob predates these fields: null means "never written",
       // which is what tells the migration in the restore to go and find them.
       vitrine: v.floorsBought === undefined ? null : {
@@ -857,7 +894,7 @@ function blobDeBase(b: Base): string {
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, rebirths: b.rebirths,
     given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomer: b.newcomer,
     lockedUntil: Plot.getOrNull(b.entity)?.lockedUntil ?? 0,
-    awayLosses: b.awayLosses ?? 0, awayLossesSince: b.awayLossesSince ?? 0
+    awayLedger: b.awayLedger, keptOut: b.keptOut ?? []
   })
 }
 
@@ -1561,36 +1598,52 @@ export function recordGift(giver: string, receiver: string): void {
   to trigger the shield, and reading real elapsed absence rather than a present/absent flag is
   what closes it.
 */
-/*
-  An absent owner is never emptied (founder, 18 Nov 2026).
-
-  Clash of Clans' rule: a raid only takes a share of the defender's stores, about a fifth at the
-  start and less later. Here, during one absence, an owner loses at most a quarter of the pieces
-  they had on show when they left, and never less than one can be taken. Once that share is gone
-  the whole base seals until they come back, at most eight hours (theft.ts). Below the share a
-  raid by several players stays open: each thief is kept out alone (bans.ts). The quarter is a
-  starting value, to be measured at the next playtest.
-
-  Counts the theft that just happened and answers how many pieces this absence has cost, and the
-  share it may cost. The stolen piece is already off the shelf when this runs.
-*/
 /** The force field of a base closed to one player at least: every client draws it until then (client/plots.ts). */
-export function raiseKeepOutField(owner: string, until: number): void {
-  const b = bases.get(owner)
-  const c = b === undefined ? null : Plot.getMutableOrNull(b.entity)
+function raiseKeepOutField(b: Base, until: number): void {
+  const c = Plot.getMutableOrNull(b.entity)
   if (c !== null && until > Number(c.fieldUntil)) c.fieldUntil = until
 }
 
-export const AWAY_LOSS_SHARE = 0.25
-export function recordAwayLoss(address: string): { lost: number; cap: number } {
+/*
+  Closes a base to ONE player, for everything that does it: a theft, a turret, a trap.
+
+  The ban is written on the base too. The platform stops the server two minutes after the last
+  player leaves, and bans lived in memory only: leaving and coming back undid a trap's half hour.
+*/
+export function keepOut(player: string, owner: string, ms: number): void {
+  const now = Date.now()
+  banFromBase(player, owner, now + ms)
+  const b = bases.get(owner)
+  if (b !== undefined) {
+    b.keptOut = [...(b.keptOut ?? []).filter((k) => k.until > now && k.by !== player),
+      { by: player, until: Math.max(now + ms, bannedUntil(player, owner)) }]
+    dirtyBases.add(owner)
+    raiseKeepOutField(b, now + ms)
+  }
+  void room.send('bannedFrom', { ownerId: owner, leftMs: ms }, { to: [player] })
+}
+
+/** Counts the theft that just happened; the stolen piece is already off the shelf (rule: shared/absence.ts). */
+export function recordAwayLoss(address: string): { lost: number; cap: number; sealUntil: number } {
   const b = bases.get(address)
-  if (b === undefined) return { lost: 0, cap: 1 }
-  if (b.awayLossesSince !== b.lastSeen) { b.awayLosses = 0; b.awayLossesSince = b.lastSeen }
-  b.awayLosses = (b.awayLosses ?? 0) + 1
-  const atDeparture = occupe(b.items) + b.awayLosses
-  const cap = Math.max(1, Math.floor(atDeparture * AWAY_LOSS_SHARE))
+  if (b === undefined) return { lost: 0, cap: 1, sealUntil: 0 }
+  const r = countAwayLoss(b.awayLedger, b.lastSeen, occupe(b.items), Date.now())
+  b.awayLedger = r.ledger
   dirtyBases.add(address)
-  return { lost: b.awayLosses, cap }
+  return r
+}
+
+/** The stolen piece came home without a fight (the thief put it back): it no longer counts against the share. */
+export function forgiveAwayLoss(address: string): void {
+  const b = bases.get(address)
+  if (b?.awayLedger === undefined || b.awayLedger.lost <= 0) return
+  b.awayLedger = { ...b.awayLedger, lost: b.awayLedger.lost - 1 }
+  dirtyBases.add(address)
+}
+
+/** Away for a week: turrets off, a floor a day up for grabs. The charges stay bought and come back with the owner. */
+function abandoned(address: string): boolean {
+  return awayStage(absenceDe(address)) === 'abandoned'
 }
 
 export function absenceDe(address: string): number {
@@ -1664,7 +1717,7 @@ export function buySentryFor(address: string, tier = 0): { ok: boolean; reason?:
 /** Spends one charge and answers WHICH tier fired, or -1 if there was nothing to fire. Owner present or not. */
 export function useSentryCharge(address: string, etage: number): number {
   const b = bases.get(address)
-  if (b === undefined) return -1
+  if (b === undefined || abandoned(address)) return -1
   const liste = [...b.sentryFloors]
   if (chargesA(liste, etage) <= 0) return -1
   liste[etage] -= 1
@@ -2284,6 +2337,8 @@ export function nextFloorPrice(address: string): number {
 export function cashOfflineEarnings(address: string): { gain: number; seconds: number; capped: boolean } | null {
   const p = profiles.get(address)
   if (!p || p.vuA === undefined) return null
+  // The real absence is what the return screen says; the money counts no further than its cap.
+  const awayS = Math.floor((Date.now() - p.vuA) / 1000)
   const elapsed = Math.min(Date.now() - p.vuA, OFFLINE_CAP_MS)
   if (elapsed < 30_000) return null          // under half a minute: nothing to announce
 
@@ -2328,7 +2383,7 @@ export function cashOfflineEarnings(address: string): { gain: number; seconds: n
   p.pending = 0
   p.coins += gain
   p.vuA = Date.now()
-  p.annonceHL = { gain, seconds: Math.floor(elapsed / 1000), at: Date.now(), capped: raw > cap }
+  p.annonceHL = { gain, seconds: awayS, at: Date.now(), capped: raw > cap }
   dirtyProfiles.add(address)
   log(`${nameOf(address)} cashed ${gain} on return (${Math.round(elapsed / 60000)} min at ${Math.round(OFFLINE_RATE * 100)}%, incl. ${reste} left in the pot)`)
   return { gain, seconds: Math.floor(elapsed / 1000), capped: raw > cap }

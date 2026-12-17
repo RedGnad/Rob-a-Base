@@ -3,14 +3,12 @@
 
   The shield used to close the whole base after any theft, so a raid by several players stopped
   at the first piece. Now the player who just robbed a base, or the intruder its trap just
-  caught, is the one kept out of it, for as long as the shield rule gives (`shieldFor`: a minute
-  when the owner is there, up to eight hours when they have been away for long). Everybody else
+  caught, is the one kept out of it, for as long as shared/absence.ts gives. Everybody else
   may still try. What keeps an absent owner from being emptied is the cap on losses per absence
   (`recordAwayLoss` in plots.ts), not this.
 
-  A module that imports nothing from the server, so theft.ts and gear.ts can both use it without a cycle. Kept in
-  memory: a server restart forgets who was kept out, and the cap per absence, which is stored
-  with the base, still holds.
+  A module that imports nothing from the server, so theft.ts and gear.ts can both use it without a cycle. Held in
+  memory here; `keepOut` (plots.ts) also writes each ban on the base, which brings it back after a restart.
 */
 const bans = new Map<string, number>()
 

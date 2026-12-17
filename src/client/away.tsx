@@ -14,6 +14,7 @@ import { view } from './setup'
 import { nextGoal, goalText, goalPct, topEarners, Goal, Earner } from './goal'
 import { playCash, flyCoins, COINS_MAX } from './juice'
 import { PieceDisc, pieceImage, rarityColor } from './piece'
+import { awayStage } from '../shared/absence'
 
 /*
   REVENGE, made visible, and the return told on one screen.
@@ -150,8 +151,9 @@ export function setupAway(): void {
   })
 }
 
-/** "45 min", "3 h": how long they were away. The server counts no further than a day (OFFLINE_CAP_MS). */
+/** "45 min", "3 h", "4 days": how long they were away. */
 function awayFor(s: number): string {
+  if (s >= 48 * 3600) return `${Math.floor(s / 86400)} days`
   return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.round(s / 3600)} h`
 }
 
@@ -168,6 +170,18 @@ function awayFor(s: number): string {
 */
 function awayText(): string {
   return awayView.awaySec < RETURN_SCREEN_S ? '' : `  ·  away ${awayFor(awayView.awaySec)}`
+}
+/*
+  What staying away longer would cost (shared/absence.ts). A rule nobody reads brings nobody back,
+  and this card is where an absence is looked at. Each stage names the next one, so the line is
+  always about the next absence, never a reproach about this one.
+*/
+function awayRule(): string {
+  if (awayView.awaySec < RETURN_SCREEN_S) return ''
+  const stage = awayStage(awayView.awaySec * 1000)
+  if (stage === 'first-day') return 'Past a day away, thieves can rob you again every 8 h'
+  if (stage === 'week') return 'Past 7 days away, your turrets switch off'
+  return 'Your turrets were off past 7 days. They are back on'
 }
 const SILO_FULL = 'SILO FULL  ·  build another'
 
@@ -191,6 +205,7 @@ const TITLE_H = TYPE.title + 8 + 12
 const FACT_H = 36
 const WARNING_H = 8 + 44
 const MORE_H = 6 + 32
+const RULE_H = 8 + 30
 const GOAL_H = ROW_GAP + 4 + 76
 const BUTTON_H = 18 + TAP.height
 const EARNERS = 3
@@ -306,8 +321,13 @@ export const AwayPanel = (props: { hidden: boolean }) => {
   const fact = hasSum && !merged
   const warningText = merged ? `${SILO_FULL}${awayText()}` : SILO_FULL
   const warningW = largeurTexte(warningText, TYPE.caption) + 30 + 10 + 40
-  const fixed = 2 * PAD + TITLE_H + (hasSum ? sumSize + 6 : 0) + (fact ? FACT_H : 0) + (warning ? WARNING_H : 0)
+  const base = 2 * PAD + TITLE_H + (hasSum ? sumSize + 6 : 0) + (fact ? FACT_H : 0) + (warning ? WARNING_H : 0)
     + rows.length * (ROW_GAP + TAP.height) + (more > 0 ? MORE_H : 0) + (goal !== null ? GOAL_H : 0) + BUTTON_H
+  // Its own line where the canvas holds it; on the phone under a full log, the end of "and N more".
+  const rule = awayRule()
+  const ruleLine = rule !== '' && base + RULE_H <= active.h - 2 * CARD_MARGIN
+  const ruleInMore = rule !== '' && !ruleLine && more > 0
+  const fixed = base + (ruleLine ? RULE_H : 0)
   /*
     The pieces that earned it are the picture of a quiet night. When something happened, the log
     takes their place on every screen: it is what cannot wait, and its rows carry their own
@@ -403,7 +423,12 @@ export const AwayPanel = (props: { hidden: boolean }) => {
         })}
         {more > 0 && (
           <Label uiTransform={{ width: '100%', height: 32, margin: { top: 6 } }}
-            value={`and ${more} more`} fontSize={TYPE.caption} color={C.dim} textAlign="middle-center" />
+            value={`and ${more} more${ruleInMore ? `  ·  ${rule}` : ''}`} fontSize={TYPE.caption} color={C.dim} textAlign="middle-center" />
+        )}
+
+        {ruleLine && (
+          <Label uiTransform={{ width: '100%', height: 30, margin: { top: 8 } }}
+            value={rule} fontSize={TYPE.caption} color={C.dim} textAlign="middle-center" />
         )}
 
         {/* What to do now, so coming back starts with something (client/goal.ts). Money on its way

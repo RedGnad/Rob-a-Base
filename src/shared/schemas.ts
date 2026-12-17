@@ -400,26 +400,9 @@ export const DROP_KIND = { coins: 0, item: 1 } as const
   an absence of nearly zero when the theft lands, and earns the floor rather than the ceiling.
   Present, you get a minute: enough to give chase, short enough that a venue full of people
   stays a venue. Genuinely asleep, you get the genre's eight hours.
+
+  Since 17 Dec 2026 the durations, and the share an absence can cost, live in shared/absence.ts.
 */
-export const SHIELD_MIN_MS = 60_000
-export const SHIELD_MAX_MS = 8 * 3600_000
-export const SHIELD_FULL_ABSENCE_MS = 4 * 3600_000
-
-/*
-  Revenge walks through a shield, and without it the wall is one-sided.
-
-  Same wiki, same page: "Revenge attacks and attacks from Ranked Battles can bypass Shields."
-  It is the counterweight that makes an eight hour shield acceptable in the first place. Ours
-  runs as long as the longest shield can, so being robbed while asleep never leaves you facing
-  a wall you cannot answer: whoever took from you is open to you for as long as they could
-  possibly be sealed, however sealed they are against everybody else.
-*/
-export const REVENGE_MS = SHIELD_MAX_MS
-
-export function shieldFor(absenceMs: number): number {
-  const t = Math.max(0, Math.min(1, absenceMs / SHIELD_FULL_ABSENCE_MS))
-  return Math.round(SHIELD_MIN_MS + (SHIELD_MAX_MS - SHIELD_MIN_MS) * t)
-}
 
 /*
   Gear: what prestige unlocks, and the reason to want it beyond the multiplier.

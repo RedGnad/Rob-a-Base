@@ -1,9 +1,10 @@
+import { markContested } from './contested'
 import { engine, Transform, PlayerIdentityData, timers, executeTask } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { Storage } from '@dcl/sdk/server'
 import {
   STEAL_RANGE, STEAL_REACH, STEAL_HOLD_REACH, GIFT_RANGE, STEAL_BASE_MS, STEAL_PER_RARITY_MS, RECOVER_RANGE, LOCK_ON_ARRIVAL_MS, LOCK_FREE_MS, SENTRY_KEEP_OUT_MS,
-  LOCK_BONUS_MS, PENALTY_MS, RECOVER_WINDOW_MS, CARRY_GRIP, SENTRY_TIERS, SHOT_MIN_YIELD, prixParCharge, shieldFor, SHIELD_MAX_MS, REVENGE_MS, SLOTS_PER_FLOOR, VIDE, occupe
+  LOCK_BONUS_MS, PENALTY_MS, RECOVER_WINDOW_MS, CARRY_GRIP, SENTRY_TIERS, SHOT_MIN_YIELD, prixParCharge, SLOTS_PER_FLOOR, VIDE, occupe
 } from '../shared/schemas'
 
 const BUILD_RANGE = 7
@@ -14,7 +15,8 @@ advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, s
 } from './plots'
 import { dropAt } from './coins'
 import { stepDone, pushTutorial } from './onboarding'
-import { banFromBase, bannedUntil, shortDuration, bansOf } from './bans'
+import { bannedUntil, shortDuration, bansOf } from './bans'
+import { REVENGE_MS, THIEF_KEEP_OUT_MS, revengeOpen } from '../shared/absence'
 import { bankPot } from './collect'
 import { remettreEnMain, carriesFor, forcerLacher, arracherDesMains, setLandedHook, setHomeHook } from './carry'
 import { rarityOf, mutationDe, itemName } from '../shared/loot-table'
@@ -25,7 +27,7 @@ import { stepAt } from '../shared/tutorial'
 import {
   nearbyBases, lockOf, setLock, noteLockUse, removeItem, addItem,
   displayName, storeAlert, takeAlerts, coinsOf, tenterRebirth, prestigeOf,
-  placeBase, basePoints, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, raiseKeepOutField,
+  placeBase, basePoints, forgiveAwayLoss, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, keepOut,
   WORLD_RESET_MARK, tutorialStepOf, hasProfile
 } from './plots'
 
@@ -41,7 +43,8 @@ import {
   Revenge says it in one line: if they took revenge on you, you cannot take revenge on them.
   Without it two players pierce each other's shields in turn for as long as they keep stealing.
 */
-type Larcin = { thief: string; victim: string; code: number; quand: number; landed: boolean; payback: boolean }
+/** `until`: when the revenge it opens ends; none while the robbed player has not been back (shared/absence.ts). */
+type Larcin = { thief: string; victim: string; code: number; quand: number; landed: boolean; payback: boolean; until?: number }
 const larcins: Larcin[] = []
 
 /*
@@ -99,6 +102,7 @@ export function settleReturned(victim: string, code: number): void {
     if (l.victim !== victim || l.code !== code || l.landed) continue
     larcins.splice(i, 1)
     revengesChanged()
+    forgiveAwayLoss(victim)
     if (presents().has(victim)) pushRevenges(victim)
     log(`${displayName(victim)} has their ${itemName(rarityOf(code), mutationDe(code))} back, the revenge on ${displayName(l.thief)} for it is closed`)
     return
@@ -115,9 +119,9 @@ function saveRevenges(): void {
   revengesDirty = false
   const t = Date.now()
   const owed = larcins
-    .filter((l) => !l.payback && t - l.quand <= REVENGE_MS)
+    .filter((l) => !l.payback && revengeOpen(l.quand, l.until, t))
     .slice(-REVENGES_KEPT)
-    .map((l) => ({ thief: l.thief, victim: l.victim, code: l.code, quand: l.quand }))
+    .map((l) => ({ thief: l.thief, victim: l.victim, code: l.code, quand: l.quand, until: l.until }))
   void Storage.set(revengesKey(), JSON.stringify(owed)).then((ok) => {
     if (!ok) { revengesDirty = true; log('ERROR revenge list not saved, retrying') }
   })
@@ -127,18 +131,19 @@ function loadRevenges(): void {
   executeTask(async () => {
     const raw = await Storage.get<string>(revengesKey())
     if (typeof raw !== 'string' || raw.length === 0) return
-    let lus: Array<{ thief: string; victim: string; code: number; quand: number }> = []
+    let lus: Array<{ thief: string; victim: string; code: number; quand: number; until?: number }> = []
     try { lus = JSON.parse(raw) } catch { lus = [] }
     if (!Array.isArray(lus)) return
     const t = Date.now()
     const deja = new Set(larcins.map((l) => `${l.thief}|${l.victim}|${l.quand}`))
     for (const x of lus) {
       if (typeof x?.thief !== 'string' || typeof x?.victim !== 'string' || !Number.isFinite(x?.quand)) continue
-      if (t - x.quand > REVENGE_MS || deja.has(`${x.thief}|${x.victim}|${x.quand}`)) continue
+      const until = Number.isFinite(x.until) ? x.until : undefined
+      if (!revengeOpen(x.quand, until, t) || deja.has(`${x.thief}|${x.victim}|${x.quand}`)) continue
       // Landed: whatever became of the item, the restart has long closed its recovery window.
-      larcins.push({ thief: x.thief, victim: x.victim, code: x.code, quand: x.quand, landed: true, payback: false })
+      larcins.push({ thief: x.thief, victim: x.victim, code: x.code, quand: x.quand, landed: true, payback: false, until })
     }
-    // The pruning walks from the front, so the list stays in time order.
+    // In time order: the oldest theft owed is the first one taken back.
     larcins.sort((a, b) => a.quand - b.quand)
     // A victim who arrived before the list came back was told it was empty.
     const ici = presents()
@@ -278,30 +283,33 @@ function meDoitUneRevanche(moi: string, cible: string): boolean {
 */
 function openRevengeIndex(victim: string, thief: string): number {
   const t = Date.now()
-  return larcins.findIndex((l) => l.thief === thief && l.victim === victim && !l.payback && t - l.quand <= REVENGE_MS)
+  return larcins.findIndex((l) => l.thief === thief && l.victim === victim && !l.payback && revengeOpen(l.quand, l.until, t))
 }
 
 /*
   The revenge list, told to the player it belongs to.
 
   The right existed only here: a thief's shield never stopped the player they robbed, for
-  REVENGE_MS, and nothing on any screen said so. The robbed player read "STOLEN BY X" and had
+  a time, and nothing on any screen said so. The robbed player read "STOLEN BY X" and had
   no way to know the door they would meet was open to them alone. One entry per thief, timed
   from that thief's latest theft still owed, which is the one `meDoitUneRevanche` keeps alive
   longest. Built from the same entries the server checks, so the button and the rule agree.
+
+  Told to a player who is here, so this is also where a right still waiting for them starts to run.
 */
 export function pushRevenges(victim: string): void {
   const t = Date.now()
   const latest = new Map<string, number>()
   for (const l of larcins) {
-    if (l.victim !== victim || l.payback || t - l.quand > REVENGE_MS) continue
-    latest.set(l.thief, Math.max(latest.get(l.thief) ?? 0, l.quand))
+    if (l.victim !== victim || l.payback || !revengeOpen(l.quand, l.until, t)) continue
+    if (l.until === undefined) { l.until = t + REVENGE_MS; revengesChanged() }
+    latest.set(l.thief, Math.max(latest.get(l.thief) ?? 0, l.until))
   }
   const ids: string[] = [], names: string[] = [], leftSec: number[] = []
-  for (const [thief, quand] of latest) {
+  for (const [thief, until] of latest) {
     ids.push(thief)
     names.push(displayName(thief))
-    leftSec.push(Math.max(0, Math.round((REVENGE_MS - (t - quand)) / 1000)))
+    leftSec.push(Math.max(0, Math.round((until - t) / 1000)))
   }
   void room.send('revenges', { ids, names, leftSec }, { to: [victim] })
 }
@@ -423,10 +431,7 @@ export function startTheft(): void {
           follows them, least of all for an absent owner, and the ban already does the other
           job the freeze had, stopping a retry (founder, 21 Nov 2026).
         */
-        const keptOutUntil = maintenant + SENTRY_KEEP_OUT_MS
-        banFromBase(thief, v.victim, keptOutUntil)
-        raiseKeepOutField(v.victim, keptOutUntil)
-        void room.send('bannedFrom', { ownerId: v.victim, leftMs: SENTRY_KEEP_OUT_MS }, { to: [thief] })
+        keepOut(thief, v.victim, SENTRY_KEEP_OUT_MS)
         enCours.delete(thief)
         // The shot is SEEN by everyone in the world, not only felt by the thief: a bolt from
         // the cone to the thief on every client, so a newcomer reads the defence at work.
@@ -486,6 +491,11 @@ export function startTheft(): void {
         own; if something else stands there now, the item the thief was prying has gone.
       */
       enCours.delete(thief)
+      // Several thieves at once: the piece that sealed an absent owner's base was the last one, unless this is owed.
+      if (absenceDe(v.victim) > 0 && lockOf(v.victim) > maintenant && !meDoitUneRevanche(thief, v.victim)) {
+        void room.send('stealFailed', { reason: 'the base just sealed' }, { to: [thief] })
+        continue
+      }
       if (b.items[v.slot] !== v.code) { void room.send('stealFailed', { reason: 'it is gone' }, { to: [thief] }); continue }
       const r = removeItem(v.victim, v.slot)
       if (r === null) { void room.send('stealFailed', { reason: 'it is gone' }, { to: [thief] }); continue }
@@ -523,31 +533,23 @@ export function startTheft(): void {
         an absent player owned nothing but what a bought sentry could hold, and twenty charges
         of one minute is twenty minutes of cover for a night.
 
-        It ramps on REAL absence rather than on a present/absent flag, because the documented
-        failure of every offline-protection scheme is quitting mid-raid to trigger it. Standing
-        here earns a minute, which is a chase rather than a wall and keeps a busy venue worth
-        visiting. Genuinely asleep earns the eight hours.
-      */
-      /*
-        Since 18 Nov 2026 (founder): the shield keeps out THIS thief, for the same ramp, and the
-        whole base seals only when an absent owner has lost their share for this absence (a
-        quarter of their pieces, `recordAwayLoss`). A raid by several players can take a piece
-        each; nobody empties an absent owner. A present owner seals nothing: they defend live,
-        and the thief who just robbed them is kept out for a minute.
+        So the whole base seals when an absent owner has lost the share this stage of their absence
+        may cost, a floor's worth at most, by one thief or by several (shared/absence.ts, founder,
+        17 Dec 2026). A present owner seals nothing: they defend live, and the thief who just
+        robbed them is kept out for a minute, which is a chase rather than a wall.
       */
       const absent = absenceDe(v.victim) > 0
-      const bouclier = shieldFor(absenceDe(v.victim))
-      banFromBase(thief, v.victim, maintenant + bouclier)
-      raiseKeepOutField(v.victim, maintenant + bouclier)
-      void room.send('bannedFrom', { ownerId: v.victim, leftMs: bouclier }, { to: [thief] })
+      // Absent, the share is the only limit: the same thief may take all of it in a row.
+      const bouclier = absent ? 0 : THIEF_KEEP_OUT_MS
+      if (bouclier > 0) keepOut(thief, v.victim, bouclier)
       let sceau = 0
       if (absent) {
-        const { lost, cap } = recordAwayLoss(v.victim)
-        if (lost >= cap) {
-          sceau = SHIELD_MAX_MS
-          setLock(v.victim, maintenant + sceau)
+        const { lost, cap, sealUntil } = recordAwayLoss(v.victim)
+        if (sealUntil > maintenant) {
+          sceau = sealUntil - maintenant
+          setLock(v.victim, sealUntil)
         }
-        log(`${displayName(v.victim)} has lost ${lost} of ${cap} piece(s) this absence${sceau > 0 ? ': base sealed' : ''}`)
+        log(`${displayName(v.victim)} has lost ${lost} of ${cap} piece(s) this absence${sceau > 0 ? `: base sealed ${shortDuration(sceau)}` : ''}`)
       }
 
       const nomV = displayName(thief)
@@ -612,6 +614,7 @@ export function startTheft(): void {
       const code = c.items[slot]
       const duree = STEAL_BASE_MS + rarityOf(code) * STEAL_PER_RARITY_MS
       enCours.set(thief, { victim: c.address, slot, code, fin: maintenant + duree, total: duree, grip: CARRY_GRIP })
+      markContested(c.address, code, maintenant + duree)
       void room.send('thiefPenalty', { ms: duree + 2000 }, { to: [thief] })
       void room.send('stealProgress', {
         ownerName: c.name, rarity: rarityOf(code), mutation: mutationDe(code),
@@ -888,8 +891,11 @@ export function startTheft(): void {
 
   timers.setInterval(() => {
     // Kept as long as revenge lasts, since the list IS the revenge list now.
-    const t = Date.now() - REVENGE_MS
-    while (larcins.length > 0 && larcins[0].quand < t) { larcins.shift(); revengesChanged() }
+    const t = Date.now()
+    for (let i = larcins.length - 1; i >= 0; i--) {
+      const l = larcins[i]
+      if (l.payback ? t - l.quand > REVENGE_MS : !revengeOpen(l.quand, l.until, t)) { larcins.splice(i, 1); revengesChanged() }
+    }
     if (revengesDirty) saveRevenges()
   }, 10000)
   loadRevenges()

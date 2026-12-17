@@ -167,7 +167,7 @@ function awayProbe(): void {
   awayView.open = true
   if (UI_PROBE === 'return') return
   alerter('STOLEN BY CYRUS NIGHTWING  ·  sealed 8h', '#ff4dd2', HOLD_MS)
-  alerterEnFile('REVENGE OPEN ON CYRUS NIGHTWING  ·  8h', '#ff6b6b', HOLD_MS)
+  alerterEnFile('REVENGE OPEN ON CYRUS NIGHTWING  ·  24h', '#ff6b6b', HOLD_MS)
 }
 
 /*

@@ -1,3 +1,4 @@
+import { contestedFor, contestedReason } from './contested'
 import { noter } from './records'
 import { engine, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
@@ -479,6 +480,9 @@ export function startCarry(): void {
       void room.send('carryResult', { ok: false, reason: 'not yours to sell, put it down first', rarity: 0, mutation: 0 }, { to: [a] })
       return
     }
+    // Lifting a piece a thief is after saves it; it does not let it be cashed (contested.ts).
+    const held = contestedFor(a, c.code, Date.now())
+    if (held > 0) { void room.send('carryResult', { ok: false, reason: contestedReason(held), rarity: 0, mutation: 0 }, { to: [a] }); return }
     const quoi = lacher(a)
     if (quoi === null) return
     const gain = crediterVente(a, quoi.code)
@@ -509,6 +513,8 @@ export function startCarry(): void {
     if (b === undefined || !Number.isInteger(slot) || slot < 0 || slot >= b.items.length || b.items[slot] === VIDE) { refuse('no such item'); return }
     if (etatPrevisible(a) !== 'plein') { refuse('your base has room'); return }
     if (beingPried(a, slot)) { refuse('someone has their hands on it'); return }
+    const held = contestedFor(a, b.items[slot], Date.now())
+    if (held > 0) { refuse(contestedReason(held)); return }
     // The same reach as lifting it: a sale is not a remote hand either.
     const p = positionOf(a)
     const at = positionObjet(a, slot)

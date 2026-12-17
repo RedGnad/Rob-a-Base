@@ -12,7 +12,8 @@ import { poseView } from './pose'
 import { TOAST } from './theme'
 import { setSfx, replay } from './sfx'
 import { cue } from './ui-kit'
-import { REVENGE_MS, PENDING_CAP_S, OFFLINE_RATE } from '../shared/schemas'
+import { PENDING_CAP_S, OFFLINE_RATE } from '../shared/schemas'
+import { REVENGE_MS } from '../shared/absence'
 import { spokenDuration } from '../shared/duration'
 
 export const theftView = {

@@ -3,16 +3,16 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import {
   GEARS, Trap, TRAP_TRIGGER_RANGE, MINE_FREEZE_MS, prixGear, luckCost, LUCK_MS,
-  Cloaked, CLOAK_MS, CLOAK_COOLDOWN_MS, Bomb, BOMB_FUSE_MS, BOMB_RADIUS, shieldFor
+  Cloaked, CLOAK_MS, CLOAK_COOLDOWN_MS, Bomb, BOMB_FUSE_MS, BOMB_RADIUS
 } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
   displayName, presents, positionOf, pay, prestigeOf,
   gearsOf, addGear, removeGear, storeAlert, baseDe, luckUntilOf, setLuckUntil, luckBuysOf, noteLuckBuy,
-  placedOnBase, placeOnBase, removeFromBase, toutesLesBases, absenceDe, raiseKeepOutField
+  placedOnBase, placeOnBase, removeFromBase, toutesLesBases, absenceDe, keepOut
 } from './plots'
-import { banFromBase } from './bans'
+import { trapKeepOutFor } from '../shared/absence'
 import { carriesFor, hitCarrier, carriedDetail, forcerLacher } from './carry'
 
 /**
@@ -278,15 +278,11 @@ export function startGear(): void {
           again from the spawn; with no death here, seven seconds were all an absent owner got
           for an expensive trap. Now the intruder is put out at the door (the client does it),
           and this base stays closed to them for as long as a thief would be kept out: a minute
-          when the owner is there, up to eight hours when they have been away for long. Banned
+          when the owner is there, longer when they are away (shared/absence.ts). Banned
           from one base, never from the game.
         */
-        const banMs = t.mine ? 0 : shieldFor(absenceDe(t.owner))
-        if (banMs > 0) {
-          banFromBase(addr, t.owner, now + banMs)
-          raiseKeepOutField(t.owner, now + banMs)
-          void room.send('bannedFrom', { ownerId: t.owner, leftMs: banMs }, { to: [addr] })
-        }
+        const banMs = t.mine ? 0 : trapKeepOutFor(absenceDe(t.owner))
+        if (banMs > 0) keepOut(addr, t.owner, banMs)
         void room.send('trapped', { ownerName: proprio, gelMs: gel, mine: t.mine, ownerId: t.owner, banMs }, { to: [addr] })
         const info = { type: 'trap', byName: displayName(addr) }
         if (ici.has(t.owner)) void room.send('trapSprung', { byName: displayName(addr), saved }, { to: [t.owner] })
