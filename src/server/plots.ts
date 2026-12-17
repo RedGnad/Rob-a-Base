@@ -3,7 +3,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import {
-  Plot, MAX_BASES_AFFICHEES, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, shieldFor, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
+  Plot, MAX_BASES_AFFICHEES, MIN_BASE_GAP, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, shieldFor, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
 import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
@@ -357,6 +357,17 @@ type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[];
 const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false }
 /** The shopfront of a base its owner carries in hand (folded while empty): put back by `placeBase`. */
 const vitrineEnMain = new Map<string, Vitrine>()
+/**
+  The shopfront of a base that changes square, its mines and plates moved with it.
+
+  They are recorded where they stand in the world, so a base moved without this left them armed in
+  the open street (17 Dec 2026). In a hand the shopfront is kept as if the base stood at zero.
+*/
+const IN_HAND = { x: 0, z: 0 }
+function movedShopfront(v: Vitrine, from: { x: number; z: number }, to: { x: number; z: number }): Vitrine {
+  if (from.x === to.x && from.z === to.z) return v
+  return { ...v, mines: v.mines.map((m) => ({ ...m, x: m.x + to.x - from.x, z: m.z + to.z - from.z })) }
+}
 
 /** Charges on a storey, zero when that storey has none and when the array is short. */
 export function chargesA(liste: number[] | undefined, etage: number): number {
@@ -689,30 +700,43 @@ async function loadBases(): Promise<void> {
     /*
       The shopfront travels with the base, so a building whose owner is away still stands.
 
-      Each one is re-checked against the bases already standing, and moved to the nearest legal
-      square when its stored spot is no longer one. The list is sorted most-recently-seen first,
-      so when two old neighbours overlap it is the one nobody has visited in longest that gives
-      ground. A base that still satisfies the rule does not move by a centimetre.
-    */
-    /*
-      Une base posee ne bouge plus jamais toute seule.
+      A base comes back exactly where its record says: a position written by a player is a fact. On
+      1 Sep 2026 a migration moved every base of the live world onto fixed spots and left players in
+      front of a building that was no longer where they had put it.
 
-      Il y avait ici une migration qui ramenait chaque base sur l'emplacement fixe le plus
-      proche. Elle etait juste sur le papier et desastreuse en pratique: elle a deplace en une
-      fois toutes les bases d'un monde en production, ecrase les anciennes coordonnees dans le
-      stockage, et laisse des joueurs devant un batiment qui n'etait plus la ou ils l'avaient
-      laisse (1 Sep). Le contenu etait intact, ce qui ne console personne.
-
-      La regle qui remplace: le serveur restaure ce qui est enregistre, exactement. Les
-      emplacements fixes ne servent qu'a poser les bases NEUVES, la ou personne n'a rien a
-      perdre. Une position ecrite par un joueur est un fait, pas une suggestion.
+      One exception, two buildings in one square. A base off the street keeps its square in the
+      record only, so somebody may have built there since: from 1 Sep to 16 Dec a base left the
+      street after a week, newcomers built on the squares it freed, and the recall of 16 Dec raised
+      old bases through theirs (founder, 17 Dec 2026, capture). The list is sorted most recently seen
+      first, so the base nobody has visited in longest gives ground, to the nearest free square: the
+      rule its owner would meet on coming back (`invalidReason`, at their arrival). The new square is
+      saved, so the base does not move again at the next start. With no free square it stays in the
+      record and off the street.
     */
-    for (const l of loaded) {
-      const nb = createBase(l.address, l.name, l.items, l.lastSeen, l.x, l.z, l.vitrine ?? VITRINE_VIDE)
-      if (nb !== null) { nb.awayLosses = l.awayLosses; nb.awayLossesSince = l.awayLossesSince }
+    let raised = 0
+    const raise = (l: BaseBlob, x: number, z: number): void => {
+      const nb = createBase(l.address, l.name, l.items, l.lastSeen, x, z, movedShopfront(l.vitrine ?? VITRINE_VIDE, l, { x, z }))
+      if (nb === null) return
+      raised++
+      nb.awayLosses = l.awayLosses
+      nb.awayLossesSince = l.awayLossesSince
       if (l.lockedUntil > Date.now()) setLock(l.address, l.lockedUntil)
+      if (x !== l.x || z !== l.z) dirtyBases.add(l.address)
     }
-    log(`${loaded.length} of ${res.pagination.total} bases restored`)
+    // The bases whose square is taken wait for all the others, so none of them lands on a square that is owed.
+    const displaced: BaseBlob[] = []
+    for (const l of loaded) {
+      if (basePoints().some((b) => Math.max(Math.abs(b.x - l.x), Math.abs(b.z - l.z)) < MIN_BASE_GAP)) displaced.push(l)
+      else raise(l, l.x, l.z)
+    }
+    for (const l of displaced) {
+      const who = l.name || l.address.slice(0, 8)
+      const spot = freeSpotNear(l.x, l.z, SCENE_SIDE, basePoints())
+      if (spot === null) { log(`${who} stays off the street: ${l.x},${l.z} is taken and no square is free`); continue }
+      raise(l, spot.x, spot.z)
+      log(`${who} comes back at ${spot.x},${spot.z}: the recorded ${l.x},${l.z} was taken`)
+    }
+    log(`${raised} of ${res.pagination.total} bases restored`)
     // The one-off pass over what just came back (see EMPTY_FOLD_MARK); the standing rule runs every minute.
     const marque = readMarker(await Storage.get<string>(EMPTY_FOLD_KEY))
     if (marque !== EMPTY_FOLD_MARK) {
@@ -887,7 +911,7 @@ export async function welcome(address: string): Promise<void> {
       the new square by `placeBase`. A base with loot on it only ever left under budget
       pressure, and it comes back where it stood, as before.
     */
-    if (blob?.vitrine) vitrineEnMain.set(address, blob.vitrine)
+    if (blob?.vitrine) vitrineEnMain.set(address, movedShopfront(blob.vitrine, blob, IN_HAND))
     const vide = blob !== null ? occupe(blob.items) === 0 : occupe(items) === 0
     if (profile.x !== undefined && profile.z !== undefined && vide) {
       log(`${name}'s empty base comes back in their hand: placed again where they choose`)
@@ -924,7 +948,7 @@ export async function welcome(address: string): Promise<void> {
       const proche = freeSpotNear(x, z, SCENE_SIDE, basePoints(address))
       if (proche !== null) { x = proche.x; z = proche.z; deplacee = true }
     }
-    const b = createBase(address, name, blob?.items ?? items, Date.now(), x, z, blob?.vitrine ?? VITRINE_VIDE)
+    const b = createBase(address, name, blob?.items ?? items, Date.now(), x, z, blob?.vitrine ? movedShopfront(blob.vitrine, blob, { x, z }) : VITRINE_VIDE)
     if (b !== null) {
       if (blob !== null && blob.lockedUntil > Date.now()) setLock(address, blob.lockedUntil)
       dirtyBases.add(address)
@@ -2080,7 +2104,8 @@ export function placeBase(address: string, xb: number, zb: number): { ok: boolea
   const items = [...p.items]
   // Moving a base moves its defence with it: the charges were paid for the building, not the spot.
   // A base placed again after a fold gets its shopfront back (see `welcome`), a first base an empty one.
-  const b = createBase(address, nameOf(address), items, Date.now(), x, z, previous ? vitrineDe(previous) : (vitrineEnMain.get(address) ?? VITRINE_VIDE))
+  const b = createBase(address, nameOf(address), items, Date.now(), x, z,
+    previous ? movedShopfront(vitrineDe(previous), previous, { x, z }) : movedShopfront(vitrineEnMain.get(address) ?? VITRINE_VIDE, IN_HAND, { x, z }))
   vitrineEnMain.delete(address)
   if (b === null) return { ok: false, reason: 'cannot build there' }
   p.x = x
