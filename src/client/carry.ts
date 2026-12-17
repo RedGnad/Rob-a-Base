@@ -12,7 +12,7 @@ import { room } from '../shared/messages'
 import { myClientAddress, alerter } from './theft'
 import { setCarrying } from './locomotion'
 import { placeTarget, swapTarget, shelfSale } from './plots'
-import { refuseWithSound } from './box'
+import { refuseWithSound, boxView } from './box'
 import { verb } from './verb'
 import { actionMarker } from './monde'
 import { rarityShape, clearShape, demonter, remonter, plasticDe, spinLoop, itemFile, PEDESTAL_THICKNESS, podiumHeight } from './toy'
@@ -167,6 +167,12 @@ export function setupCarry(): void {
       return
     }
     targetIndex = cible.index
+    // A piece just won has the stage to itself: its ghost waits on the shelf until it has left. The press works.
+    if (boxView.resultat >= 0) {
+      markerUp = false
+      if (t.scale.x !== 0) t.scale = Vector3.Zero()
+      return
+    }
     /*
       Le modele ne se remonte qu'au CHANGEMENT de piece: `remonter` recharge un GLTF et
       `rarityShape` reecrit les materiaux, deux choses qui n'ont rien a faire dans une

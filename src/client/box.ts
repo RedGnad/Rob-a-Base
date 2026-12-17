@@ -11,6 +11,7 @@ import { rarity, crate, mutation, itemName, itemColor, rarityOf, mutationDe } fr
 import { alerter } from './theft'
 import { verb } from './verb'
 import { carryView } from './carry'
+import { reelSeconds, revealHold, handDelayMs } from '../shared/reveal'
 import { sendOrHold } from './intent'
 import { TOAST } from './theme'
 import { preparerRevealToy, ouvrirRevealToy, fermerRevealToy, revealToyView } from './reveal-toy'
@@ -133,19 +134,6 @@ let reelS = 1
  */
 const REEL_LEN = 44
 export const REEL_WIN = 38
-
-/**
- * The beat between the strip stopping and the hero rising, matched to the sting's riser so
- * the glyph lands ON the impact: nothing for the small pulls, the riser's length above.
- *
- * It lives here rather than in the interface because the 3D piece keys on the same beat, and
- * two copies of one number is how a picture and an object end up arriving apart.
- */
-// The risers of `tools/sounds/build-reveal-tiers.py`: Epic 0.22 s, Legendary 0.28, Mythic 0.34, Secret 0.38.
-const RISER_MS = [0, 0, 0, 220, 280, 340, 380]
-export function revealHold(rarete: number): number { return RISER_MS[Math.max(0, Math.min(RISER_MS.length - 1, rarete))] }
-const REEL_BASE_S = 3.0
-const REEL_PER_RARITY_S = 0.55
 
 /**
  * A plausible strip to scroll past.
@@ -294,7 +282,7 @@ export function setupBox(): void {
     preparerRevealToy(d.rarity * 100 + d.mutation)
     boxView.progres = 0
     boxView.dernierPas = 0
-    reelS = REEL_BASE_S + d.rarity * REEL_PER_RARITY_S
+    reelS = reelSeconds(d.rarity)
     left = reelS
 
     const depart = lastPosition
@@ -307,10 +295,14 @@ export function setupBox(): void {
         which says the same thing better: playing both told the story twice and made the moment
         harder to read (owner, 5 Sep). So the flight only happens when the piece did not show,
         which is exactly when the question needs answering.
+
+        Asked once the piece has had its time to show. It was asked 0.12 s after the strip, before
+        the hero of an Epic or better had risen at all (`revealHold`), so every fine pull sent a
+        second piece flying through its own reveal, a metre-wide block for a Secret (17 Dec 2026).
       */
       timers.setTimeout(() => {
         if (!revealToyView.visible) sendToHand(depart, d.rarity, d.mutation)
-      }, Math.round(reelS * 1000) + 120)
+      }, handDelayMs(d.rarity))
     }
   })
 

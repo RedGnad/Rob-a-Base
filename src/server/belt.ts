@@ -16,6 +16,7 @@ import { stepDone, pushTutorial } from './onboarding'
 import { bankToCover, shortOf } from './collect'
 import { startConvoy } from './convoy'
 import { CRATES, encoder, itemName } from '../shared/loot-table'
+import { handDelayMs } from '../shared/reveal'
 
 type Article = {
   id: number
@@ -25,8 +26,6 @@ type Article = {
   vendu: boolean
   entity: ReturnType<typeof engine.addEntity>
 }
-
-const DEFERRED_PLACE_MS = 2700
 
 const articles: Article[] = []
 let prochainId = 1
@@ -218,19 +217,19 @@ export function startBelt(): void {
     const traits = eventTheme >= 0 && Math.random() < RUSH_TRAIT_CHANCE ? 1 : 0
     const code = encoder(rarity, mut, traits)
     log(`${displayName(a)} opened a crate ${d.crateTier} -> ${itemName(rarity, mut)}`)
-    // Epic and above go on the board, the way the reference game's live board shows rare spawns only.
-    if (rarity >= 3) noter('tirage', displayName(a), '', code)
     void room.send('boxResult', { traits, crateTier: d.crateTier, rarity, mutation: mut, state: 'main' }, { to: [a] })
     void room.send('inventory', { crates: cratesOf(a) }, { to: [a] })
 
     inFlight.set(a, code)
     pushQuests(a)
 
-    // After the reel has shown it, it is in their hand. Same landing as a theft.
+    // After the reel has shown it, it is in their hand, and only then on the board. Same landing as a theft.
     timers.setTimeout(() => {
       inFlight.delete(a)
       remettreEnMain(a, code, a)
-    }, DEFERRED_PLACE_MS)
+      // Epic and above go on the board, the way the reference game's live board shows rare spawns only.
+      if (rarity >= 3) noter('tirage', displayName(a), '', code)
+    }, handDelayMs(rarity))
   })
 
   log('belt ready')
