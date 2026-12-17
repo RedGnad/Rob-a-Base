@@ -19,33 +19,25 @@ This file builds only the fixed body. The parts that change (the funnel balls, t
 porthole's back light, the piece, the steam) are entities of their own in
 `src/client/fusion.ts`, placed with the numbers below, which that file repeats.
 
-Same recipe as the belt and the rampart (`blocs.py`): ONE mesh, ONE material, a strip of solid
-colour swatches, detail in geometry. In the toy palette of the game: brass and copper are
-plastic colours, not metal textures.
+ONE mesh, ONE material, from the pictures the machines share (`machinery.py`). Since 17 Dec 2026
+(founder: the complexity of the textures, the shapes and the lights) its copper is plates held by
+riveted bands, its dial is drawn and graduated, its pipes bend and carry a valve, two lamps frame
+the dial, and a fire shows through a grate at its foot. Same size, same colours, same places.
 
 Front is -Z. The scene turns the whole machine to face the plaza. Units are the machine's own;
 the scene scales the root by `FUSION_ECHELLE` (1.35).
 
-Run: python3 tools/model/build-fuser.py
+Run: python3 tools/model/build-fuser.py [folder]
 """
 import math
 import os
+import sys
 from importlib import util as _u
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-_spec = _u.spec_from_file_location('aplatir', os.path.join(HERE, 'aplatir-glb.py'))
-aplatir = _u.module_from_spec(_spec)
-_spec.loader.exec_module(aplatir)
-_spec2 = _u.spec_from_file_location('blocs', os.path.join(HERE, 'blocs.py'))
-blocs = _u.module_from_spec(_spec2)
-_spec2.loader.exec_module(blocs)
-
-OUT = os.path.abspath(os.path.join(HERE, '..', '..', 'assets', 'Models'))
-GLB = 'fuser.glb'
-PNG = 'fuser-colours.png'
-
-COLOURS = ['#3b3740', '#c8743c', '#8f4a26', '#e0b64a', '#f2e9d8', '#1d1b22', '#8d99ae']
-IRON, COPPER, COPPER_DARK, BRASS, CREAM, DARK, STEEL = range(len(COLOURS))
+_spec = _u.spec_from_file_location('machinery', os.path.join(HERE, 'machinery.py'))
+machinery = _u.module_from_spec(_spec)
+_spec.loader.exec_module(machinery)
 
 # The body. Repeated in src/client/fusion.ts for the parts the scene moves.
 PLINTH_TOP = 0.3
@@ -63,163 +55,114 @@ PORTHOLE_Y = 0.85
 PORTHOLE_R = 0.29
 FRONT = -BOILER_R               # the boiler's front face, on -Z
 
-SIDES = 16
+# The directions a body turned about y takes when it lies on the front face, its top towards the eye.
+ON_FRONT = ((1, 0, 0), (0, 0, -1), (0, 1, 0))
 
 
-def sub(a, b):
-    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def cross(a, b):
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def dot(a, b):
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def unit(v):
-    n = math.sqrt(dot(v, v)) or 1.0
-    return (v[0] / n, v[1] / n, v[2] / n)
-
-
-def face(m, pts, colour, outward):
-    """A flat polygon (3 or 4 points), wound so its normal agrees with `outward`."""
-    n = cross(sub(pts[1], pts[0]), sub(pts[-1], pts[0]))
-    if dot(n, outward) < 0:
-        pts = list(reversed(pts))
-        n = cross(sub(pts[1], pts[0]), sub(pts[-1], pts[0]))
-    n = unit(n)
-    base = len(m.pos)
-    for p in pts:
-        m.pos.append(p)
-        m.nor.append(n)
-        m.uv.append(blocs.uv(colour, m.n))
-    m.idx.extend([base, base + 1, base + 2])
-    if len(pts) == 4:
-        m.idx.extend([base, base + 2, base + 3])
-
-
-def frustum_y(m, cx, cz, y0, y1, r0, r1, colour, cap0=True, cap1=True, sides=SIDES):
-    """An upright drum or cone, radius r0 at y0 and r1 at y1."""
-    def p(a, y, r):
-        return (cx + r * math.cos(a), y, cz + r * math.sin(a))
-    for i in range(sides):
-        a0 = 2 * math.pi * i / sides
-        a1 = 2 * math.pi * (i + 1) / sides
-        am = (a0 + a1) / 2
-        face(m, [p(a0, y0, r0), p(a1, y0, r0), p(a1, y1, r1), p(a0, y1, r1)], colour, (math.cos(am), 0, math.sin(am)))
-        if cap0:
-            face(m, [(cx, y0, cz), p(a0, y0, r0), p(a1, y0, r0)], colour, (0, -1, 0))
-        if cap1:
-            face(m, [(cx, y1, cz), p(a0, y1, r1), p(a1, y1, r1)], colour, (0, 1, 0))
-
-
-def drum_z(m, cx, cy, z0, z1, r, colour, sides=SIDES):
-    """A disc or a short drum lying on the front face, its axis along Z, z0 the front."""
-    def p(a, z):
-        return (cx + r * math.cos(a), cy + r * math.sin(a), z)
-    for i in range(sides):
-        a0 = 2 * math.pi * i / sides
-        a1 = 2 * math.pi * (i + 1) / sides
-        am = (a0 + a1) / 2
-        face(m, [p(a0, z0), p(a1, z0), p(a1, z1), p(a0, z1)], colour, (math.cos(am), math.sin(am), 0))
-        face(m, [(cx, cy, z0), p(a0, z0), p(a1, z0)], colour, (0, 0, -1))
-        face(m, [(cx, cy, z1), p(a0, z1), p(a1, z1)], colour, (0, 0, 1))
-
-
-def ring_z(m, cx, cy, z0, z1, r_in, r_out, colour, sides=SIDES):
-    """An open brass tube on the front face: the porthole's frame, which the eye looks into."""
-    def p(a, z, r):
-        return (cx + r * math.cos(a), cy + r * math.sin(a), z)
-    for i in range(sides):
-        a0 = 2 * math.pi * i / sides
-        a1 = 2 * math.pi * (i + 1) / sides
-        am = (a0 + a1) / 2
-        out = (math.cos(am), math.sin(am), 0)
-        face(m, [p(a0, z0, r_out), p(a1, z0, r_out), p(a1, z1, r_out), p(a0, z1, r_out)], colour, out)
-        face(m, [p(a0, z0, r_in), p(a1, z0, r_in), p(a1, z1, r_in), p(a0, z1, r_in)], colour, (-out[0], -out[1], 0))
-        face(m, [p(a0, z0, r_in), p(a1, z0, r_in), p(a1, z0, r_out), p(a0, z0, r_out)], colour, (0, 0, -1))
-
-
-def band_y(m, y, r, h, colour):
-    """A riveted band round the boiler, standing just proud of it."""
-    frustum_y(m, 0, 0, y - h / 2, y + h / 2, r, r, colour, cap0=False, cap1=False, sides=SIDES)
+def funnel(m, x):
+    """A steel neck out of the shoulder, a brass cone with a rolled rim, dark inside."""
+    m.stand((x, 0, FUNNEL_Z))
+    m.lathe([(0.07, 2.13), (0.07, 2.56)], 'steel', 14)
+    m.hoop(2.3 if x else 2.42, 0.07, 0.06, 0.03, 'brass', 14)
+    m.lathe([(0.09, 2.52), (0.10, 2.55), (0.21, FUNNEL_TOP - 0.06), (0.225, FUNNEL_TOP - 0.03)], 'brass', 20)
+    m.torus(0.228, 0.022, 'brass', FUNNEL_TOP - 0.022, 20, 6)
+    # Its inside, low enough for the scene's ball to sit on it.
+    m.lathe([(0.21, FUNNEL_TOP - 0.02), (0.12, 2.67), (0.001, 2.665)], 'dark', 20)
+    m.stand()
 
 
 def build():
-    m = blocs.Maillage(len(COLOURS))
+    m = machinery.Part()
 
-    # Plinth: a dark iron step under a brass-trimmed second step.
-    m.boite((0, 0.12, 0), (2.6, 0.24, 2.6), IRON)
-    m.boite((0, 0.27, 0), (2.2, 0.06, 2.2), BRASS)
+    # Plinth: a dark iron step with bolted corners, then a brass-trimmed chequer plate.
+    m.block((0, 0.12, 0), (2.6, 0.24, 2.6), 'iron', 0.03, hidden=((1, -1),))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.block((sx * 1.2, 0.13, sz * 1.2), (0.24, 0.26, 0.24), 'brass', 0.02, hidden=((1, -1),))
+            m.bolt((sx * 1.32, 0.13, sz * 1.2), (sx, 0, 0), 'iron', 0.035)
+            m.bolt((sx * 1.2, 0.13, sz * 1.32), (0, 0, sz), 'iron', 0.035)
+    m.block((0, 0.27, 0), (2.2, 0.06, 2.2), 'brass', 0.015, hidden=((1, -1),))
+    h = 1.02
+    m.sheet([(-h, 0.302, h), (h, 0.302, h), (h, 0.302, -h), (-h, 0.302, -h)], (0, 1, 0), 'plate')
 
-    # The boiler, its bands, its shoulder and the cap the funnels stand round.
-    frustum_y(m, 0, 0, PLINTH_TOP, BOILER_TOP, BOILER_R, BOILER_R, COPPER, cap0=False, cap1=False)
+    # The boiler: plates of copper, a foot, three riveted bands, a shoulder and the cap the funnels stand round.
+    m.lathe([(BOILER_R + 0.09, PLINTH_TOP), (BOILER_R + 0.09, PLINTH_TOP + 0.05), (BOILER_R + 0.06, PLINTH_TOP + 0.08), (BOILER_R, PLINTH_TOP + 0.08)], 'iron', 32)
+    m.lathe([(BOILER_R, PLINTH_TOP), (BOILER_R, BOILER_TOP)], 'boiler', 32, whole=True)
     for y in (0.42, 1.27, 1.93):
-        band_y(m, y, BOILER_R + 0.03, 0.07, BRASS)
-    frustum_y(m, 0, 0, BOILER_TOP, SHOULDER_TOP, BOILER_R, SHOULDER_R, COPPER_DARK, cap0=False, cap1=False)
-    frustum_y(m, 0, 0, SHOULDER_TOP, SHOULDER_TOP + 0.1, SHOULDER_R, SHOULDER_R - 0.08, BRASS, cap0=False)
+        m.hoop(y, BOILER_R, 0.085, 0.032, 'brass', 32)
+        m.bolts_round(24, BOILER_R + 0.030, y, 'brass', 0.021, math.pi / 24)
+    m.lathe([(BOILER_R, BOILER_TOP), (BOILER_R - 0.06, BOILER_TOP + 0.10), (SHOULDER_R + 0.14, SHOULDER_TOP - 0.09), (SHOULDER_R, SHOULDER_TOP)], 'copperDark', 32)
+    m.lathe([(SHOULDER_R + 0.02, SHOULDER_TOP - 0.02), (SHOULDER_R + 0.02, SHOULDER_TOP + 0.05), (SHOULDER_R - 0.08, SHOULDER_TOP + 0.1), (0.001, SHOULDER_TOP + 0.1)], 'brass', 32)
+    m.bolts_round(16, SHOULDER_R - 0.03, SHOULDER_TOP + 0.078, 'iron', 0.02, upward=True)
 
-    # Three funnels: a steel neck out of the shoulder, a brass cone, a rim.
-    for x in FUNNEL_X:
-        frustum_y(m, x, FUNNEL_Z, 2.15, 2.56, 0.07, 0.07, STEEL, cap0=False, cap1=False, sides=10)
-        frustum_y(m, x, FUNNEL_Z, 2.55, FUNNEL_TOP - 0.03, 0.07, 0.22, BRASS, cap0=False, cap1=False, sides=12)
-        frustum_y(m, x, FUNNEL_Z, FUNNEL_TOP - 0.04, FUNNEL_TOP, 0.24, 0.24, BRASS, cap0=False, cap1=False, sides=12)
-        # The funnel's dark inside, low enough for the scene's ball to sit on it.
-        frustum_y(m, x, FUNNEL_Z, 2.66, 2.67, 0.12, 0.12, DARK, cap0=False, sides=12)
+    for x in FUNNEL_X: funnel(m, x)
 
-    # The chimney, behind the funnels, with a brass collar and a dark mouth.
-    cx, cz = CHIMNEY
-    frustum_y(m, cx, cz, 2.1, CHIMNEY_TOP, 0.14, 0.14, IRON, cap0=False, cap1=False, sides=12)
-    frustum_y(m, cx, cz, CHIMNEY_TOP - 0.12, CHIMNEY_TOP + 0.02, 0.19, 0.19, BRASS, cap0=True, cap1=False, sides=12)
-    frustum_y(m, cx, cz, CHIMNEY_TOP - 0.02, CHIMNEY_TOP - 0.01, 0.15, 0.15, DARK, cap0=False, sides=12)
+    # The chimney, behind the funnels, with its collars and a dark mouth.
+    m.stand((CHIMNEY[0], 0, CHIMNEY[1]))
+    m.lathe([(0.21, 2.1), (0.21, 2.40), (0.14, 2.47), (0.14, CHIMNEY_TOP - 0.1)], 'iron', 20)
+    for y in (2.46, 2.82): m.hoop(y, 0.14, 0.05, 0.022, 'brass', 20)
+    m.lathe([(0.14, CHIMNEY_TOP - 0.16), (0.19, CHIMNEY_TOP - 0.10), (0.19, CHIMNEY_TOP), (0.175, CHIMNEY_TOP + 0.02), (0.15, CHIMNEY_TOP + 0.02), (0.14, CHIMNEY_TOP - 0.06)], 'brass', 20)
+    m.lathe([(0.15, CHIMNEY_TOP - 0.05), (0.001, CHIMNEY_TOP - 0.05)], 'dark', 20)
+    m.stand()
 
-    # The gauge: a brass bezel, a cream dial, three tick marks for the thirds and one at zero.
-    drum_z(m, 0, GAUGE_Y, FRONT - 0.1, FRONT + 0.05, 0.25, BRASS)
-    drum_z(m, 0, GAUGE_Y, FRONT - 0.115, FRONT - 0.1, 0.21, CREAM)
-    for k in range(4):
-        a = math.radians(210 - 80 * k)          # 210, 130, 50, -30 degrees: empty to full
-        tx = 0.16 * math.cos(a)
-        ty = GAUGE_Y + 0.16 * math.sin(a)
-        m.boite((tx, ty, FRONT - 0.12), (0.035, 0.035, 0.01), DARK if k < 3 else COPPER_DARK)
+    # The gauge: a brass bezel round the drawn dial.
+    m.stand((0, GAUGE_Y, FRONT), ON_FRONT)
+    m.lathe([(0.27, -0.05), (0.27, 0.09), (0.25, 0.13), (0.225, 0.13), (0.21, 0.112)], 'brass', 28)
+    m.bolts_round(8, 0.262, 0.05, 'iron', 0.018, math.pi / 8)
+    m.stand()
+    m.disc((0, GAUGE_Y, FRONT - 0.112), 0.215, 'dial')
 
-    # The porthole: a dark window flush with the boiler inside an open brass tube.
-    drum_z(m, 0, PORTHOLE_Y, FRONT - 0.03, FRONT + 0.05, PORTHOLE_R + 0.02, DARK)
-    ring_z(m, 0, PORTHOLE_Y, FRONT - 0.3, FRONT + 0.02, PORTHOLE_R, PORTHOLE_R + 0.08, BRASS)
+    # The porthole: a dark window flush with the boiler, inside an open brass tube bolted round its face.
+    m.stand((0, PORTHOLE_Y, FRONT), ON_FRONT)
+    m.lathe([(PORTHOLE_R + 0.02, 0.03), (0.001, 0.03)], 'dark', 24)
+    m.lathe([(PORTHOLE_R + 0.13, -0.06), (PORTHOLE_R + 0.13, 0.06), (PORTHOLE_R + 0.105, 0.085), (PORTHOLE_R + 0.08, 0.085), (PORTHOLE_R + 0.08, 0.27), (PORTHOLE_R + 0.06, 0.30), (PORTHOLE_R + 0.02, 0.30), (PORTHOLE_R, 0.28), (PORTHOLE_R, 0.0)], 'brass', 28)
+    m.bolts_round(10, PORTHOLE_R + 0.108, 0.07, 'iron', 0.017, upward=True)
+    m.bolts_round(8, PORTHOLE_R + 0.04, 0.30, 'iron', 0.017, math.pi / 8, upward=True)
+    m.stand()
 
-    # The chute on the +X side: a tray that slopes down and away, with two low walls.
-    x0, x1 = BOILER_R - 0.05, BOILER_R + 0.6
-    y0, y1 = 0.95, 0.6
-    w = 0.22
-    t = 0.04
-    face(m, [(x0, y0, -w), (x1, y1, -w), (x1, y1, w), (x0, y0, w)], STEEL, (0.3, 1, 0))
-    face(m, [(x0, y0 - t, -w), (x1, y1 - t, -w), (x1, y1 - t, w), (x0, y0 - t, w)], STEEL, (0, -1, 0))
-    face(m, [(x1, y1, -w), (x1, y1 - t, -w), (x1, y1 - t, w), (x1, y1, w)], STEEL, (1, 0, 0))
-    for z in (-w, w):
-        s = 1 if z > 0 else -1
-        face(m, [(x0, y0, z), (x1, y1, z), (x1, y1 + 0.12, z), (x0, y0 + 0.12, z)], BRASS, (0, 0, s))
-        face(m, [(x0, y0, z - 0.02 * s), (x1, y1, z - 0.02 * s), (x1, y1 + 0.12, z - 0.02 * s), (x0, y0 + 0.12, z - 0.02 * s)], BRASS, (0, 0, -s))
-    # The hatch the piece comes out of, dark, on the boiler above the chute.
-    m.boite((BOILER_R - 0.02, y0 + 0.16, 0), (0.06, 0.26, 0.36), DARK)
+    # A lamp on each side of the dial, on its bracket.
+    for s in (-1, 1):
+        a = math.radians(36) * s; c, k = math.cos(a), math.sin(a)
+        m.stand(((BOILER_R + 0.02) * k, 1.6, -(BOILER_R + 0.02) * c), ((c, 0, k), (0, 1, 0), (k, 0, -c)))
+        m.block((0, 0, 0), (0.15, 0.26, 0.06), 'iron', 0.012)
+        m.block((0, -0.095, 0.07), (0.13, 0.03, 0.13), 'brass', 0.008)
+        m.block((0, 0.095, 0.07), (0.15, 0.035, 0.15), 'brass', 0.010)
+        m.block((0, 0, 0.07), (0.10, 0.165, 0.10), 'lamp', 0.02)
+    m.stand()
 
-    # A steam pipe from the shoulder down the back into the plinth, so the chimney has a feed.
-    frustum_y(m, -0.62, 0.55, 0.3, 2.05, 0.06, 0.06, STEEL, cap0=False, cap1=True, sides=8)
+    # The chute on the +X side: a tray that slopes down and away, with two rails and its rollers.
+    x0, x1, y0, y1, w = BOILER_R - 0.05, BOILER_R + 0.6, 0.95, 0.6, 0.22
+    l = math.hypot(x1 - x0, y1 - y0); ux, uy = (x1 - x0) / l, (y1 - y0) / l
+    m.stand(((x0 + x1) / 2, (y0 + y1) / 2, 0), ((ux, uy, 0), (-uy, ux, 0), (0, 0, 1)))
+    m.block((0, -0.03, 0), (l, 0.05, 2 * w), 'steel', 0.012)
+    for z in (-w, w): m.block((0, 0.03, z), (l + 0.02, 0.15, 0.045), 'brass', 0.012)
+    for k in range(5): m.pipe([(-l / 2 + 0.14 + 0.13 * k, 0.005, -w + 0.02), (-l / 2 + 0.14 + 0.13 * k, 0.005, w - 0.02)], 0.026, 'bolt', 8)
+    m.stand()
+    m.pipe([(x1 - 0.24, 0.24, 0), (x1 - 0.24, 0.70, 0)], 0.035, 'iron', 8)
+    # The hatch the piece comes out of, dark in its brass frame, above the chute.
+    m.block((BOILER_R - 0.015, y0 + 0.16, 0), (0.07, 0.36, 0.48), 'brass', 0.015, hidden=((0, -1),))
+    m.block((BOILER_R - 0.005, y0 + 0.16, 0), (0.07, 0.26, 0.36), 'dark', 0.008, hidden=((0, -1),))
+
+    # A feed pipe from the shoulder to the plinth, with its flanges and a red valve, on the -X side.
+    top, out, foot = (-0.62, 2.12, 0.12), (-1.06, 2.12, 0.12), (-1.06, 0.30, 0.12)
+    m.pipe([top] + machinery.bend(top, out, foot, 0.18) + [foot], 0.06, 'steel', 12)
+    m.stand((out[0], 0, out[2]))
+    for y in (0.34, 0.95, 1.55): m.hoop(y, 0.055, 0.06, 0.045, 'brass', 14)
+    m.stand((out[0], 1.25, out[2]), ((0, 0, 1), (-1, 0, 0), (0, 1, 0)))
+    m.lathe([(0.10, -0.03), (0.10, 0.04), (0.05, 0.08), (0.03, 0.13), (0.03, 0.17), (0.001, 0.175)], 'brass', 14)
+    m.torus(0.15, 0.022, 'red', 0.15, 20, 6)
+    m.block((0, 0.15, 0), (0.28, 0.02, 0.03), 'red', 0.006); m.block((0, 0.15, 0), (0.03, 0.02, 0.28), 'red', 0.006)
+    m.stand()
+    # Its twin down the back, so the chimney has a feed.
+    a, b, c = (-0.45, 2.05, 0.62), (-0.45, 2.05, 0.96), (-0.45, 0.30, 0.96)
+    m.pipe([a] + machinery.bend(a, b, c, 0.16) + [c], 0.05, 'copper', 10)
+
+    # The firebox at the back: a grate, and the fire behind it.
+    m.block((0, 0.62, BOILER_R), (0.62, 0.36, 0.10), 'iron', 0.02, hidden=((2, -1),))
+    m.block((0, 0.62, BOILER_R + 0.02), (0.48, 0.24, 0.07), 'lamp', 0.006, hidden=((2, -1),))
+    for k in range(5): m.block((-0.2 + 0.1 * k, 0.62, BOILER_R + 0.055), (0.028, 0.26, 0.03), 'iron', 0.006)
     return m
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    atlas = blocs.atlas_couleurs(COLOURS)
-    atlas.save(os.path.join(OUT, PNG), format='PNG', optimize=True)
-    m = build()
-    prim = m.prim()
-    size = aplatir.ecrire_glb(os.path.join(OUT, GLB), [(False, [prim])], atlas, image_uri=PNG)
-    (x0, x1), (y0, y1), (z0, z1) = m.bornes()
-    print(f'{GLB}  {size / 1024:.1f} KB  {len(prim["idx"]) // 3} triangles')
-    print(f'  x {x0:.2f}..{x1:.2f}   y {y0:.2f}..{y1:.2f}   z {z0:.2f}..{z1:.2f}')
-    print(f'  {PNG}  {atlas.width}x{atlas.height}, {len(COLOURS)} colours, 1 material')
-
-
 if __name__ == '__main__':
-    main()
+    machinery.write('Models', {'fuser': build()}, *sys.argv[1:2])

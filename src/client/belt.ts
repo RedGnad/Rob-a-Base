@@ -58,16 +58,13 @@ export function setupBelt(): void {
   */
   const LONG_TAPIS = BELT_LENGTH + 0.2
   /*
-    ONE object for the whole installation, frame and pit together.
+    ONE object for the whole installation, frame and pit together: one mesh, one material, whatever
+    detail it carries (`tools/model/build-belt.py`). Rendered objects and materials are the counters
+    that are tight on a phone, triangles are not.
 
-    It was twelve SDK primitives with six materials: a slab, two rails, seven posts, a pit
-    floor and four walls. Twelve rendered objects and six materials is a lot to spend on a
-    shape that still read as boxes standing where a conveyor should be, and those two counters
-    are exactly the ones that are tight on a phone (775 draw calls of 1000 and 295 materials of
-    400 on the full field, against 27 percent of the triangles used). `tools/model/build-belt.py`
-    bakes the frame, the end drums, the rollers, the legs, their floor beam, the safety stripe
-    and the pit into one mesh of about a thousand triangles with a single six colour swatch
-    atlas: one draw call, one material, and a silhouette that says conveyor from any angle.
+    What a player walks against is not that mesh but `BODY`, plain boxes with its outline: the mesh has
+    bolts, pipes and slanted legs, and players have wedged in this object before (8 Sep 2026). The
+    boxes go down to the ground, since nobody fits under the band.
 
     The tread stays a plane of its own below, because it is the one part that has to scroll.
   */
@@ -75,9 +72,26 @@ export function setupBelt(): void {
   Transform.create(chassis, { position: Vector3.create(CENTER.x, 0, CENTER.z) })
   GltfContainer.create(chassis, {
     src: 'assets/Models/belt.glb',
-    visibleMeshesCollisionMask: ColliderLayer.CL_PHYSICS,
+    visibleMeshesCollisionMask: ColliderLayer.CL_NONE,
     invisibleMeshesCollisionMask: ColliderLayer.CL_NONE
   })
+  const beam = MAILLE / 2, pitX = BELT_LENGTH / 2 + 1.3, pit = 2.8
+  // [centre x, centre z, size x, height, size z], from the installation's centre, standing on the ground.
+  const BODY: Array<[number, number, number, number, number]> = [
+    [0, 0, LONG_TAPIS, BELT_HEIGHT + 0.15, MAILLE - 0.28],
+    [0, beam, LONG_TAPIS, BELT_HEIGHT + 0.27, 0.28],
+    [0, -beam, LONG_TAPIS, BELT_HEIGHT + 0.27, 0.28],
+    [pitX, 0, pit * 2, 0.2, pit * 2],
+    [pitX, pit, pit * 2 + 0.32, 0.96, 0.32],
+    [pitX, -pit, pit * 2 + 0.32, 0.96, 0.32],
+    [pitX + pit, 0, 0.32, 0.96, pit * 2],
+    [pitX - pit, 0, 0.32, 0.96, pit * 2]
+  ]
+  for (const [x, z, sx, high, sz] of BODY) {
+    const e = engine.addEntity()
+    Transform.create(e, { position: Vector3.create(CENTER.x + x, high / 2, CENTER.z + z), scale: Vector3.create(sx, high, sz) })
+    MeshCollider.setBox(e, ColliderLayer.CL_PHYSICS)
+  }
 
   /*
     The belt moves, because a belt that does not is a table.
@@ -227,6 +241,9 @@ export function setupBelt(): void {
               const te = Transform.getMutableOrNull(e)
               if (te !== null) te.scale = Vector3.Zero()
             }
+            // Nor solid: a box tumbling onto a player standing in the pit can throw them off the map
+            // (Explorer, 17 Dec 2026, one walk in nine).
+            MeshCollider.deleteFrom(v.item)
             // No longer for sale: the Buy prompt goes with the glow.
             PointerEvents.deleteFrom(v.item)
           }

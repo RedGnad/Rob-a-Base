@@ -8,10 +8,13 @@ scope asks for a sentry recognisable as a defence. So: the foot of a rook with t
 battlements, gold rings, and a short fat blue barrel with a lit core, every body turned on a lathe.
 
 Two files, because the head turns on its foot: sentry-foot.glb stands at the origin, sentry-head.glb
-pivots at (0, 0.62, 0) with its muzzle towards +Z. One shared palette, one material each.
-Writes assets/toy/sentry-foot.glb and assets/toy/sentry-head.glb.
+pivots at (0, 0.62, 0) with its muzzle towards +Z. One material each, from the machines' shared
+pictures (machinery.py). Writes both files in assets/toy, or in the folder given.
+
+`Mesh`, `write` and `PALETTE` are the flat-colour kit the podiums and the festive weapons are still
+built with; the cannon itself left them on 17 Dec 2026.
 """
-import io, json, math, os, struct
+import importlib.util, io, json, math, os, struct, sys
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -101,46 +104,54 @@ class Mesh:
 
 
 def foot():
-    m = Mesh()
-    m.lathe([(0.62, 0), (0.64, 0.04), (0.64, 0.12), (0.56, 0.18), (0.5, 0.24), (0.5, 0.36), (0.56, 0.42), (0.56, 0.48), (0, 0.48)], 'navy')
-    m.lathe([(0.57, 0.1), (0.67, 0.1), (0.69, 0.135), (0.67, 0.17), (0.57, 0.17)], 'gold')
+    m = machinery.Part()
+    m.lathe([(0.62, 0), (0.64, 0.04), (0.64, 0.12), (0.56, 0.18), (0.5, 0.24), (0.5, 0.36), (0.56, 0.42), (0.56, 0.465), (0.545, 0.48), (0, 0.48)], 'navy')
+    m.lathe([(0.57, 0.1), (0.66, 0.1), (0.685, 0.12), (0.685, 0.15), (0.66, 0.17), (0.57, 0.17)], 'gold')
+    m.bolts_round(16, 0.683, 0.135, 'gold', 0.02)
+    m.hoop(0.265, 0.5, 0.03, 0.014, 'gold')
     for k in range(8):
-        a = 2 * math.pi * k / 8 + math.pi / 8
-        m.block((0.17, 0.15, 0.11), (0.5 * math.sin(a), 0.54, 0.5 * math.cos(a)), a, 'cream')
-    m.lathe([(0.36, 0.48), (0.36, 0.58), (0.3, 0.62), (0, 0.62)], 'gold')
+        a = 2 * math.pi * k / 8 + math.pi / 8; c, s = math.cos(a), math.sin(a)
+        m.stand((0.5 * s, 0.54, 0.5 * c), ((c, 0, -s), (0, 1, 0), (s, 0, c)))
+        m.block((0, 0, 0), (0.17, 0.15, 0.11), 'cream', 0.02)
+        # A slit of the core's light between two merlons: it is loaded, seen from any side.
+        a += math.pi / 8; c, s = math.cos(a), math.sin(a)
+        m.stand((0.505 * s, 0.315, 0.505 * c), ((c, 0, -s), (0, 1, 0), (s, 0, c)))
+        m.block((0, 0, -0.008), (0.115, 0.06, 0.03), 'gold', 0.008, hidden=((2, -1),))
+        m.block((0, 0, 0.004), (0.085, 0.03, 0.03), 'core', 0.004, hidden=((2, -1),))
+    m.stand()
+    m.lathe([(0.36, 0.48), (0.36, 0.565), (0.345, 0.58), (0.3, 0.62), (0, 0.62)], 'gold')
+    m.bolts_round(10, 0.36, 0.53, 'navy', 0.02)
     return m
 
 
 def head():
     """Pivot at the origin: the foot's turntable. Muzzle along +Z, its nose a little up."""
-    m = Mesh()
+    m = machinery.Part()
     tilt = math.radians(8)
     ct, st = math.cos(tilt), math.sin(tilt)
     up = 0.38
-
-    def put(p):                                    # lathe axis (y) laid along +Z, then the nose raised
-        x, y, z = p[0], -p[2], p[1]
-        return (x, y * ct + z * st + up, -y * st + z * ct)
-
-    def turn(n):
-        x, y, z = n[0], -n[2], n[1]
-        return (x, y * ct + z * st, -y * st + z * ct)
-    barrel = [(0.001, -0.46), (0.07, -0.46), (0.1, -0.42), (0.1, -0.38), (0.2, -0.36), (0.27, -0.28), (0.29, -0.16), (0.27, 0), (0.25, 0.2), (0.235, 0.42), (0.25, 0.5), (0.33, 0.56), (0.34, 0.64), (0.3, 0.68), (0.22, 0.68)]
-    m.lathe(barrel, 'blue', put, turn)
-    m.lathe([(0.22, 0.68), (0.2, 0.5), (0.001, 0.5)], 'dark', put, turn)
-    for ring in ([(0.262, -0.08), (0.315, -0.08), (0.325, -0.04), (0.315, 0), (0.262, 0)],
-                 [(0.225, 0.3), (0.275, 0.3), (0.285, 0.335), (0.275, 0.37), (0.225, 0.37)],
-                 [(0.3, 0.6), (0.36, 0.6), (0.365, 0.63), (0.36, 0.66), (0.3, 0.66)]):
-        m.lathe(ring, 'gold', put, turn)
-    m.lathe([(0.12, 0.505), (0.12, 0.53), (0.001, 0.53)], 'core', put, turn)
+    barrel = ((0, up, 0), ((1, 0, 0), (0, st, ct), (0, -ct, st)))      # the lathe's axis laid along +Z, then the nose raised
+    m.stand(*barrel)
+    m.lathe([(0.001, -0.46), (0.06, -0.46), (0.09, -0.44), (0.1, -0.41), (0.09, -0.385), (0.07, -0.37)], 'gold', 16)
+    m.lathe([(0.07, -0.37), (0.2, -0.36), (0.27, -0.28), (0.29, -0.16), (0.27, 0), (0.25, 0.2), (0.235, 0.42), (0.25, 0.5), (0.33, 0.56), (0.34, 0.64), (0.325, 0.665), (0.3, 0.68), (0.235, 0.68), (0.22, 0.665)], 'blue')
+    m.lathe([(0.22, 0.665), (0.2, 0.5), (0.001, 0.5)], 'dark', 20)
+    for y, r, high, proud, count in ((-0.04, 0.268, 0.08, 0.055, 12), (0.335, 0.232, 0.07, 0.05, 10), (0.63, 0.33, 0.06, 0.033, 14)):
+        m.hoop(y, r, high, proud, 'gold')
+        m.bolts_round(count, r + proud - 0.002, y, 'navy', 0.015, rise=0.006)
+    # The light in the throat: a ring round the core, so it is seen from the side too.
+    m.lathe([(0.12, 0.505), (0.12, 0.53), (0.001, 0.545)], 'core', 20)
+    m.torus(0.168, 0.014, 'core', 0.55, 16, 5)
+    # Cooling ribs between the two rings, and the sight on top.
+    for y in (0.07, 0.125, 0.18, 0.235): m.lathe([(0.25, y - 0.014), (0.278, y), (0.25, y + 0.014)], 'blue', 20, edge=0)
+    m.block((0, 0.335, -0.30), (0.05, 0.07, 0.06), 'gold', 0.010)
     for s in (-1, 1):
-        m.block((0.085, 0.42, 0.44), (s * 0.33, 0.2, 0), 0, 'navy', 0.03)
-        side = lambda p, s=s: (s * 0.33 + p[1], up + p[0], p[2])
-        sturn = lambda n: (n[1], n[0], n[2])
-        m.lathe([(0.001, -0.05), (0.24, -0.05), (0.27, -0.03), (0.27, 0.03), (0.24, 0.05), (0.001, 0.05)], 'navy', side, sturn)
-        pin = lambda p, s=s: (s * (0.36 + p[1]), up + p[0], p[2])
-        pturn = lambda n, s=s: (s * n[1], n[0], n[2])
-        m.lathe([(0.1, -0.08), (0.1, 0.06), (0.08, 0.08), (0.001, 0.08)], 'gold', pin, pturn, 20)
+        m.stand()
+        m.block((s * 0.33, 0.2, 0), (0.085, 0.42, 0.44), 'navy', 0.02)
+        for z in (-0.17, 0.17): m.bolt((s * 0.3725, 0.05, z), (s, 0, 0), 'gold', 0.022)
+        m.stand((s * 0.33, up, 0), ((0, 1, 0), (s, 0, 0), (0, 0, 1)))
+        m.lathe([(0.24, -0.05), (0.27, -0.025), (0.27, 0.025), (0.245, 0.05), (0.2, 0.05), (0.19, 0.042), (0.001, 0.042)], 'navy', 20)
+        m.bolts_round(8, 0.222, 0.05, 'gold', 0.016, upward=True)
+        m.lathe([(0.11, 0.04), (0.11, 0.075), (0.085, 0.105), (0.001, 0.115)], 'gold', 14)
     return m
 
 
@@ -193,5 +204,6 @@ def write(name, m, lit=('core',), dim=0.12):
 
 
 if __name__ == '__main__':
-    write('sentry-foot', foot())
-    write('sentry-head', head())
+    spec = importlib.util.spec_from_file_location('machinery', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'machinery.py'))
+    machinery = importlib.util.module_from_spec(spec); spec.loader.exec_module(machinery)
+    machinery.write('toy', {'sentry-foot': foot(), 'sentry-head': head()}, *sys.argv[1:2])
