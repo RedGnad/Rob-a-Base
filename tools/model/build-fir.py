@@ -16,8 +16,9 @@ about one third snow and two thirds green, and the top tier wears a full white c
   branch tip of the three lower ones, a gold star on top. It is not served: build-vegetation.py
   merges it per cell into assets/Models/vegetation-firs-<x>-<z>.glb, at the places the round trees
   stand, with the glow picture written beside it.
-- The great fir of the plaza, one object at its real size: seven tiers to 13.7 m, a bauble under
-  every tip, a row of small lights on every skirt, a star, and wrapped boxes round the trunk.
+- The great fir of the plaza, one object at its real size: seven tiers to 13.7 m, fringed with
+  needles, a glass ball or a lamp under every tip, a row of small lights on every skirt, a star,
+  and wrapped boxes round the trunk.
   A landmark works by standing out from what surrounds it (Lynch, The Image of the City, 1960),
   and the plaza is the one place every player looks at, on a phone included: the rampart is 96 m
   from the centre, past the phone's fog.
@@ -29,21 +30,31 @@ assets/Models/festive-tree.glb.
 
     python3 tools/model/build-fir.py && python3 tools/model/build-vegetation.py
 """
-import importlib.util, math, os, shutil
+import importlib.util, math, os, random, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('sentry', os.path.join(HERE, 'build-sentry.py'))
 S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S)
 S.PALETTE = [('pine', '#23804b'), ('pine-under', '#14553a'), ('snow', '#f3f8ff'), ('snow-lip', '#d3e2f4'), ('bark', '#6e4a2e'),
              ('red', '#ff3b3b'), ('gold', '#ffd23f'), ('ice', '#4dd2ff'),
-             ('box-red', '#d92b3a'), ('box-blue', '#2f7de1'), ('box-green', '#2fbf5b'), ('box-purple', '#8e5bd6')]
+             ('box-red', '#d92b3a'), ('box-blue', '#2f7de1'), ('box-green', '#2fbf5b'), ('box-purple', '#8e5bd6'),
+             ('pine-tip', '#4fb765'), ('cap', '#d9a032'), ('ball-red', '#e0202c'), ('ball-gold', '#ffbe1a'), ('ball-ice', '#1f9ff0')]
 LIT = ('red', 'gold', 'ice')
+
+# The satin bow of the garland and the ribbons, in this tree's own colours.
+spec = importlib.util.spec_from_file_location('festive', os.path.join(HERE, 'build-festive.py'))
+F = importlib.util.module_from_spec(spec); spec.loader.exec_module(F)
+F.at = lambda name, u=0.5, v=0.5: {'satin': 'snow', 'deep': 'snow-lip'}.get(name, name)
 LIGHTS = ('red', 'gold', 'ice')
 
 # How far down the cone the snow reaches, as a share of apex-to-foot: at a tip, in a notch.
 SNOW_TIP, SNOW_NOTCH = 0.78, 0.64
 # A notch sits this much further in than a branch tip.
 NOTCH_IN = 0.84
+
+# The great fir's glass balls. Lit in full they came out pastel in the game (seen 17 Dec 2026): they
+# are coloured glass, and the small lamps beside them are what shines.
+BALLS = ('ball-red', 'ball-gold', 'ball-ice')
 
 # The fir of the treeline. (foot height, foot radius, apex height) of each tier, bottom to top.
 TIERS = [(0.55, 1.55, 2.35), (1.35, 1.25, 3.00), (2.10, 0.95, 3.65), (2.80, 0.62, 4.35)]
@@ -57,7 +68,7 @@ STAR = 0.36
 # The great fir of the plaza.
 # The lowest branch tips are at 2.3 m with their baubles under them: a player walks beneath, not through.
 GRAND_TIERS = [(2.3, 4.4, 6.1), (3.9, 3.8, 7.6), (5.5, 3.2, 9.0), (7.0, 2.6, 10.3), (8.4, 2.0, 11.5), (9.7, 1.45, 12.6), (10.9, 0.9, 13.7)]
-GRAND_SEG = 16
+GRAND_SEG = 24
 GRAND_NOTCH_UP = 0.3
 GRAND_SNOW_THICK = 0.14
 GRAND_TRUNK = (0.6, -0.3, 3.1)
@@ -82,6 +93,35 @@ def gem(m, c, r, name):
         m.tri(v[f[0]], v[f[1]], v[f[2]])
 
 
+def ball(m, c, r, name):
+    """A glass ball and its cap."""
+    arc = [(max(0.001, r * math.sin(math.pi * k / 6)), -r * math.cos(math.pi * k / 6)) for k in range(7)]
+    put = lambda p: tuple(c[k] + p[k] for k in range(3))
+    m.lathe(arc, name, put, seg=9)
+    m.lathe([(r * 0.3, r * 0.9), (r * 0.3, r * 1.22), (0.001, r * 1.26)], 'cap', put, seg=6)
+
+
+def fringe(m, foot, y1, rng, length):
+    """Needles along a skirt's edge, pointing out and down: the silhouette of a branch, not of a cone."""
+    for i, p in enumerate(foot):
+        q = foot[(i + 1) % len(foot)]
+        for k in range(4):
+            t = (k + rng.random()) / 4
+            c = tuple(a + (b - a) * t for a, b in zip(p, q))
+            rad = math.hypot(c[0], c[2]); out = (c[0] / rad, 0.0, c[2] / rad)
+            up = rng.uniform(0.0, 0.10)                          # some start a little higher on the skirt
+            c = (c[0] * (1 - up), c[1] + (y1 - c[1]) * up, c[2] * (1 - up))
+            side = rng.uniform(-0.5, 0.5)
+            d = norm((out[0] - out[2] * side, -rng.uniform(0.45, 0.9), out[2] + out[0] * side))
+            n = norm((out[0], 0.5, out[2])); w = length * 0.16
+            # One colour a needle: two columns of the palette on one face would run through all those between.
+            tone = 'pine-tip' if rng.random() < 0.4 else 'pine'
+            a = m.add((c[0] - out[2] * w, c[1], c[2] + out[0] * w), n, tone); b = m.add((c[0] + out[2] * w, c[1], c[2] - out[0] * w), n, tone)
+            e = m.add((c[0] + out[0] * w, c[1] + w, c[2] + out[2] * w), n, tone)
+            tip = m.add(tuple(c[j] + d[j] * length * rng.uniform(0.7, 1.2) for j in range(3)), n, tone)
+            m.tri(a, e, tip); m.tri(e, b, tip); m.tri(a, b, tip)
+
+
 def star(m, c, r, name):
     """Two five-pointed stars crossed at right angles, so it is a star from every side."""
     for plane in (0, 1):
@@ -99,7 +139,7 @@ def star(m, c, r, name):
                 m.tri(hub, pts[k], pts[(k + 1) % 10])
 
 
-def tier(m, y0, r, y1, seg, notch_up, thick):
+def tier(m, y0, r, y1, seg, notch_up, thick, rng=None):
     """One tier; returns its branch tips and, per notch, a point on the green skirt."""
     apex = (0.0, y1, 0.0)
     foot, reach = [], []
@@ -152,6 +192,7 @@ def tier(m, y0, r, y1, seg, notch_up, thick):
         m.tri(under[i], under[(i + 1) % seg], centre)
 
     tips = [foot[i] for i in range(0, seg, 2)]
+    if rng is not None: fringe(m, foot, y1, rng, r * 0.10 + 0.16)
     skirt = []
     for i in range(1, seg, 2):
         p, n = on_cone(i, (1 + reach[i]) / 2), cone_normal(i)
@@ -173,13 +214,14 @@ def fir():
 
 
 def grand():
-    m = S.Mesh()
+    m, rng = S.Mesh(), random.Random(3)
     r, ya, yb = GRAND_TRUNK
     m.lathe([(r, ya), (r * 0.75, yb)], 'bark', seg=10)
     for k, (y0, rr, y1) in enumerate(GRAND_TIERS):
-        tips, skirt = tier(m, y0, rr, y1, GRAND_SEG, GRAND_NOTCH_UP, GRAND_SNOW_THICK)
-        for i, (x, y, z) in enumerate(tips):
-            gem(m, (x, y - GRAND_BAUBLE * 1.1, z), GRAND_BAUBLE, LIGHTS[(i + k) % 3])
+        tips, skirt = tier(m, y0, rr, y1, GRAND_SEG, GRAND_NOTCH_UP, GRAND_SNOW_THICK, rng)
+        for i, (x, y, z) in enumerate(tips):      # a glass ball and a lamp by turns
+            if i % 2 == 0: ball(m, (x, y - GRAND_BAUBLE * 1.3, z), GRAND_BAUBLE, BALLS[(i // 2 + k) % 3])
+            else: gem(m, (x, y - GRAND_LIGHT * 1.4, z), GRAND_LIGHT, LIGHTS[(i // 2 + k) % 3])
         for i, p in enumerate(skirt):
             gem(m, p, GRAND_LIGHT, LIGHTS[(i + k + 1) % 3])
     star(m, (0.0, GRAND_TIERS[-1][2] + GRAND_SNOW_THICK + GRAND_STAR * 0.8, 0.0), GRAND_STAR, 'gold')
@@ -191,6 +233,12 @@ def grand():
         # The ribbon: a white cross over the lid and down the four faces.
         m.block((side + 0.04, height + 0.04, side * 0.2), c, yaw, 'snow', 0.01)
         m.block((side * 0.2, height + 0.04, side + 0.04), c, yaw, 'snow', 0.01)
+        # And its bow, four loops round a knot.
+        knot, w = (c[0], height + 0.05, c[2]), side * 0.10
+        for quarter in range(4):
+            t = yaw + quarter * math.pi / 2
+            F.loop(m, knot, 1, side * 0.36, (math.cos(t), 0.0, -math.sin(t)), (0, 1, 0), (math.sin(t) * w, 0, math.cos(t) * w))
+        m.lathe([(0.001, -0.02), (side * 0.09, 0.0), (side * 0.10, side * 0.06), (0.001, side * 0.12)], 'snow', lambda p, o=knot: tuple(o[j] + p[j] for j in range(3)), seg=8)
     return m
 
 
@@ -199,5 +247,5 @@ if __name__ == '__main__':
     shutil.move(os.path.join(S.OUT, 'fir-snow.glb'), os.path.join(HERE, 'source', 'fir-snow.glb'))
     with open(os.path.join(HERE, 'source', 'fir-snow-glow.png'), 'wb') as f:
         f.write(S.png(lambda n, c: c if n in LIT else (0, 0, 0)))
-    S.write('festive-tree', grand(), lit=LIT, dim=0.0)
+    S.write('festive-tree', grand(), lit=LIT, dim=0.10)
     shutil.move(os.path.join(S.OUT, 'festive-tree.glb'), os.path.join(S.ROOT, 'assets', 'Models', 'festive-tree.glb'))

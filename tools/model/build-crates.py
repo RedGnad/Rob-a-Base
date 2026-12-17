@@ -1,37 +1,47 @@
 #!/usr/bin/env python3
 """
-Une caisse = un modele, un maillage, un materiau.
+The crates: one model, one mesh, one material each, and three pictures shared by all sixteen.
 
-La caisse etait six primitives: corps, deux sangles, couvercle, loquet, disque. Six objets
-rendus par caisse, sept sur le tapis, plus ceux des convois: le poste le plus cher du decor
-apres la vegetation, pour un objet de la taille d'une main. Le client compte les objets
-RENDUS, pas les ressources distinctes, alors la seule facon de descendre est de fondre les
-morceaux dans un seul maillage.
+The client counts RENDERED objects, so a crate stays one mesh with one material whatever it wears:
+detail costs triangles and pixels, never draw calls. Every colour and every surface comes from one
+atlas (`crate-atlas.png`), cited by name and not embedded, with two companions laid out the same way:
+`crate-shine.png` says what is metal and how polished it is, `crate-glow.png` what gives light.
+The atlas also serves the smash: heating a crate replaces its whole material, and `client/toy.ts`
+hands the same picture back to it.
 
-Une seule couleur par materiau serait un cube monochrome. La solution est un ATLAS: une image
-de tuiles unies, et chaque face du modele pointe ses UV dans la tuile de sa couleur. Corps,
-couvercle, sangles, loquet et coins gardent donc leurs teintes avec un seul materiau.
+ONE FAMILY, ORNAMENTS BY TIER (2 Nov 2026). Every crate is the same lidded box; colour then size say
+the rarity first (rule of 5 Sep 2026, for readability) and each tier ADDS to the one below:
+  - Basic: planks, iron brackets at the corners, two iron bands over the lid.
+  - Good: straps over the lid and down the body, and a belt.
+  - Rare: iron posts the whole height of the corners.
+  - Epic: a metal trim round the lid, and a stone on the latch.
+  - Legendary: the treasure chest's rounded lid, with its bands, and handles.
+  - Mythic: a gold crown of eight points round the lid and a stone on top.
+A themed crate wears its own tier's ornaments, in its event's matter: the body and the lid take the
+tile of its mutation (founder, 5 Sep 2026: readability first), its metal is its event's (`METAL`).
 
-Les neuf caisses PARTAGENT un seul atlas, cite par son nom au lieu d'etre embarque. Neuf
-images embarquees font neuf textures a charger, et la limite bureau de la scene en compte
-71: les caisses seules en prenaient douze. Une image citee n'en coute qu'une pour les neuf.
+THE LEVEL OF FINISH (founder, 17 Dec 2026, on a mock-up of the Basic Box beside the old one: the
+complexity of the textures, the shapes and the lights). The boxes were bare blocks with one flat
+colour a face. Now: the planks are cut apart by real grooves, the wood has a grain, every metal part
+has its edges cut and a brighter line along them, rivets hold it, metal shines and a theme's light
+(lava's cracks, the galaxy's stars) glows. Same sizes, same colours, same envelope as before.
 
-Ce fichier externe sert deux fois. Le coup de masse chauffe la caisse par un GltfNodeModifiers,
-et un modificateur remplace le materiau en ENTIER: sans un .png a lui redonner, la caisse
-perdrait ses couleurs des le premier coup.
-
-Sortie: assets/toy/crate-<id>.glb pour les neuf caisses, et assets/toy/crate-atlas.png.
+Everything stays inside |x| < 0.595 and |z| < 0.61, under `TOP`: the festive ribbon goes round it.
+Frame: the crate's centre, in the stand-in's units. Writes assets/toy/crate-<id>.glb and the three
+pictures.
 """
-import os, sys, json, math
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from PIL import Image
+import json, math, os, random, struct, sys
 from importlib import util as _u
-_spec = _u.spec_from_file_location('aplatir', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'aplatir-glb.py'))
-aplatir = _u.module_from_spec(_spec); _spec.loader.exec_module(aplatir)
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-SORTIE = os.path.join(RACINE, 'assets', 'toy')
-CREME = '#f2e9d8'
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.abspath(os.path.join(HERE, '..', '..', 'assets', 'toy'))
+_spec = _u.spec_from_file_location('variants', os.path.join(HERE, 'build-item-variants.py'))
+variants = _u.module_from_spec(_spec); _spec.loader.exec_module(variants)
+MUTATIONS = {i: c for i, c in enumerate(variants.MUTATIONS) if c}
+SKINS = os.path.join(HERE, 'source', 'skin-tiles')
+
+CREAM = '#f2e9d8'
 GOLD = '#ffd23f'
 # A themed crate's metal, by mutation id: what its event is made of, chosen to stand off both
 # its body and its lid. Tier crates keep cream, and gold from Mythic up.
@@ -47,11 +57,6 @@ METAL = {
     12: '#ff2bd6',  # Cyber: neon pink against the cyan
     13: '#2e8f74',  # Phantom: deep teal under the pale mint
 }
-
-_spec2 = _u.spec_from_file_location('variants', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build-item-variants.py'))
-variants = _u.module_from_spec(_spec2); _spec2.loader.exec_module(variants)
-MUTATIONS = {i: c for i, c in enumerate(variants.MUTATIONS) if c}
-TUILES_SKIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'source', 'skin-tiles')
 CRATES = [
     dict(id=0, tier=0, theme=-1, color='#9aa3ad'),
     dict(id=1, tier=1, theme=-1, color='#4ec04e'),
@@ -71,292 +76,439 @@ CRATES = [
     dict(id=14, tier=3, theme=12, color='#00e5ff'),
     dict(id=15, tier=3, theme=13, color='#86ffd0')
 ]
+# How high each tier's crate reaches, in model units.
+# `src/client/toy.ts` (`crateTop`) mirrors these so the belt's labels ride above them.
+TOP = {0: 0.53, 1: 0.53, 2: 0.53, 3: 0.56, 4: 0.66, 5: 0.75}
 
-"""
-  La MATIERE du theme sur le corps de la caisse, pas seulement sa couleur.
 
-  Les coffres du genre (Clash Royale, Brawl Stars, les caisses de Counter-Strike) gardent une
-  seule famille de silhouettes, disent la rarete par la couleur puis la taille, et une caisse
-  d'evenement porte la matiere de l'evenement sur la boite elle-meme. Ici le couvercle, les
-  sangles et le loquet restent des aplats (la rarete reste lisible), et le corps prend la
-  tuile de sa mutation, la meme croute, les memes veines, le meme ciel que les pieces et les
-  skins (owner, 5 Sep: "on veut surtout de la lisibilite"). Gold reste un aplat: le metal se
-  lit par sa couleur. Une caisse a tuile embarque sa propre image, crate-<id>.png, que le coup
-  de masse rechauffe comme l'atlas commun.
-"""
-TUILE_PX = 256
-FENETRE = {5: 1 / 3, 9: 1 / 2}   # the share of the tile one face shows; the rest show it whole
-
-def tuile_de(theme):
-    """The 256 x 256 surface of a theme, or None for a flat crate."""
-    from PIL import ImageDraw, ImageChops
-    def skin(nom): return Image.open(os.path.join(TUILES_SKIN, nom)).convert('RGB').resize((TUILE_PX, TUILE_PX), Image.LANCZOS)
-    if theme in (5, 9, 11, 7): return skin(f'skin-{theme}-albedo.png')
-    if theme == 6: return ImageChops.add(skin('skin-6-albedo.png'), skin('skin-6-glow.png'))  # nebula and its stars
-    if theme == 12:
-        base = Image.new('RGB', (TUILE_PX, TUILE_PX), (8, 26, 33))
-        return ImageChops.add(base, skin('skin-12-glow.png'))
-    im = Image.new('RGB', (TUILE_PX, TUILE_PX)); d = ImageDraw.Draw(im); px = im.load()
-    if False:
-        pass
-    elif theme == 8:  # radioactive: acid green under dark hazard bands
-        im.paste((110, 220, 0), (0, 0, TUILE_PX, TUILE_PX))
-        for k in range(-2, 5):
-            d.polygon([(k * 96, 0), (k * 96 + 40, 0), (k * 96 + 40 - 96, TUILE_PX), (k * 96 - 96, TUILE_PX)], fill=(28, 40, 10))
-    elif theme == 10:  # divine: cream, two gold bands
-        im.paste((255, 233, 168), (0, 0, TUILE_PX, TUILE_PX))
-        for y in (70, 186): d.rectangle([0, y - 6, TUILE_PX, y + 6], fill=(214, 168, 60))
-    elif theme == 13:  # phantom: pale mint with soft drifts
-        for y in range(TUILE_PX):
-            for x in range(TUILE_PX):
-                n = 0.5 + 0.5 * math.sin(x / 23.0) * math.cos(y / 31.0 + x / 57.0)
-                px[x, y] = (int(120 + 30 * n), int(235 + 20 * n), int(190 + 25 * n))
-    else:
-        return None
-    return im
-
-def image_de(c, couleurs):
-    """A themed crate's own image: its tile on the left half, its five swatches on the right."""
-    im = Image.new('RGBA', (2 * TUILE_PX, TUILE_PX), (0, 0, 0, 255))
-    im.paste(tuile_de(c['theme']).convert('RGBA'), (0, 0))
-    for i, col in enumerate(couleurs):
-        x = TUILE_PX + i * 51
-        im.paste(col + (255,), (x, 0, x + 51, 64))
-    return im
-
-def uv_swatch(i): return ((TUILE_PX + i * 51 + 25) / (2 * TUILE_PX), 32 / TUILE_PX)
-
+# ------------------------------------------------------------------ colours
 
 def rgb(h):
     h = h.lstrip('#')
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
-def melange(c, f):
-    """f<1 assombrit, f>1 eclaircit sans deborder."""
+def scale(c, f):
+    """f < 1 darkens, f > 1 lightens without overflowing."""
     return tuple(max(0, min(255, int(round(v * f)))) for v in c)
 
-def clarte(c):
-    """Luminance percue, 0 a 1."""
-    return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255
+def toward(c, d, k): return tuple(int(round(a + (b - a) * k)) for a, b in zip(c, d))
 
-def detacher(couleur, fond):
-    """
-    La meme couleur, poussee jusqu'a se voir sur ce fond.
+def luminance(c): return (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255
 
-    Une caisse a thème porte la couleur de sa mutation SUR le corps ET sur les sangles: Gold
-    est #ffd700 des deux cotes, Lava #ff5722, Cursed #3b0a45. En primitives les sangles etaient
-    emissives et se detachaient par la lueur; un atlas n'a pas de lueur, alors elles
-    disparaissaient purement et simplement. On les separe donc en clarte: on eclaircit sur un
-    fond sombre, on assombrit sur un fond clair, jusqu'a un ecart franc.
-    """
-    ecart = 0.22
-    for f in (0.62, 0.50, 0.40) if clarte(fond) > 0.5 else (1.55, 1.9, 2.4):
-        c = melange(couleur, f)
-        if abs(clarte(c) - clarte(fond)) >= ecart:
-            return c
+def stand_off(colour, ground):
+    """The same colour, pushed until it shows on this ground: a theme's straps share its body's hue."""
+    for f in (0.62, 0.50, 0.40) if luminance(ground) > 0.5 else (1.55, 1.9, 2.4):
+        c = scale(colour, f)
+        if abs(luminance(c) - luminance(ground)) >= 0.22: return c
     return c
 
-"""
-  The crate, in metres, in the stand-in's frame: it fits [-0.56, 0.56] in x and z, and its
-  lid tops out at 0.52 in y, exactly where the primitives stood. Mounting the model on the
-  stand-in at scale 1 gives the old silhouette back, in one object.
-
-  The lid does not sit on the body: 1 cm separates them and a rim fills the joint. Two
-  exactly coplanar faces flicker (the GPU cannot tell which is in front), and that was the
-  visible defect of the primitive version, over the whole lid.
-
-  ONE FAMILY, ORNAMENTS BY TIER (2 Nov). Every crate is still the same lidded box, and colour
-  then size still say the rarity first (the rule of 5 Sep above, for readability). What was
-  missing is what the eye reads second: all sixteen crates had the same strapped silhouette,
-  so a Basic Box looked exactly as worked as a Mythic one. Each tier now ADDS to the one
-  below and removes nothing from it, so the ladder reads in order from across the plaza:
-  - Basic: a plain slatted box, the cheapest thing on the belt.
-  - Good: the straps.
-  - Rare: iron corners, on the body and on the lid.
-  - Epic: a metal trim round the lid, and a stone on the latch.
-  - Legendary: the treasure chest's rounded lid, stepped, with two bands over it, and handles.
-  - Mythic: a gold crown of eight points round the lid and a stone on top; its metal is gold.
-  A themed crate wears its own tier's ornaments, in its event's matter.
-  Still one mesh and one material per crate: ornaments cost triangles, never draw calls.
-
-  The first pass (same day) put four small studs on the Epic lid, a dark bar on the Legendary
-  one and four posts on the Mythic: in the render the studs were too small to see, the bar
-  read as a coin slot and the posts as horns (owner: "fais mieux"). A trim, an arch and a
-  ring of points are the shapes those tiers are known by.
-
-  THIRD PASS, the view from above (owner, same day: "pousser le design overall et ceux des
-  mutations, pas d'overkill"). The belt is looked down on, so the lid is the face most seen,
-  and it was the plainest one: a flat colour on every crate below Epic, and a flat colour on
-  every themed crate even though their sides carry their event's matter. So:
-  - the straps run over the lid from Good to Epic, and the Basic lid shows its planks;
-  - a themed crate's lid top shows its tile, like its sides;
-  - a themed crate's metal (latch, trim) is its event's, not the cream every Epic shares
-    (`METAL`), so seven Epic-tier themed crates no longer wear the same white frame.
-
-  No two faces facing the same way share a plane anywhere: every ornament either stands
-  proud of what it sits on or meets it back to back, so nothing flickers.
-"""
-CORPS, COUVERCLE, SANGLE, LOQUET, COIN = 0, 1, 2, 3, 4
-# The lid: the COUVERCLE colour, and on a themed crate with a tile, the tile on its top face.
-LID = 5
-
-# How high each tier's crate reaches, in model units; the lid alone tops out at 0.52.
-# `src/client/toy.ts` (`crateTop`) mirrors these so the belt's labels ride above them.
-TOP = {0: 0.53, 1: 0.53, 2: 0.53, 3: 0.56, 4: 0.66, 5: 0.75}
-
-def boxes_for(tier):
-    """The boxes of a crate of `tier`, as (centre, size, colour slot)."""
-    boxes = [
-        ((0, -0.12, 0),   (1.00, 0.80, 1.00), CORPS),      # the body
-        ((0, 0.285, 0),   (1.08, 0.05, 1.08), COIN),       # the rim hiding the joint
-        ((0, 0.41, 0),    (1.12, 0.22, 1.12), LID),        # the lid, overhanging
-    ]
-    if tier == 0:
-        # Two slats round the body: a plain wooden crate, nothing bound or bolted.
-        for y in (-0.36, 0.08):
-            boxes.append(((0, y, 0), (1.03, 0.07, 1.03), COIN))
-        # And the lid shows its planks: two joints, a centimetre proud of its top.
-        for z in (-0.19, 0.19):
-            boxes.append(((0, 0.5255, z), (1.13, 0.011, 0.035), COIN))
-    if tier >= 1:
-        boxes += [
-            ((0, -0.12, 0), (1.04, 0.16, 1.04), SANGLE),   # the belt
-            ((0, -0.12, 0), (0.16, 0.82, 1.04), SANGLE),   # the front-to-back strap
-            ((0, -0.12, 0), (1.04, 0.82, 0.16), SANGLE),   # the side-to-side strap
-        ]
-    if 1 <= tier <= 3:
-        # The straps go on over the lid, so a crate seen from above still reads as bound. Ends at
-        # 0.575: clear of the trim (0.57), the latch (0.58) and the lid corners (0.59).
-        boxes += [
-            ((0, 0.41, 0), (0.16, 0.24, 1.15), SANGLE),
-            ((0, 0.41, 0), (1.15, 0.24, 0.16), SANGLE),
-        ]
-    if tier >= 2:
-        for sx in (-1, 1):
-            for sz in (-1, 1):
-                boxes.append(((sx * 0.5, -0.12, sz * 0.5), (0.11, 0.82, 0.11), COIN))   # body corner
-                boxes.append(((sx * 0.52, 0.41, sz * 0.52), (0.14, 0.24, 0.14), COIN))  # lid corner
-    if tier >= 3:
-        # The trim, standing a centimetre proud of the lid's sides and 4 cm above its top.
-        for sz in (-1, 1):
-            boxes.append(((0, 0.54, sz * 0.53), (1.14, 0.04, 0.08), LOQUET))
-        for sx in (-1, 1):
-            boxes.append(((sx * 0.53, 0.54, 0), (0.08, 0.04, 0.98), LOQUET))
-        # The latch plate, and its stone.
-        boxes.append(((0, 0.17, 0.55), (0.26, 0.26, 0.06), LOQUET))
-        boxes.append(((0, 0.17, 0.585), (0.13, 0.13, 0.04), COUVERCLE))
-    else:
-        boxes.append(((0, 0.17, 0.55), (0.20, 0.20, 0.06), LOQUET))
-    if tier >= 4:
-        # The rounded lid, in three steps narrowing front to back, inside the trim.
-        for (y0, y1, depth) in ((0.52, 0.57, 0.90), (0.57, 0.61, 0.60), (0.61, 0.65, 0.30)):
-            boxes.append(((0, (y0 + y1) / 2, 0), (0.94, y1 - y0, depth), COUVERCLE))
-            for sx in (-1, 1):
-                boxes.append(((sx * 0.3, (y0 + y1) / 2 + 0.005, 0), (0.08, y1 - y0 + 0.01, depth + 0.02), LOQUET))
-        # Handles, one on each side.
-        for sx in (-1, 1):
-            boxes.append(((sx * 0.555, -0.02, 0), (0.07, 0.08, 0.34), COIN))
-    if tier >= 5:
-        # The crown: eight points round the lid's edge, corners and middles.
-        for (px, pz) in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0, -0.53), (0, 0.53), (-0.53, 0), (0.53, 0)):
-            boxes.append(((px, 0.61, pz), (0.12, 0.18, 0.12), LOQUET))
-        boxes.append(((0, 0.70, 0), (0.16, 0.10, 0.16), COUVERCLE))   # the stone on top
-    return boxes
-
-FACES = [
-    ((0, 0, 1),  [(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]),
-    ((0, 0, -1), [(1, -1, -1), (-1, -1, -1), (-1, 1, -1), (1, 1, -1)]),
-    ((1, 0, 0),  [(1, -1, 1), (1, -1, -1), (1, 1, -1), (1, 1, 1)]),
-    ((-1, 0, 0), [(-1, -1, -1), (-1, -1, 1), (-1, 1, 1), (-1, 1, -1)]),
-    ((0, 1, 0),  [(-1, 1, 1), (1, 1, 1), (1, 1, -1), (-1, 1, -1)]),
-    ((0, -1, 0), [(-1, -1, -1), (1, -1, -1), (1, -1, 1), (-1, -1, 1)])
-]
-
-# L'atlas: cinq couleurs par caisse, neuf caisses, une tuile de 64 pixels chacune, huit tuiles
-# par rangee. Les UV visent le CENTRE d'une tuile, jamais son bord, pour qu'aucun filtrage
-# n'aille chercher la couleur de la voisine.
-TUILE, COLONNES, RANGEES = 64, 8, 6
-ATLAS = 'crate-atlas.png'
-
-def uv_de(tuile):
-    return ((tuile % COLONNES + 0.5) / COLONNES, (tuile // COLONNES + 0.5) / RANGEES)
-
-def couleurs_de(c):
+def colours_of(c):
     theme = MUTATIONS.get(c['theme']) if c['theme'] >= 0 else None
     base = rgb(c['color'])
-    sangle = detacher(rgb(theme), base) if theme else melange(base, 0.55)
-    return [
-        base,                    # CORPS
-        melange(base, 1.30),     # COUVERCLE, lightened: the lid used to carry the glow
-        sangle,                  # SANGLE
-        rgb(METAL.get(c['theme']) or (GOLD if c['tier'] >= 5 else CREME)),  # LOQUET: latch, trim, crown
-        melange(sangle, 0.78)    # COIN, rim and ironwork
-    ]
+    strap = stand_off(rgb(theme), base) if theme else scale(base, 0.55)
+    return dict(body=base, lid=scale(base, 1.30), strap=strap,
+                latch=rgb(METAL.get(c['theme']) or (GOLD if c['tier'] >= 5 else CREAM)), iron=scale(strap, 0.78),
+                gem=toward(scale(base, 1.30), (255, 255, 255), 0.15))
 
-def a_tuile(c): return c['theme'] >= 0 and tuile_de(c['theme']) is not None
 
-def construire(c):
-    """Crate `c`: its UVs point at its five tiles of the shared atlas, or, for a crate with a
-    tile, at the swatches of its own image and, on the body and the lid's top, at a window of
-    its tile per face."""
-    depart = c['id'] * 5
-    propre = a_tuile(c)
-    fen = FENETRE.get(c['theme'], 1.0)
-    pos, nor, uv, idx = [], [], [], []
-    for centre, taille, slot in boxes_for(c['tier']):
-        tuile = COUVERCLE if slot == LID else slot
-        u = uv_swatch(tuile) if propre else uv_de(depart + tuile)
-        for f, (n, coins) in enumerate(FACES):
-            base_i = len(pos)
-            # a different window of the tile on each face, so no two faces repeat each other
-            ox, oy = (f % 3) * (1 - fen) / 2, ((f // 3) % 2) * (1 - fen)
-            for s in coins:
-                pos.append(tuple(centre[k] + s[k] * taille[k] / 2 for k in range(3)))
-                nor.append(n)
-                if propre and slot == CORPS:
-                    a = 0 if s[0] < 0 or (n[0] != 0 and s[2] < 0) else 1
-                    b = 0 if s[1] > 0 or (n[1] != 0 and s[2] > 0) else 1
-                    uv.append((0.5 * (ox + fen * a), oy + fen * b))
-                elif propre and slot == LID and n[1] > 0:
-                    a = 0 if s[0] < 0 else 1
-                    b = 0 if s[2] < 0 else 1
-                    uv.append((0.5 * (ox + fen * a), oy + fen * b))
-                else:
-                    uv.append(u)
-            idx.extend([base_i, base_i + 1, base_i + 2, base_i, base_i + 2, base_i + 3])
-    return {'pos': pos, 'nor': nor, 'uv_atlas': uv, 'idx': idx}
+# ------------------------------------------------------------------ the atlas
+# Sixteen cells of 256, four by four. In a cell: the body's planks, the lid's planks, then four
+# swatches: strap, latch metal, iron, stone. The foot of a metal swatch is a brighter strip, which
+# the cut edges point at; a dark patch at the end of the iron's strip serves the keyhole.
+CELL, GRID = 256, 4
+REGION = {'body': (0, 0, 160, 160), 'lid': (160, 0, 256, 160), 'strap': (0, 160, 64, 256), 'latch': (64, 160, 128, 256),
+          'iron': (128, 160, 192, 256), 'gem': (192, 160, 256, 256)}
+EDGE = 78            # where a swatch's bright strip starts, in pixels from its top
+BODY_PLANKS, LID_PLANKS = 4, 5
 
-def main():
-    os.makedirs(SORTIE, exist_ok=True)
-    atlas = Image.new('RGBA', (TUILE * COLONNES, TUILE * RANGEES), (0, 0, 0, 255))
-    for c in CRATES:
-        if a_tuile(c): continue
-        for i, col in enumerate(couleurs_de(c)):
-            t = c['id'] * 5 + i
-            x, y = (t % COLONNES) * TUILE, (t // COLONNES) * TUILE
-            atlas.paste(col + (255,), (x, y, x + TUILE, y + TUILE))
-    chemin_atlas = os.path.join(SORTIE, ATLAS)
-    atlas.save(chemin_atlas, format='PNG', optimize=True)
+def streaks(w, h, rng, stretch, depth):
+    """A picture of long fibres along x, as a multiplier centred on 1."""
+    coarse = Image.new('L', (max(2, w // stretch), h)); coarse.putdata([rng.randrange(256) for _ in range(coarse.width * h)])
+    fine = Image.new('L', (max(2, w // 8), h)); fine.putdata([rng.randrange(256) for _ in range(fine.width * h)])
+    a, b = coarse.resize((w, h), Image.BICUBIC), fine.resize((w, h), Image.BICUBIC)
+    mix = Image.blend(a, b, 0.35).filter(ImageFilter.GaussianBlur(0.6))
+    return mix.point(lambda v: int(max(0, min(255, 128 * (1 + depth * (v - 128) / 64)))))
 
-    total = 0
-    for c in CRATES:
-        prim = construire(c)
-        glb = os.path.join(SORTIE, f"crate-{c['id']}.glb")
-        if a_tuile(c):
-            image = image_de(c, couleurs_de(c)); nom = f"crate-{c['id']}.png"
-            image.save(os.path.join(SORTIE, nom), format='PNG', optimize=True)
-            taille = aplatir.ecrire_glb(glb, [(False, [prim])], image, image_uri=nom)
+def shade(im, mult):
+    """`im` times `mult`, where 128 keeps the colour."""
+    out = [ch_.point(lambda v: v) for ch_ in im.split()]
+    return Image.merge('RGB', [ImageChops.multiply(c, mult).point(lambda v: min(255, v * 2)) for c in out])
+
+def planks(surface, count, rng, grain, occlusion):
+    """Cuts a surface into planks lying along x: a tone each, a lit upper edge, a dark joint."""
+    w, h = surface.size
+    mult = streaks(w, h, rng, 40, grain) if grain else Image.new('L', (w, h), 128)
+    px = mult.load(); band = h / count
+    for k in range(count):
+        tone = rng.uniform(0.90, 1.06)
+        y0, y1 = round(k * band), round((k + 1) * band)
+        for y in range(y0, y1):
+            up, down = y - y0, y1 - 1 - y
+            f = tone * (1.22 if up in (2, 3) else 1.0) * (0.45 if up == 0 or down == 0 else 0.72 if up == 1 or down == 1 else 1.0)
+            if occlusion:                         # under the lid's overhang, and down by the ground
+                f *= 1 - 0.34 * max(0, 1 - y / (h * 0.14)) - 0.26 * max(0, 1 - (h - 1 - y) / (h * 0.20))
+            for x in range(w): px[x, y] = max(0, min(255, int(px[x, y] * f)))
+    return shade(surface, mult)
+
+def swatch(colour, rng, size=(64, 96)):
+    """A metal: lighter above, darker below, faintly brushed, with its bright edge strip."""
+    w, h = size
+    im = shade(Image.new('RGB', size, colour), streaks(w, h, rng, 32, 0.10))
+    px = im.load()
+    for y in range(EDGE):
+        f = 1.16 - 0.34 * y / EDGE
+        for x in range(w): px[x, y] = scale(px[x, y], f)
+    im.paste(toward(scale(colour, 1.25), (255, 255, 255), 0.30), (0, EDGE, w, h))
+    return im
+
+def skin(name, size): return Image.open(os.path.join(SKINS, name)).convert('RGB').resize((size, size), Image.LANCZOS)
+
+# The share of its tile one face shows; the others show it whole.
+WINDOW = {5: 1 / 3, 9: 1 / 2}
+
+def tile_of(theme):
+    """(surface, light) of a theme at 512 pixels, or None for a crate of plain planks."""
+    n = 512
+    dark = Image.new('RGB', (n, n))
+    if theme in (5, 9): return skin(f'skin-{theme}-albedo.png', n), skin(f'skin-{theme}-glow.png', n)
+    if theme in (11, 7): return skin(f'skin-{theme}-albedo.png', n), dark
+    if theme == 6: return ImageChops.add(skin('skin-6-albedo.png', n), skin('skin-6-glow.png', n)), skin('skin-6-glow.png', n)
+    if theme == 12:
+        light = skin('skin-12-glow.png', n)
+        return ImageChops.add(Image.new('RGB', (n, n), (8, 26, 33)), light), light
+    im = Image.new('RGB', (n, n)); d = ImageDraw.Draw(im)
+    if theme == 8:     # radioactive: acid green under dark hazard bands, the green alight
+        light = Image.new('RGB', (n, n), (38, 78, 0)); l = ImageDraw.Draw(light)
+        im.paste((110, 220, 0), (0, 0, n, n))
+        for k in range(-2, 5):
+            band = [(k * 192, 0), (k * 192 + 80, 0), (k * 192 - 112, n), (k * 192 - 192, n)]
+            d.polygon(band, fill=(28, 40, 10)); l.polygon(band, fill=(0, 0, 0))
+        return im, light
+    if theme == 10:    # divine: cream, two gold bands
+        im.paste((255, 233, 168), (0, 0, n, n))
+        for y in (140, 372): d.rectangle([0, y - 12, n, y + 12], fill=(214, 168, 60))
+        return im, dark
+    if theme == 13:    # phantom: pale mint with soft drifts, faintly alight
+        small = Image.new('RGB', (128, 128)); px = small.load()
+        for y in range(128):
+            for x in range(128):
+                v = 0.5 + 0.5 * math.sin(x / 11.5) * math.cos(y / 15.5 + x / 28.5)
+                px[x, y] = (int(120 + 30 * v), int(235 + 20 * v), int(190 + 25 * v))
+        im = small.resize((n, n), Image.BICUBIC)
+        return im, im.point(lambda v: int(v * 0.16))
+    return None
+
+def cell_of(c):
+    """The three 256-pixel pictures of a crate: colour, light, and (roughness, metal)."""
+    rng = random.Random(1000 + c['id'])
+    col = colours_of(c)
+    colour, light = Image.new('RGB', (CELL, CELL)), Image.new('RGB', (CELL, CELL))
+    surface = Image.new('RGB', (CELL, CELL), (0, 205, 0))          # G roughness, B metal
+    tile = tile_of(c['theme']); metal_body = c['theme'] == 1
+    for name, count in (('body', BODY_PLANKS), ('lid', LID_PLANKS)):
+        x0, y0, x1, y1 = REGION[name]; w, h = x1 - x0, y1 - y0
+        if tile is not None:
+            win = int(512 * WINDOW.get(c['theme'], 1)); ox = 0 if name == 'body' else 512 - win
+            cut = (ox, ox, ox + win, ox + win) if name == 'body' else (ox, 512 - win, ox + int(win * w / h), 512)
+            face, glow = (t.crop(cut).resize((w, h), Image.LANCZOS) for t in tile)
+            light.paste(glow, (x0, y0))
         else:
-            taille = aplatir.ecrire_glb(glb, [(False, [prim])], atlas, image_uri=ATLAS)
-        total += taille
-        xs = [p[0] for p in prim['pos']]; ys = [p[1] for p in prim['pos']]; zs = [p[2] for p in prim['pos']]
+            face = Image.new('RGB', (w, h), col[name])
+        grain = 0 if tile is not None else 0.04 if metal_body else 0.09
+        colour.paste(planks(face, count, rng, grain, name == 'body'), (x0, y0))
+        if metal_body: surface.paste((0, 95, 25), (x0, y0, x1, y1))
+        elif tile is not None: surface.paste((0, 165, 0), (x0, y0, x1, y1))
+    for name, rough, metal in (('strap', 125, 40), ('latch', 85, 45), ('iron', 115, 70), ('gem', 25, 0)):
+        x0, y0, x1, y1 = REGION[name]
+        colour.paste(swatch(col[name], rng), (x0, y0)); surface.paste((0, rough, metal), (x0, y0, x1, y1))
+    x0, y0, x1, y1 = REGION['iron']
+    colour.paste((14, 15, 20), (x1 - 16, y0 + EDGE, x1, y1))
+    # A tenth of every colour fed back, as the other toys do: a crate keeps its colour in the shade.
+    light = ImageChops.add(light, colour.point(lambda v: int(v * 0.10)))
+    if c['tier'] >= 3: light.paste(scale(col['gem'], 0.75), REGION['gem'])
+    if c['theme'] in (9, 12):                                       # cursed and cyber: the metal itself is the light
+        light.paste(scale(col['latch'], 0.55), REGION['latch'])
+    return colour, light, surface
+
+
+# ------------------------------------------------------------------ the mesh
+
+def norm(v):
+    l = math.sqrt(sum(a * a for a in v)) or 1
+    return tuple(a / l for a in v)
+
+class Crate:
+    def __init__(self, ident):
+        self.cell = (ident % GRID * CELL, ident // GRID * CELL)
+        self.p, self.n, self.t, self.i = [], [], [], []
+
+    def uv(self, region, a, b, inset=2.5):
+        """`a` across and `b` down a region, both 0 to 1, kept off its border."""
+        x0, y0, x1, y1 = REGION[region]
+        return ((self.cell[0] + x0 + inset + a * (x1 - x0 - 2 * inset)) / (CELL * GRID),
+                (self.cell[1] + y0 + inset + b * (y1 - y0 - 2 * inset)) / (CELL * GRID))
+
+    def metal(self, region, a, b): return self.uv(region, a, b * (EDGE - 8) / 96)
+    def edge(self, region): return self.uv(region, 0.4, 0.91)
+    def dark(self): return self.uv('iron', 0.89, 0.91)
+
+    def add(self, pos, nor, uv):
+        self.p.append(pos); self.n.append(nor); self.t.append(uv)
+        return len(self.p) - 1
+
+    def tri(self, a, b, c):
+        """Wound so the face looks the way its normals do."""
+        pa, pb, pc = self.p[a], self.p[b], self.p[c]
+        u = [pb[k] - pa[k] for k in range(3)]; v = [pc[k] - pa[k] for k in range(3)]
+        x = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        n = [sum(self.n[q][k] for q in (a, b, c)) for k in range(3)]
+        self.i.extend((a, b, c) if sum(x[k] * n[k] for k in range(3)) >= 0 else (a, c, b))
+
+    def quad(self, pts, nor, uvs):
+        q = [self.add(p, nor, t) for p, t in zip(pts, uvs)]
+        self.tri(q[0], q[1], q[2]); self.tri(q[0], q[2], q[3])
+
+    def block(self, centre, size, region, bevel=0.014, hidden=()):
+        """A box with cut edges. The cuts keep the normals of the faces they join, so they read as
+        rounded, and take the swatch's bright strip, so every edge carries its highlight."""
+        h = [s / 2 for s in size]; b = min(bevel, *(v * 0.8 for v in h))
+        face, rim = {}, {}
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for sz in (-1, 1):
+                    s = (sx, sy, sz)
+                    for ax in range(3):
+                        p = tuple(centre[k] + s[k] * (h[k] if k == ax else h[k] - b) for k in range(3))
+                        n = tuple(s[k] if k == ax else 0 for k in range(3))
+                        u, v = [k for k in range(3) if k != ax]
+                        if ax != 1: u, v = (u if u != 1 else v), 1
+                        face[s, ax] = self.add(p, n, self.metal(region, (s[u] + 1) / 2, (1 - s[v]) / 2))
+                        rim[s, ax] = self.add(p, n, self.edge(region))
+        for ax in range(3):
+            u, v = [k for k in range(3) if k != ax]
+            for side in (-1, 1):
+                if (ax, side) in hidden: continue
+                def at(a, c):
+                    s = [0, 0, 0]; s[ax], s[u], s[v] = side, a, c
+                    return face[tuple(s), ax]
+                self.tri(at(-1, -1), at(1, -1), at(1, 1)); self.tri(at(-1, -1), at(1, 1), at(-1, 1))
+        for ax in range(3):                       # the twelve edges, each running along `ax`
+            u, v = [k for k in range(3) if k != ax]
+            for a in (-1, 1):
+                for c in (-1, 1):
+                    if (u, a) in hidden or (v, c) in hidden: continue
+                    lo, hi = [0, 0, 0], [0, 0, 0]
+                    lo[ax], hi[ax] = -1, 1; lo[u] = hi[u] = a; lo[v] = hi[v] = c
+                    q = rim[tuple(lo), u], rim[tuple(hi), u], rim[tuple(hi), v], rim[tuple(lo), v]
+                    self.tri(q[0], q[1], q[2]); self.tri(q[0], q[2], q[3])
+        for s in {k[0] for k in rim}:
+            if any((ax, s[ax]) in hidden for ax in range(3)): continue
+            self.tri(rim[s, 0], rim[s, 1], rim[s, 2])
+
+    def rivet(self, at, axis, side, region, r=0.021, rise=0.012):
+        """A low dome of six facets: what it needs to be is a point of light."""
+        u, v = [k for k in range(3) if k != axis]
+        def place(a, c, h):
+            p = list(at); p[u] += a; p[v] += c; p[axis] += side * h
+            return tuple(p)
+        up = [0, 0, 0]; up[axis] = side
+        top = self.add(place(0, 0, rise), tuple(up), self.edge(region)); ring = []
+        for k in range(6):
+            a, c = math.cos(math.pi * k / 3), math.sin(math.pi * k / 3)
+            n = [0, 0, 0]; n[u], n[v], n[axis] = a, c, side * 0.5
+            ring.append(self.add(place(a * r, c * r, 0), norm(n), self.metal(region, 0.5, 0.5)))
+        for k in range(6): self.tri(top, ring[k], ring[(k + 1) % 6])
+
+    def gem(self, at, axis, side, r, rise):
+        """A cut stone, flat facets and a table, facing along `axis`."""
+        u, v = [k for k in range(3) if k != axis]
+        def place(a, rad, h):
+            p = list(at); p[u] += rad * math.cos(a); p[v] += rad * math.sin(a); p[axis] += side * h
+            return tuple(p)
+        angles = [math.pi * (k + 0.5) / 4 for k in range(9)]
+        up = [0, 0, 0]; up[axis] = side
+        for k in range(8):
+            mid = (angles[k] + angles[k + 1]) / 2
+            n = [0, 0, 0]; n[u], n[v], n[axis] = math.cos(mid) * rise, math.sin(mid) * rise, side * r * 0.45
+            q = [place(angles[k], r, 0), place(angles[k + 1], r, 0), place(angles[k + 1], r * 0.58, rise), place(angles[k], r * 0.58, rise)]
+            self.quad(q, norm(n), [self.metal('gem', 0.5, (k * 5 % 8) / 8)] * 4)
+            t = [self.add(p, tuple(up), self.edge('gem')) for p in (place(0, 0, rise), q[3], q[2])]
+            self.tri(*t)
+
+    def body(self):
+        """Four planks a side, cut apart by grooves, mitred at the corners."""
+        lo, hi, cut, deep = -0.52, 0.27, 0.016, 0.024
+        rows, band = [], (hi - lo) / BODY_PLANKS
+        for k in range(BODY_PLANKS):                # from the top down: (y, inset, v)
+            y1, y0 = hi - k * band, hi - (k + 1) * band
+            if k: rows.append((y1 - cut, 0, (k + cut / band) / BODY_PLANKS))
+            else: rows.append((y1, 0, 0))
+            if k < BODY_PLANKS - 1: rows += [(y0 + cut, 0, (k + 1 - cut / band) / BODY_PLANKS), (y0, deep, (k + 1) / BODY_PLANKS)]
+            else: rows.append((y0, 0, 1))
+        for turn in range(4):
+            c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][turn]
+            def put(a, y, d): return (a * c + d * s, y, -a * s + d * c)
+            for (ya, ia, va), (yb, ib, vb) in zip(rows, rows[1:]):
+                n = norm((0, ib - ia, ya - yb)); nor = (n[2] * s, n[1], n[2] * c)
+                if abs(ib - ia) > 1e-9: nor = norm((nor[0], (1 if ib < ia else -1) * abs(nor[1]), nor[2]))
+                wa, wb = 0.5 - ia, 0.5 - ib
+                u0, u1 = (0, 1) if turn % 2 == 0 else (1, 0)
+                self.quad([put(-wa, ya, wa), put(wa, ya, wa), put(wb, yb, wb), put(-wb, yb, wb)], nor,
+                          [self.uv('body', u0, va), self.uv('body', u1, va), self.uv('body', u1, vb), self.uv('body', u0, vb)])
+        self.quad([(-0.5, lo, -0.5), (0.5, lo, -0.5), (0.5, lo, 0.5), (-0.5, lo, 0.5)], (0, -1, 0), [self.uv('body', a, b) for a, b in ((0, .8), (1, .8), (1, 1), (0, 1))])
+
+    def lid(self, line, half, floor):
+        """Five planks lying across, following `line` (z, y) from back to front, down to `floor`."""
+        cut, deep, run = 0.015, 0.018, []
+        for k, (p, q) in enumerate(zip(line, line[1:])):
+            l = math.hypot(q[0] - p[0], q[1] - p[1]); d = ((q[0] - p[0]) / l, (q[1] - p[1]) / l)
+            a, b = (p[0] + d[0] * cut, p[1] + d[1] * cut), (q[0] - d[0] * cut, q[1] - d[1] * cut)
+            if k == 0: run += [((p[0], floor), 0.0), ((p[0], p[1] - cut), 0.05)]
+            run += [(a, (k + 0.07) / LID_PLANKS), (b, (k + 0.93) / LID_PLANKS)]
+            if k < len(line) - 2: run.append(((q[0], q[1] - deep), (k + 1) / LID_PLANKS))
+            else: run += [((q[0], q[1] - cut), 0.95), ((q[0], floor), 1.0)]
+        for (p, va), (q, vb) in zip(run, run[1:]):
+            n = norm((0, q[0] - p[0], p[1] - q[1]))
+            self.quad([(-half, p[1], p[0]), (half, p[1], p[0]), (half, q[1], q[0]), (-half, q[1], q[0])], n,
+                      [self.uv('lid', 0, va), self.uv('lid', 1, va), self.uv('lid', 1, vb), self.uv('lid', 0, vb)])
+            if abs(q[0] - p[0]) < 1e-6: continue
+            for side in (-1, 1):                    # the planks' ends
+                self.quad([(side * half, floor, p[0]), (side * half, p[1], p[0]), (side * half, q[1], q[0]), (side * half, floor, q[0])], (side, 0, 0),
+                          [self.uv('lid', 0.30, va), self.uv('lid', 0, va), self.uv('lid', 0, vb), self.uv('lid', 0.30, vb)])
+
+    def band(self, line, x, width, thick, region, rivets=()):
+        """A metal band laid over `line` (z, y), its two long edges cut slanting."""
+        normals = []
+        for p, q in zip(line, line[1:]):
+            l = math.hypot(q[0] - p[0], q[1] - p[1]); normals.append((-(q[1] - p[1]) / l, (q[0] - p[0]) / l))
+        out = []
+        for k, p in enumerate(line):
+            a, b = normals[max(0, k - 1)], normals[min(k, len(normals) - 1)]
+            m = (a[0] + b[0], a[1] + b[1]); l = math.hypot(*m); m = (m[0] / l, m[1] / l)
+            f = thick / max(0.5, m[0] * a[0] + m[1] * a[1])
+            out.append((p[0] + m[0] * f, p[1] + m[1] * f))
+        w, b = width / 2, 0.010
+        for k, n in enumerate(normals):
+            p, q, P, Q = line[k], line[k + 1], out[k], out[k + 1]
+            va, vb = k / len(normals), (k + 1) / len(normals)
+            self.quad([(x - w + b, P[1], P[0]), (x + w - b, P[1], P[0]), (x + w - b, Q[1], Q[0]), (x - w + b, Q[1], Q[0])], (0, n[1], n[0]),
+                      [self.metal(region, 0, va), self.metal(region, 1, va), self.metal(region, 1, vb), self.metal(region, 0, vb)])
+            for side in (-1, 1):
+                self.quad([(x + side * w, p[1], p[0]), (x + side * (w - b), P[1], P[0]), (x + side * (w - b), Q[1], Q[0]), (x + side * w, q[1], q[0])],
+                          norm((side, n[1] * 0.6, n[0] * 0.6)), [self.edge(region)] * 4)
+        for z, y in rivets: self.rivet((x, y, z), 1, 1, 'latch')
+
+
+LID_LINE = [(-0.56, 0.485), (-0.336, 0.503), (-0.112, 0.511), (0.112, 0.511), (0.336, 0.503), (0.56, 0.485)]
+BARREL_LINE = [(-0.47, 0.52), (-0.31, 0.595), (-0.11, 0.640), (0.11, 0.640), (0.31, 0.595), (0.47, 0.52)]
+
+def build(c):
+    tier, m = c['tier'], Crate(c['id'])
+    m.body()
+    m.block((0, 0.285, 0), (1.08, 0.05, 1.08), 'iron', 0.008, hidden=((1, 1), (1, -1)))      # the rim hiding the joint
+    m.lid(LID_LINE, 0.56, 0.30)
+    # The corners. Everybody's are iron; from Rare they run the whole height.
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            spans = [(-0.525, 0.262)] if tier >= 2 else [(-0.525, -0.345), (0.10, 0.262)]
+            for y0, y1 in spans:
+                m.block((sx * 0.465, (y0 + y1) / 2, sz * 0.465), (0.125, y1 - y0, 0.125), 'iron', 0.018)
+                for y in ((-0.44, -0.13, 0.18) if tier >= 2 else ((y0 + y1) / 2,)):
+                    m.rivet((sx * 0.5275, y, sz * 0.47), 0, sx, 'latch'); m.rivet((sx * 0.47, y, sz * 0.5275), 2, sz, 'latch')
+            top = 0.555 if tier >= 3 else 0.53
+            m.block((sx * 0.52, (0.292 + top) / 2, sz * 0.52), (0.14, top - 0.292, 0.14), 'iron', 0.02)
+    # The bands over the lid, down its two faces.
+    over = [(-0.56, 0.315)] + LID_LINE + [(0.56, 0.315)]
+    for x in (-0.28, 0.28):
+        wide = 0.075 if tier == 0 else 0.11
+        m.band(over, x, wide, 0.0175, 'iron' if tier == 0 else 'strap', () if tier >= 4 else [(z, y + 0.0165) for z, y in ((-0.44, 0.494), (0.44, 0.494))])
+        if tier >= 1:
+            for sz in (-1, 1):
+                m.block((x, -0.125, sz * 0.508), (0.11, 0.79, 0.036), 'strap', 0.010, hidden=((2, -sz),))
+                for y in (-0.42, -0.12, 0.18): m.rivet((x, y, sz * 0.526), 2, sz, 'latch')
+    if tier >= 1:                                 # the belt, a little less proud than the straps it passes under
+        for side in (-1, 1):
+            m.block((0, -0.12, side * 0.505), (1.0, 0.11, 0.028), 'strap', 0.008, hidden=((2, -side),))
+            m.block((side * 0.505, -0.12, 0), (0.028, 0.11, 1.0), 'strap', 0.008, hidden=((0, -side),))
+    # The latch.
+    if tier >= 3:
+        m.block((0, 0.17, 0.552), (0.26, 0.26, 0.06), 'latch', 0.016, hidden=((2, -1),))
+        m.gem((0, 0.17, 0.5825), 2, 1, 0.085, 0.022)
+        for sz in (-1, 1): m.block((0, 0.5225, sz * 0.53), (1.14, 0.075, 0.08), 'latch', 0.016)
+        for sx in (-1, 1): m.block((sx * 0.53, 0.5225, 0), (0.08, 0.075, 0.98), 'latch', 0.016)
+    else:
+        m.block((0, 0.18, 0.552), (0.20, 0.24, 0.06), 'latch', 0.018, hidden=((2, -1),))
+        z, hole = 0.586, [(math.cos(math.pi * k / 4) * 0.028, 0.205 + math.sin(math.pi * k / 4) * 0.028) for k in range(8)]
+        q = [m.add((x, y, z), (0, 0, 1), m.dark()) for x, y in hole]
+        for k in range(1, 7): m.tri(q[0], q[k], q[k + 1])
+        m.quad([(-0.012, 0.20, z), (0.012, 0.20, z), (0.02, 0.125, z), (-0.02, 0.125, z)], (0, 0, 1), [m.dark()] * 4)
+    if tier >= 4:
+        m.lid(BARREL_LINE, 0.47, 0.48)
+        for x in (-0.28, 0.28): m.band(BARREL_LINE, x, 0.10, 0.0175, 'latch')
+        for sx in (-1, 1):                        # a handle on each side: two mounts and a bar
+            for z in (-0.15, 0.15): m.block((sx * 0.54, 0.05, z), (0.06, 0.09, 0.07), 'iron', 0.012)
+            m.block((sx * 0.568, 0.035, 0), (0.044, 0.05, 0.34), 'latch', 0.014)
+    if tier >= 5:
+        for px, pz in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0, -0.53), (0, 0.53), (-0.53, 0), (0.53, 0)):
+            m.block((px, 0.61, pz), (0.12, 0.18, 0.12), 'latch', 0.020)
+        m.block((0, 0.672, 0), (0.24, 0.036, 0.24), 'latch', 0.012)
+        m.gem((0, 0.69, 0), 1, 1, 0.10, 0.06)
+    return m
+
+def write(path, m):
+    """X is flipped here, and only here: glTF is right-handed, the engine left-handed."""
+    pos = [(-x, y, z) for x, y, z in m.p]; nor = [(-x, y, z) for x, y, z in (norm(n) for n in m.n)]
+    idx = [m.i[k + j] for k in range(0, len(m.i), 3) for j in (0, 2, 1)]
+    parts = [b''.join(struct.pack('<3f', *v) for v in pos), b''.join(struct.pack('<3f', *v) for v in nor),
+             b''.join(struct.pack('<2f', *v) for v in m.t), b''.join(struct.pack('<H', v) for v in idx)]
+    views, blob = [], b''
+    for k, data in enumerate(parts):
+        blob += b'\0' * (-len(blob) % 4)
+        views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(data), 'target': 34963 if k == 3 else 34962}); blob += data
+    blob += b'\0' * (-len(blob) % 4)
+    doc = {
+        'asset': {'version': '2.0', 'generator': 'build-crates.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}],
+        'nodes': [{'mesh': 0, 'name': 'crate'}],
+        'meshes': [{'name': 'crate', 'primitives': [{'attributes': {'POSITION': 0, 'NORMAL': 1, 'TEXCOORD_0': 2}, 'indices': 3, 'material': 0}]}],
+        'materials': [{'name': 'crate', 'emissiveFactor': [1, 1, 1], 'emissiveTexture': {'index': 2},
+                       'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 1}, 'metallicFactor': 1, 'roughnessFactor': 1}}],
+        'textures': [{'source': k, 'sampler': 0} for k in range(3)],
+        'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
+        'images': [{'uri': name} for name in PICTURES],
+        'accessors': [
+            {'bufferView': 0, 'componentType': 5126, 'count': len(pos), 'type': 'VEC3', 'min': [min(v[k] for v in pos) for k in range(3)], 'max': [max(v[k] for v in pos) for k in range(3)]},
+            {'bufferView': 1, 'componentType': 5126, 'count': len(pos), 'type': 'VEC3'},
+            {'bufferView': 2, 'componentType': 5126, 'count': len(pos), 'type': 'VEC2'},
+            {'bufferView': 3, 'componentType': 5123, 'count': len(idx), 'type': 'SCALAR'}],
+        'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]
+    }
+    j = json.dumps(doc, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob)))
+        f.write(struct.pack('<II', len(j), 0x4E4F534A)); f.write(j)
+        f.write(struct.pack('<II', len(blob), 0x004E4942)); f.write(blob)
+    return 28 + len(j) + len(blob)
+
+PICTURES = ('crate-atlas.png', 'crate-shine.png', 'crate-glow.png')
+
+def main(out=OUT):
+    side = CELL * GRID
+    atlas, glow, shine = (Image.new('RGB', (side, side)) for _ in range(3))
+    for c in CRATES:
+        at = (c['id'] % GRID * CELL, c['id'] // GRID * CELL)
+        for sheet, picture in zip((atlas, glow, shine), cell_of(c)): sheet.paste(picture, at)
+    # The light and the polish need less detail than the colour: a half and a quarter of its side.
+    for name, im in zip(PICTURES, (atlas, shine.resize((side // 4, side // 4), Image.BOX), glow.resize((side // 2, side // 2), Image.BOX))):
+        im.save(os.path.join(out, name), optimize=True)
+        print(f'{name}  {im.width}x{im.height}  {os.path.getsize(os.path.join(out, name)) / 1024:.0f} KB')
+    for c in CRATES:
+        m = build(c)
+        size = write(os.path.join(out, f"crate-{c['id']}.glb"), m)
+        top = max(p[1] for p in m.p); wide = max(abs(p[0]) for p in m.p); deep = max(abs(p[2]) for p in m.p)
         # The table the client reads must say what was built, or the belt's labels sit in the crown.
-        assert abs(max(ys) - TOP[c['tier']]) < 0.006, (c['id'], max(ys), TOP[c['tier']])
-        print(f"crate-{c['id']}.glb  {taille/1024:5.1f} Ko  {len(prim['idx'])//3:3d} triangles  "
-              f"x {min(xs):.2f}..{max(xs):.2f}  y {min(ys):.2f}..{max(ys):.2f}  z {min(zs):.2f}..{max(zs):.2f}")
-    ka = os.path.getsize(chemin_atlas) / 1024
-    print(f"\n{ATLAS}  {ka:.1f} Ko  {atlas.width}x{atlas.height}  {len(CRATES) * 5} tuiles")
-    print(f"{len(CRATES)} caisses: 1 objet rendu chacune au lieu de 6, et 1 texture pour les neuf.")
+        assert abs(top - TOP[c['tier']]) < 0.006, (c['id'], top, TOP[c['tier']])
+        assert wide < 0.595 and deep < 0.61, (c['id'], wide, deep)
+        print(f"crate-{c['id']}.glb  {size / 1024:.0f} KB  {len(m.i) // 3} triangles  top {top:.3f}  x {wide:.3f}  z {deep:.3f}")
 
 if __name__ == '__main__':
-    main()
+    main(*sys.argv[1:2])

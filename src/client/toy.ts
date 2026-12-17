@@ -1,6 +1,6 @@
 import { isMobile } from '@dcl/sdk/platform'
 import { Animator, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
-import { crate, mutation, rarityOf, mutationDe, crateImage, valueStep } from '../shared/loot-table'
+import { crate, mutation, rarityOf, mutationDe, valueStep } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { FESTIVE } from '../shared/festive'
 import { FLOOR_HEIGHT } from '../shared/schemas'
@@ -1009,10 +1009,10 @@ export function caisse(racine: Entity, crateId: number, chauffe = 0, avecHalo = 
   toyLight(racine, eclaire ? (theme ?? c.color) : null, 0.8 + c.tier * 0.6)
 
   /*
-    La chauffe repeint le modele entier, texture comprise. Un modificateur de noeud REMPLACE
-    le materiau: sans lui redonner l'atlas, la caisse virerait au blanc uni des le premier
-    coup. D'ou `crate-atlas.png`, le meme fichier que les neuf modeles citent. On ne repeint
-    qu'aux paliers, pas a chaque image.
+    Heating repaints the whole model, texture included. A node modifier REPLACES the material:
+    without handing the atlas back, the crate would turn plain white at the first blow. Hence
+    `CRATE_ATLAS`, the same picture all sixteen models cite. Repainted at the steps only, not on
+    every frame.
   */
   const chaud = Math.max(0, Math.min(8, Math.round(chauffe * 8)))
   if (k.chaud !== chaud) {
@@ -1039,10 +1039,12 @@ export function caisse(racine: Entity, crateId: number, chauffe = 0, avecHalo = 
   }
 }
 
-/** Chauffe la caisse montee: blanc croissant sur l'atlas, rendu au modele et pas au support. */
+/** The picture every crate model cites (tools/model/build-crates.py). */
+const CRATE_ATLAS = `${TOY_DIR}crate-atlas.png`
+
+/** Heats the mounted crate: a growing ember over its own colours, on the model and not on its stand-in. */
 function heatCrate(racine: Entity, chauffe: number): void {
   const m = montages.get(racine)
-  const crateId = caisses.get(racine)?.crateId ?? 0
   if (m === undefined) return
   if (chauffe <= 0) { GltfNodeModifiers.deleteFrom(m.modele); return }
   GltfNodeModifiers.createOrReplace(m.modele, {
@@ -1052,7 +1054,7 @@ function heatCrate(racine: Entity, chauffe: number): void {
         material: {
           $case: 'pbr',
           pbr: {
-            texture: Material.Texture.Common({ src: `${TOY_DIR}${crateImage(crateId)}` }),
+            texture: Material.Texture.Common({ src: CRATE_ATLAS }),
             albedoColor: Color4.White(),
             /*
               La chauffe est ORANGE, jamais blanche.
