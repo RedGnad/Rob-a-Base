@@ -591,8 +591,7 @@ async function worldReset(): Promise<Set<string>> {
     const pose = await Storage.set(RESET_KEY, WORLD_RESET_MARK)
     log(`remise a zero ${WORLD_RESET_MARK}: marqueur pose (${pose}), lu avant "${fait ?? 'aucun'}"`)
 
-    const res = await Storage.getValues({ prefix: 'base:' })
-    for (const e of res.data) {
+    for (const e of await storedBases()) {
       const a = e.key.slice('base:'.length)
       if (a.length > 0) { efface.add(a); beingErased.add(a) }
     }
@@ -652,12 +651,31 @@ async function worldReset(): Promise<Set<string>> {
 let pret = false
 export function plotsPrets(): boolean { return pret }
 
+/**
+  Every stored base, read page by page.
+
+  The storage service answers a listing one page at a time, 100 entries at most, in key order
+  (decentraland/world-storage-service with @dcl/http-commons, read 17 Dec 2026). A base's key is its
+  owner's address, so reading one page left out every owner late in that order, however recently they
+  had played: 84 bases of 184 on that day, and their absent owners' bases never stood on the street.
+*/
+const STORAGE_PAGE = 100
+async function storedBases(): Promise<Array<{ key: string; value: unknown }>> {
+  const all: Array<{ key: string; value: unknown }> = []
+  for (;;) {
+    const page = await Storage.getValues({ prefix: 'base:', limit: STORAGE_PAGE, offset: all.length })
+    all.push(...page.data)
+    // A failed read answers an empty page (SDK, `getValues`): what was read before it still stands.
+    if (page.data.length === 0 || all.length >= page.pagination.total) return all
+  }
+}
+
 async function loadBases(): Promise<void> {
   const efface = await worldReset()
   try {
-    const res = await Storage.getValues({ prefix: 'base:' })
+    const stored = await storedBases()
     let restoreBudget = DECOR_COST
-    const loaded = res.data
+    const loaded = stored
       .map(({ key, value }) => baseDepuisBlob(key, value))
       // One unreadable record skips itself, it does not take the whole street down with it.
       .filter((l): l is BaseBlob => l !== null)
@@ -739,7 +757,7 @@ async function loadBases(): Promise<void> {
       raise(l, spot.x, spot.z)
       log(`${who} comes back at ${spot.x},${spot.z}: the recorded ${l.x},${l.z} ${onStreet(l.z) ? 'is on the street' : 'was taken'}`)
     }
-    log(`${raised} of ${res.pagination.total} bases restored`)
+    log(`${raised} of ${stored.length} bases restored`)
     // The one-off pass over what just came back (see EMPTY_FOLD_MARK); the standing rule runs every minute.
     const marque = readMarker(await Storage.get<string>(EMPTY_FOLD_KEY))
     if (marque !== EMPTY_FOLD_MARK) {
