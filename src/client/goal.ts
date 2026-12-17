@@ -4,6 +4,7 @@ import { rarity, formatIncome, itemIncome } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { theftView, myClientAddress } from './theft'
 import { tutoView } from './tutorial'
+import { TUTORIAL_STEPS } from '../shared/tutorial'
 
 /*
   THE NEXT GOAL, named in one place (V1 scope, founder, 1 Dec 2026).
@@ -61,6 +62,12 @@ export function topEarners(n: number): Earner[] {
   }
   return earners.slice(0, n)
 }
+/** The next storey, when no prestige stands before it. */
+function floorGoal(floors: number): Goal | null {
+  if (floors >= MAX_FLOORS || theftView.floorPrice <= 0 || theftView.prestige < theftView.floorNeedsPrestige) return null
+  const have = theftView.coins, need = theftView.floorPrice
+  return { kind: 'floor', title: `FLOOR ${floors + 1}`, have, need, ready: have >= need, missing: '' }
+}
 export function nextGoal(): Goal | null {
   if (!theftView.walletRecu || !theftView.basePosee) return null
   const base = myBase()
@@ -71,10 +78,8 @@ export function nextGoal(): Goal | null {
     const need = prixParCharge(base.pieces === 0 ? 0 : theftView.income / base.pieces, 0) * tier.charges
     return { kind: 'guard', title: `ARM A ${tier.name}`, have, need, ready: have >= need, missing: '' }
   }
-  if (base.floors < MAX_FLOORS && theftView.floorPrice > 0 && theftView.prestige >= theftView.floorNeedsPrestige) {
-    const need = theftView.floorPrice
-    return { kind: 'floor', title: `FLOOR ${base.floors + 1}`, have, need, ready: have >= need, missing: '' }
-  }
+  const storey = floorGoal(base.floors)
+  if (storey !== null) return storey
   if (theftView.nextPrestige <= 0) return null
   const need = theftView.nextPrestige
   const rare = theftView.bestRarity >= theftView.minRarity
@@ -89,6 +94,11 @@ export function nextGoal(): Goal | null {
   On the HUD the goal takes the step chip's own place, and only when it is the question: the
   tutorial is over, and either the shelves are full, so nothing else can grow, or it can be
   bought now. The chip and the goal are never up together, so the column is never taller.
+
+  One goal does not wait for the tutorial (founder, 17 Dec 2026): the second storey, from the steal
+  step on, as soon as it can be bought. On 16 Dec a newcomer stood on that step for seven minutes
+  with up to 5.7 million coins, left with one storey, and the game had never named the next one.
+  The step, its beacon and its arrow give way (ui.tsx, guidage.ts) and come back once it is bought.
 */
 export function hudGoal(): Goal | null {
   const now = Date.now()
@@ -100,10 +110,18 @@ const CACHE_MS = 250
 let cachedAt = 0
 let cached: Goal | null = null
 function computeHudGoal(): Goal | null {
-  if (tutoView.etape < tutoView.total) return null
+  if (tutoView.etape < tutoView.total) return earlyStorey()
   const goal = nextGoal()
   if (goal === null) return null
   return goal.ready || goal.kind === 'guard' || myBase()?.full === true ? goal : null
+}
+
+const EARLY_FROM = TUTORIAL_STEPS.indexOf('steal')
+function earlyStorey(): Goal | null {
+  if (!tutoView.known || tutoView.etape < EARLY_FROM || !theftView.walletRecu || !theftView.basePosee) return null
+  if (myBase()?.floors !== 1) return null
+  const goal = floorGoal(1)
+  return goal !== null && goal.ready ? goal : null
 }
 
 /** One line: the title, then how far, or what is missing, or that it can be bought. */

@@ -12,6 +12,7 @@ import { carryView } from './carry'
 import { fuserFront } from './fusion'
 import { fuserInvites } from './fusion-ui'
 import { fuseStepGuiding } from './step-card'
+import { hudGoal } from './goal'
 
 /**
  * The step beacon: where to go, said without a word.
@@ -79,6 +80,8 @@ function cible(): Vector3 | null {
     const again = theftView.fusedOnce && carryView.code < 0 && fuserInvites()
     return fuserCalls() || again ? fuserFront() : null
   }
+  // The second storey can be bought: the corner says so in the step's place, and nothing points elsewhere.
+  if (hudGoal() !== null) return null
   if (placingFirstBase()) {
     /*
       The first base is a WHERE: the square the hammer builds on, which is where the player
@@ -211,7 +214,7 @@ function setupHeadArrow(): void {
       (founder, 20 Nov 2026), and the Lock step, which starts in a neighbour's base. Shown
       whichever way the camera looks: for an hour it hid while the belt was on screen, and the founder, facing the belt, looked for it and found nothing.
     */
-    const step = currentStep()
+    const step = hudGoal() !== null ? null : currentStep()
     const placing = placingFirstBase() && slotView.active && slotView.auto && !slotView.valid
     const calling = fuserCalls()
     // Still looking for the first square, on a free one for an instant: the hold below decides.

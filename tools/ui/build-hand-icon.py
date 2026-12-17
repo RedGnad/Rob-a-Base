@@ -38,7 +38,7 @@ TIP = (116.0, 21.0)        # on the icon's 256 grid: the pad of the index finger
 
 
 def tokens(d):
-    return re.findall(r'[MmLlHhVvCcSsAaZz]|-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE]-?\d+)?', d)
+    return re.findall(r'[MmLlHhVvCcAaZz]|-?(?:\d+\.\d*|\.\d+|\d+)(?:[eE]-?\d+)?', d)
 
 
 def arc(x1, y1, rx, ry, phi, large, sweep, x2, y2):
@@ -82,7 +82,6 @@ def contours(d):
     tk = tokens(d)
     i, cmd = 0, None
     x = y = sx = sy = 0.0
-    bx = by = None             # the last curve's second handle, which S mirrors
     out, cur = [], []
 
     def num():
@@ -123,20 +122,16 @@ def contours(d):
             v = num()
             y = y + v if rel else v
             cur.append((x, y))
-        elif C in 'CS':
-            p = [num() for _ in range(6 if C == 'C' else 4)]
+        elif C == 'C':
+            p = [num() for _ in range(6)]
             if rel:
-                p = [v + (x if k % 2 == 0 else y) for k, v in enumerate(p)]
-            if C == 'S':
-                p = [x if bx is None else 2 * x - bx, y if by is None else 2 * y - by] + p
+                p = [p[k] + (x if k % 2 == 0 else y) for k in range(6)]
             x0, y0 = x, y
             for k in range(1, 17):
                 t = k / 16
                 a, b, c3, d3 = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3
                 cur.append((a * x0 + b * p[0] + c3 * p[2] + d3 * p[4], a * y0 + b * p[1] + c3 * p[3] + d3 * p[5]))
             x, y = p[4], p[5]
-            bx, by = p[2], p[3]
-            continue
         elif C == 'A':
             rx, ry, phi, large, sweep, nx, ny = (num() for _ in range(7))
             if rel:
@@ -145,7 +140,6 @@ def contours(d):
             x, y = nx, ny
         else:
             raise ValueError('unsupported path command ' + cmd)
-        bx = by = None
     if cur:
         out.append(cur)
     return out

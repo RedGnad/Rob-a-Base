@@ -640,8 +640,9 @@ const keptOutside = new Map<string, boolean>()
   a piece and no sentry. The choice is kept until another base is nearer by a margin, so the beacon
   does not hop between two neighbours while the player runs.
 
-  With no such base the nearest open one is the answer: a gift placed there completes the step too,
-  and the button's GUARDED plate keeps the theft honest.
+  With no such base the nearest open one is the answer: a gift placed there completes the step too.
+  A red GUARDED plate on the button was tried and turned down the same day (founder, 17 Dec 2026:
+  with many bases standing, some of them unguarded, the guide is enough).
 */
 const RAID_SWITCH_M = 8
 let raidTarget = ''
@@ -2254,11 +2255,9 @@ export function setupPlots(): void {
         : 'Steal'
       for (let k = 0; k < v.items.length; k++) {
         const code = p.items[k]
-        // The cursor's own words carry the same warning as the button's plate (ui-kit.tsx, `WarningPlate`).
-        const guarded = !mine && (p.sentryFloors[Math.floor(k / SLOTS_PER_FLOOR)] ?? 0) > 0
         const label = code === undefined || code === VIDE
           ? verb
-          : `${guarded ? 'GUARDED · ' : ''}${verb} ${nomDuCode(code)} · ${formatIncome(itemIncome(code, INCOME_UI))}/s`
+          : `${verb} ${nomDuCode(code)} · ${formatIncome(itemIncome(code, INCOME_UI))}/s`
         PointerEvents.createOrReplace(v.items[k], {
           pointerEvents: [
             { eventType: PointerEventType.PET_DOWN, eventInfo: { showFeedback: false, button: InputAction.IA_POINTER, hoverText: label } }
@@ -2460,7 +2459,7 @@ function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: 
     ownerId: base.p.ownerId, owner: base.p.ownerName, newcomer: base.p.newcomer && !mine,
     full: occupe(base.p.items) >= base.p.floors * SLOTS_PER_FLOOR, code: base.p.items[choisi], k: choisi,
     mine,
-    // A sentry on this storey fires within the second: the button says so before the press.
+    // A sentry on this storey fires within the second: the tutorial's hand does not invite there.
     guarded: !mine && (base.p.sentryFloors[Math.floor(choisi / SLOTS_PER_FLOOR)] ?? 0) > 0,
     nom: nomDuCode(base.p.items[choisi])
   }

@@ -363,7 +363,7 @@ type ChipStep = { verb: string; titre: string; aide: string; count: string }
 const FUSE_CHIP: ChipStep = { verb: 'fuse', titre: 'Fuse 3 of a kind', aide: '', count: '' }
 function chipStep(): ChipStep | null {
   if (tutoView.etape < tutoView.total) {
-    if (placingFirstBase()) return null
+    if (placingFirstBase() || hudGoal() !== null) return null
     const s = STEP_TEXTS[tutoView.etape]
     if (s === undefined) return null
     return { verb: s.verb, titre: s.titre, aide: stepHintDue() ? s.aide : '', count: `${tutoView.etape + 1}/${tutoView.total}` }
@@ -390,7 +390,7 @@ const stepHintLines = (): number => {
 const stepChipH = (): number => { const n = stepHintLines(); return n === 0 ? COIN_H[0] : 100 + (n - 1) * 30 }
 /** The goal's chip: one caption line over its bar, the free-box chip's own anatomy. */
 const GOAL_CHIP_H = 52
-/** The column's first row: the tutorial step, or the next goal once the tutorial is over. Never both. */
+/** The column's first row: the tutorial step or the next goal, never both (`chipStep` gives way to the goal). */
 const firstChipH = (): number => chipStep() !== null ? stepChipH() : GOAL_CHIP_H
 /** One feed row. Caption is 21, and 26 leaves the descenders somewhere to go. */
 const COIN_GAP = STACK_GAP
@@ -898,7 +898,7 @@ const PRECHAUFFE = [
   // while a panel is drawing arrives a beat late, and the player sees an empty square where
   // the crate should be (owner, 1 Sep). Anything the interface can show has to be listed
   // here the moment it is created, which is the whole job of this list.
-  'ui-crate', 'ui-floor', 'ui-shield', 'icon-sentry', 'ui-prestige', 'ui-luck', 'ui-close', 'ui-sound', 'ui-mute', 'vignette',
+  'ui-crate', 'ui-floor', 'ui-shield', 'ui-prestige', 'ui-luck', 'ui-close', 'ui-sound', 'ui-mute', 'vignette',
   'ui-gear-0', 'ui-gear-1', 'ui-gear-2', 'ui-gear-3', 'ui-gear-4', 'ui-gear-5', 'ui-gear-6', 'ui-gear-7',
   'burst',
   // The pad's own discs, which the verb list does not cover: they are named directly rather
@@ -1076,7 +1076,6 @@ const PadControls = () => {
           presseePar={tirDesktop}
           frames={!combatView.aiming && peutConstruireIci(a) ? posesDe(a.icon) : undefined}
           pulse={!combatView.aiming && attendu(a.id) && peutConstruireIci(a) && a.guarded !== true}
-          warning={!combatView.aiming && a.guarded === true ? 'GUARDED' : undefined}
           bump={a.id === 'ouvrir-caisse' ? Math.max(claimLandingBump(), arrivalBump()) : 1}
           periodMs={cadenceDe(a.id)} touche={touche('E')}
           amount={combatView.aiming ? undefined : a.amount} />
@@ -2469,7 +2468,8 @@ const uiComponent = () => {
 
 
     {/*
-      The next goal, in the step chip's own place once the tutorial is over (client/goal.ts).
+      The next goal, in the step chip's own place: once the tutorial is over, or during its last two
+      steps when the second storey can be bought (client/goal.ts).
 
       Up only when it is the question: the shelves are full, or it can be bought now. A press
       opens the shop, where it is bought, and the border says it takes one: the rush chip's own

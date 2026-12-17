@@ -301,8 +301,6 @@ export const Pouce = (props: {
    * looking away from the thumb.
    */
   amount?: string
-  /** A word of warning on the same edge, on a red plate with the sentry's cannon: what the press will meet. */
-  warning?: string
 }) => {
   const d = props.taille
   const cle = `pouce|${props.icone}`
@@ -429,7 +427,6 @@ export const Pouce = (props: {
         ))
       )}
       {props.amount !== undefined && <AmountPlate value={props.amount} disc={d} />}
-      {props.warning !== undefined && <WarningPlate value={props.warning} disc={d} />}
       {props.touche !== undefined && (
         <UiEntity
           uiTransform={{
@@ -487,43 +484,6 @@ const AmountPlate = (props: { value: string; disc: number }) => {
       uiBackground={{ color: C.plate }}
     >
       <Glyphs value={props.value} size={size} role="money" align="center" box={w} top={Math.round((h - size) / 2)} shadow />
-    </UiEntity>
-  )
-}
-
-/*
-  The plate that warns, where the other one counts: same edge, same height, red instead of dark.
-
-  A storey with a sentry shoots a thief within the second, and nothing on the button said so: 21
-  thefts stopped for 6 that went through on the evening of 16 Dec 2026. The cannon is the picture of
-  what stands on the storey, the word says it to whoever has not met one yet. Red is the value this
-  interface keeps for refusing (`CloseBtn`). The disc stays lit: the theft is allowed, and whoever
-  brings friends to empty the battery presses it knowingly.
-*/
-const WARNING = Color4.fromHexString('#d42a45ff')
-const WarningPlate = (props: { value: string; disc: number }) => {
-  const h = Math.round(props.disc * 0.3)
-  const size = Math.round(h * 0.62)
-  const cannon = Math.round(h * 0.86)
-  const pad = Math.round(h * 0.32)
-  const gap = Math.round(h * 0.14)
-  const text = Math.round(glyphWidth(props.value, size))
-  const w = pad + cannon + gap + text + pad
-  return (
-    <UiEntity
-      uiTransform={{
-        width: w, height: h, positionType: 'absolute',
-        position: { top: -Math.round(h * 0.55), left: Math.round((props.disc - w) / 2) },
-        borderRadius: Math.round(h / 2)
-      }}
-      uiBackground={{ color: WARNING }}
-    >
-      <UiEntity
-        uiTransform={{ width: cannon, height: cannon, positionType: 'absolute', position: { left: pad, top: Math.round((h - cannon) / 2) } }}
-        uiBackground={{ texture: { src: 'assets/ui/icon-sentry.png' }, textureMode: 'stretch' }} />
-      <UiEntity uiTransform={{ width: text, height: h, positionType: 'absolute', position: { left: pad + cannon + gap, top: 0 } }}>
-        <Glyphs value={props.value} size={size} role="name" align="left" top={Math.round((h - size) / 2)} shadow />
-      </UiEntity>
     </UiEntity>
   )
 }
