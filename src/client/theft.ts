@@ -328,8 +328,11 @@ export function setupTheft(): void {
     */
     // The sum floats off the counter; the toast says what happened and what to do next.
     // `lockSec` is how long this base stays closed to you alone (server/theft.ts), not a seal.
-    alerter(`DEFENDED  ·  closed to you ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
-    if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS`, '#ff6b6b', TOAST.warning)
+    // One line carries both when coins were lost: the stack shows two lines and the first is
+    // "STEAL FAILED", so a separate line for the duration was pushed off screen (founder,
+    // 18 Dec 2026: "YOU LOST 960 COINS · closed 60s : ok").
+    if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS  ·  closed ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
+    else alerter(`DEFENDED  ·  closed to you ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
   })
   room.onMessage('sentryTriggered', (d) => {
     // Facts about your own base, kept behind a screen: a thief stopped stays stopped, and
