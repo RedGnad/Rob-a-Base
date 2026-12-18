@@ -318,8 +318,8 @@ export function setupTheft(): void {
     flashDamage()
     floatAmount(d.lost, true)
     playHurt()
-    // The coins are on the floor at your feet, not in their pocket: worth saying, because it
-    // is the difference between a punishment and a scramble you can still win.
+    // The second line names the sum (founder, 18 Dec 2026: "il faudrait plutot dire you lost x
+    // coins"). Until then it read "YOUR COINS ARE ON THE FLOOR", to say they could still be picked up.
     /*
       The loss comes first, because it is the fact the player did not expect. The tester lost
       coins to a turret and read a sign about a frozen thief and a sealed base: the third line,
@@ -329,7 +329,7 @@ export function setupTheft(): void {
     // The sum floats off the counter; the toast says what happened and what to do next.
     // `lockSec` is how long this base stays closed to you alone (server/theft.ts), not a seal.
     alerter(`DEFENDED  ·  closed to you ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
-    if (d.lost > 0) alerter('YOUR COINS ARE ON THE FLOOR', '#ff6b6b', TOAST.warning)
+    if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS`, '#ff6b6b', TOAST.warning)
   })
   room.onMessage('sentryTriggered', (d) => {
     // Facts about your own base, kept behind a screen: a thief stopped stays stopped, and

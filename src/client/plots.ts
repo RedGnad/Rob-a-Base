@@ -88,7 +88,7 @@ import { clicMonde } from './monde'
 import { pickUp } from './carry'
 import { HUE, TOAST, lisible } from './theme'
 import { isMobile } from '@dcl/sdk/platform'
-import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DECOR_TRIANGLES } from '../shared/far-blocks'
+import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES } from '../shared/far-blocks'
 
 type Floor = {
   /** Ce qui est dessine: quatre maillages fusionnes, un materiau chacun. */
@@ -279,6 +279,13 @@ function collisionneur(x: number, y: number, z: number, sx: number, sy: number, 
 // The base you can rob from where you stand, and yours: full whatever the budget. It was 24 m,
 // which on the free grid could force five or six full bases at once, more than the budget holds.
 const LOD_TOUJOURS_PRES = STEAL_RANGE + 4
+/*
+  Measured from the WALLS, not from the centre (18 Dec 2026). A base is a square: a player a
+  metre off its corner stands 13 m from its centre, outside a circle of that radius, and saw the
+  far drawing at arm's length (founder, 18 Dec, two screenshots a step apart). Same reach on a
+  face as before, 6 m; at a corner 6 m where it was 3.
+*/
+const LOD_REACH = LOD_TOUJOURS_PRES - BASE_SIDE / 2
 /** A base already drawn in full keeps it while the budget is short by less than this: no flapping. */
 const LOD_SLACK = 12
 /** Une base deja complete compte comme un peu plus proche: sans ca elle clignoterait au seuil. */
@@ -1477,6 +1484,7 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
   for (let k = 0; k < SLOTS_PER_FLOOR; k++) items.push(createPedestal(racine, k))
   parentCourant = null
   const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, blocks: [], blocksFor: loin ? 'unbuilt' : '', blocksLive: true, blocksMods: mods, blocksLeaving: [], leavingSince: 0, blocksHidden: [], vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, racine, lockSeen: -1 }
+  shieldModels(v)
   if (!loin) garnirBase(v)
   return v
 }
@@ -1507,11 +1515,23 @@ function garnirBase(v: View): void {
   // `depouillerBase` never removed this component, so the second dressing of a view that had
   // gone far threw "GltfContainer for N already exists" on every tick and froze the scene
   // (owner, 11 Sep, after moving his base; see memo 598).
-  GltfContainer.createOrReplace(v.door, { src: 'assets/Models/shield.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-  GltfContainer.createOrReplace(v.glass, { src: 'assets/Models/shield-glass.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  shieldModels(v)
   // A new dressing draws its walls again from the next shield pass, colliders included.
   v.vuBouclier = ''
   TextShape.createOrReplace(v.gain, { text: '', fontSize: 4.4, textColor: VERT, ...LISIBLE_3D })
+}
+
+/*
+  The two walls of a protected base belong to EVERY level (18 Dec 2026). They were loaded by the
+  full dressing alone, so a base that had never been near showed no seal from the street, and
+  the red glass appeared as the player walked up (founder, 18 Dec: "j'ai aussi vu clipper le
+  bouclier rouge une fois en m'approchant de maniere peu agreable"). Two shared files, 20
+  triangles each, at scale zero while the base is open. Created once and never replaced: setting
+  the same model again on a base that comes back near reloaded it under the eye.
+*/
+function shieldModels(v: View): void {
+  if (!GltfContainer.has(v.door)) GltfContainer.create(v.door, { src: 'assets/Models/shield.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+  if (!GltfContainer.has(v.glass)) GltfContainer.create(v.glass, { src: 'assets/Models/shield-glass.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
 }
 
 function depouillerBase(v: View): void {
@@ -2012,6 +2032,8 @@ export function setupPlots(): void {
     const moiAdr = myClientAddress()
 
     const distances = new Map<number, number>()
+    const reach = new Map<number, number>()
+    const triangleBudget = isMobile() ? TRIANGLE_BUDGET : DESKTOP_TRIANGLE_BUDGET
     const rangs: Array<{ id: number; rang: number; pres: Cost; loin: Cost; garde: boolean }> = []
     // Every baked piece file on the field costs its material once, near or far; so does every
     // pad colour (a pad and its pool: two), plus the plain pad.
@@ -2025,6 +2047,8 @@ export function setupPlots(): void {
       const t = Transform.get(ent)
       const d = moiT === null ? 0 : Math.hypot(moiT.position.x - t.position.x, moiT.position.z - t.position.z)
       distances.set(id, d)
+      const toWalls = moiT === null ? 0 : wallDistance(moiT.position.x - t.position.x, moiT.position.z - t.position.z, BASE_SIDE)
+      reach.set(id, toWalls)
       for (const it of p.items) if (it !== VIDE) {
         variantes.add(rarityOf(it) * 100 + mutationDe(it))
         const g = rarity(rarityOf(it)).glow
@@ -2040,7 +2064,7 @@ export function setupPlots(): void {
       rangs.push({
         id,
         // Forced full (yours, or within reach) ranks first, so it is billed before anything else.
-        rang: sienne || d <= LOD_TOUJOURS_PRES ? -1 : dejaPres ? d * LOD_FIDELITE : d,
+        rang: sienne || toWalls <= LOD_REACH ? -1 : dejaPres ? d * LOD_FIDELITE : d,
         pres: baseCost(p, true),
         loin: baseCost(p, false),
         garde: dejaPres
@@ -2065,7 +2089,7 @@ export function setupPlots(): void {
       const dm = r.pres.mats - r.loin.mats
       const dd = r.pres.draws - r.loin.draws
       const dt = r.pres.tris - r.loin.tris
-      if (r.rang < 0 || (mats + dm <= MATERIAL_BUDGET + (r.garde ? LOD_SLACK : 0) && draws + dd <= DRAW_BUDGET && tris + dt <= TRIANGLE_BUDGET)) {
+      if (r.rang < 0 || (mats + dm <= MATERIAL_BUDGET + (r.garde ? LOD_SLACK : 0) && draws + dd <= DRAW_BUDGET && tris + dt <= triangleBudget)) {
         mats += dm
         draws += dd
         tris += dt
@@ -2085,7 +2109,7 @@ export function setupPlots(): void {
         complete garde un rang de tolerance avant d'etre degradee: sans lui, faire un pas en
         avant et un pas en arriere reconstruirait un batiment entier deux fois.
       */
-      const veutLoin = !monBaseLod && dist > LOD_TOUJOURS_PRES && !complets.has(id)
+      const veutLoin = !monBaseLod && (reach.get(id) ?? 0) > LOD_REACH && !complets.has(id)
       if (v !== undefined && v.loin !== veutLoin) retailler(v, veutLoin, modelesDe(p))
       if (!v) {
         v = createView(t.position.x, t.position.z, modelesDe(p), accentPour(p), veutLoin)

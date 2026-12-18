@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { farBlocks, farPlan, farStoreyDraws, singleStoreyDraws, farBaseDraws, signDraws, FAR_BLOCK_SIZES, STREET_FAR_DRAWS, STOREY_TRIANGLES, FAR_STOREY_TRIANGLES, GROUND_EXTRA_TRIANGLES, PIECE_TRIANGLES, farBaseTriangles, nearExtraTriangles, STREET_FAR_TRIANGLES, TRIANGLE_BUDGET, DECOR_TRIANGLES, NEAR_RESERVE_TRIANGLES, SENTRY_TRIANGLES, PAD_TRIANGLES, POOL_TRIANGLES, PODIUM_STEP_TRIANGLES, LIFT_STOREY_TRIANGLES, GATE_TRIANGLES } from '../../src/shared/far-blocks.ts'
+import { farBlocks, farPlan, farStoreyDraws, singleStoreyDraws, farBaseDraws, signDraws, FAR_BLOCK_SIZES, STREET_FAR_DRAWS, STOREY_TRIANGLES, FAR_STOREY_TRIANGLES, GROUND_EXTRA_TRIANGLES, PIECE_TRIANGLES, farBaseTriangles, nearExtraTriangles, STREET_FAR_TRIANGLES, TRIANGLE_BUDGET, DECOR_TRIANGLES, NEAR_RESERVE_TRIANGLES, SENTRY_TRIANGLES, PAD_TRIANGLES, POOL_TRIANGLES, PODIUM_STEP_TRIANGLES, LIFT_STOREY_TRIANGLES, GATE_TRIANGLES, wallDistance, DESKTOP_TRIANGLE_BUDGET } from '../../src/shared/far-blocks.ts'
 
 const schemas = readFileSync(new URL('../../src/shared/schemas.ts', import.meta.url), 'utf8')
 const MAX_FLOORS = Number(/export const MAX_FLOORS = (\d+)/.exec(schemas)![1])
@@ -126,4 +126,22 @@ test('a full tower of Secrets fits the street several times, and the street stay
   assert.ok(full <= NEAR_RESERVE_TRIANGLES + (1_000_000 - TRIANGLE_BUDGET), `a full tower adds ${full}`)
   // A street full to the server's ceiling leaves the client that much to spend on detail.
   assert.ok(TRIANGLE_BUDGET - DECOR_TRIANGLES - STREET_FAR_TRIANGLES >= 150_000)
+})
+
+test('reach is measured from the walls: a player a metre off a corner is as close as one a metre off a face', () => {
+  const side = 14
+  assert.equal(wallDistance(0, 0, side), 0)
+  assert.equal(wallDistance(6.9, -6.9, side), 0)
+  assert.equal(wallDistance(8, 0, side), 1)
+  assert.equal(wallDistance(0, -13, side), 6)
+  assert.ok(Math.abs(wallDistance(8, 8, side) - Math.SQRT2) < 1e-9)
+  // The founder's spot of 18 Dec: 13.5 m from the centre on the diagonal, outside the old circle of 13, 2.6 m from the corner.
+  assert.ok(Math.hypot(9.55, 9.55) > 13 && wallDistance(9.55, 9.55, side) < 6)
+})
+
+test('a computer may hold more than a phone, and less than the Explorer\'s own figure for the scene', () => {
+  assert.ok(DESKTOP_TRIANGLE_BUDGET > TRIANGLE_BUDGET && DESKTOP_TRIANGLE_BUDGET < 1_440_000)
+  // On a street full to the server's ceiling, a computer still affords two full towers in detail.
+  const full = nearExtraTriangles(MAX_FLOORS, MAX_FLOORS, MAX_FLOORS * 6, MAX_FLOORS * 6, MAX_FLOORS * 6 * 4)
+  assert.ok(DESKTOP_TRIANGLE_BUDGET - DECOR_TRIANGLES - STREET_FAR_TRIANGLES >= 2 * full)
 })

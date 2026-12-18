@@ -141,8 +141,17 @@ export function nearExtraTriangles(floors: number, armedFloors: number, pieces: 
 }
 
 export const TRIANGLE_WARNING = 1_000_000
-/** What the client lets the scene hold: the phone's warning less five per cent, for what this count does not see. */
+/** What the client lets the scene hold on a phone: the phone's warning less five per cent, for what this count does not see. */
 export const TRIANGLE_BUDGET = 950_000
+/*
+  On a computer the Explorer's own figure for this scene is 1,440,000 triangles (10,000 a parcel,
+  144 parcels, read in `get_scene_content_stats`), and it only advises. The phone's 950,000 was
+  applied to every client for three hours on 18 Dec 2026 and starved the nearest base: the
+  street held 461,850 far triangles (census of 03:06 UTC, 21 bases), the founder's own base took
+  its share, and a twelve storey tower armed on every storey stayed in its far drawing until
+  he stood against its wall ("je suis pres et la base s'affiche mal et un pas plus tard y'a tout").
+*/
+export const DESKTOP_TRIANGLE_BUDGET = 1_300_000
 /** The plaza, belt, ramparts and trees, measured 18 Dec 2026 with one small base standing. */
 export const DECOR_TRIANGLES = 336_537
 /**
@@ -153,3 +162,11 @@ export const DECOR_TRIANGLES = 336_537
 export const NEAR_RESERVE_TRIANGLES = 200_000
 /** What every base on the street may hold together, rounded down to the thousand. */
 export const STREET_FAR_TRIANGLES = Math.floor((TRIANGLE_WARNING - DECOR_TRIANGLES - NEAR_RESERVE_TRIANGLES) / 1000) * 1000
+
+/**
+ * How far a point stands from the walls of a square base, 0 inside it. `dx, dz` from the base's
+ * centre, `side` its width. Bases are square to the axes: `baseFacing` only turns them by half turns.
+ */
+export function wallDistance(dx: number, dz: number, side: number): number {
+  return Math.hypot(Math.max(0, Math.abs(dx) - side / 2), Math.max(0, Math.abs(dz) - side / 2))
+}
