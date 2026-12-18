@@ -1,0 +1,155 @@
+/**
+ * How a base is drawn from far away, and what that costs, in one place for the client that
+ * draws it and the server that decides how many bases stand on the street.
+ *
+ * A far base drew four models per storey: shell, glass, accent, climb. The client cannot batch
+ * scene models, only meshes joined in the file draw as one (Decentraland's optimize-scene guide,
+ * "Repeated Models"), so `tools/model/build-far-blocks.py` joins the storey models into blocks of
+ * 2, 4 and 8 storeys. A height splits into those blocks from the ground up, largest first; what
+ * is left over (one storey at most) is drawn alone.
+ *
+ * A far base also wears a lighter accent and climb (the far variant of `build-storey.js`): the
+ * same boxes at the same size under the same pictures, without the cuts of 1 to 5 cm. Those two
+ * exist alone as well (`-x1`), so the storey left over wears them too.
+ *
+ * Pure, no engine import: the tests load it as it is.
+ */
+
+/** The block heights that exist as files, largest first. */
+export const FAR_BLOCK_SIZES: readonly number[] = [8, 4, 2]
+
+export type FarBlock = { start: number; size: number }
+
+/** `count` storeys as blocks from the ground up. A size of 1 is a storey left to its own model. */
+export function farBlocks(count: number): FarBlock[] {
+  const out: FarBlock[] = []
+  let start = 0
+  let left = Math.max(0, Math.floor(count))
+  for (const size of FAR_BLOCK_SIZES) {
+    while (left >= size) { out.push({ start, size }); start += size; left -= size }
+  }
+  for (; left > 0; left--) out.push({ start: start++, size: 1 })
+  return out
+}
+
+/**
+ * The parts of a far base of `floors` storeys. Shell, glass and accent rise on every storey;
+ * the climbs stop one storey short, nothing rises off the roof.
+ */
+export function farPlan(floors: number): { structure: FarBlock[]; climbs: FarBlock[] } {
+  return { structure: farBlocks(floors), climbs: farBlocks(floors - 1) }
+}
+
+/** Draw calls of the storeys of a far base: three per structure part, one per climb part. */
+export function farStoreyDraws(floors: number): number {
+  const plan = farPlan(floors)
+  return 3 * plan.structure.length + plan.climbs.length
+}
+
+/** Draw calls of the same storeys drawn one by one, as a near base does and a far one did. */
+export function singleStoreyDraws(floors: number): number {
+  return 4 * Math.max(0, Math.floor(floors))
+}
+
+/** Plinth and lift: what a far base draws whatever its height (measured 5 Sep 2026). */
+export const FAR_BASE_FIXED_DRAWS = 2
+
+/**
+ * The sign on the facade: its plate, one model per letter, the prestige star and its digits.
+ * The server's estimate of what the client counts with `glyphCount3D`; a letter the sign's
+ * typeface lacks is counted here and not drawn there, which errs on the safe side.
+ */
+export function signDraws(ownerName: string, rebirths: number): number {
+  if (ownerName === '') return 0
+  const letters = ownerName.slice(0, 14).replace(/ /g, '').length
+  return 1 + letters + (rebirths > 0 ? 1 + String(rebirths + 1).length : 0)
+}
+
+/** Everything a far base draws: one call per part, per piece on its shelves, per sign model. */
+export function farBaseDraws(floors: number, pieces: number, sign: number): number {
+  return FAR_BASE_FIXED_DRAWS + farStoreyDraws(floors) + pieces + sign
+}
+
+/*
+  The street's budget, in draw calls, counted as if the whole field were on screen at once.
+
+  `DRAW_BUDGET` is the founder's choice of 19 Nov 2026 (see `src/client/plots.ts`); the phone
+  warns at 1,000 draw calls IN THE FRAME and refuses at 2,000, and a normal view shows about
+  56 % of the field. `DECOR_DRAWS` is the plaza, belt and convoys, measured at 126 on 5 Sep.
+
+  `NEAR_RESERVE_DRAWS` is what the street leaves for the full detail of the bases nearest the
+  player. Until 18 Dec 2026 the server counted "objects" (2 per base, 3 per storey, 279 in
+  all) and never the pieces or the sign; on the live street of that day (12 bases, about 85
+  storeys, 238 pieces) that rule let through about 710 far draw calls, so about 260 were left
+  for detail. The reserve keeps that margin; the storeys' share is an estimate from the old
+  budget being full, the server's census line now logs the real total at each start.
+*/
+export const DRAW_BUDGET = 1100
+export const DECOR_DRAWS = 130
+export const NEAR_RESERVE_DRAWS = 260
+/** What every base on the street may draw together when all of them are far. */
+export const STREET_FAR_DRAWS = DRAW_BUDGET - DECOR_DRAWS - NEAR_RESERVE_DRAWS
+
+/*
+  TRIANGLES, the limit the street reaches first since 17 Dec 2026.
+
+  The phone warns at 1,000,000 triangles in the scene and refuses to load it at 1,200,000
+  (Decentraland's optimize-scene guide, "Mobile Scene Limits"). The detail pass of 17 Dec took a
+  storey from 612 triangles to 2,912, and a street the draw budget alone would accept can now
+  pass a million. Joining storeys into blocks removes draw calls, not triangles, so a far base
+  wears the far variant of the accent and the climb: 1,082 triangles a storey. The full detail
+  is bought for the nearest bases, against `TRIANGLE_BUDGET`, by the client.
+
+  Measured in the Explorer on 18 Dec (`get_scene_content_stats`): 336,537 triangles for the
+  plaza with one single-storey base; 1.0 to 1.25 million with seventeen test bases of one to
+  twelve storeys. The model counts are read from the files and checked by the tests.
+*/
+/** One storey in full: shell 96, glass 60, accent 1,882, climb 874. */
+export const STOREY_TRIANGLES = 2912
+/** One storey far away: shell 96, glass 60, far accent 866, far climb 60. */
+export const FAR_STOREY_TRIANGLES = 1082
+/** What the ground storey's shell adds to an upper one's (260 against 96). */
+export const GROUND_EXTRA_TRIANGLES = 164
+/** A piece's bare model, by rarity (Common to Secret). */
+export const PIECE_TRIANGLES: readonly number[] = [660, 662, 1044, 960, 1176, 680, 1224]
+
+/** What a far base holds in triangles: its storeys and the bare models on its shelves. */
+export function farBaseTriangles(floors: number, rarities: readonly number[]): number {
+  let n = Math.max(1, Math.floor(floors)) * FAR_STOREY_TRIANGLES + GROUND_EXTRA_TRIANGLES
+  for (const r of rarities) n += PIECE_TRIANGLES[r] ?? PIECE_TRIANGLES[PIECE_TRIANGLES.length - 1]
+  return n
+}
+
+/*
+  What a base adds when it is drawn in full, read from the files and checked by the tests: the
+  cut storeys, a turret on each armed storey (foot 1,948 and head 2,972), a pad under each piece,
+  a painted pool under each lit one, a podium of 384 triangles a step, the lift's light of 120 a
+  storey, and the gate (portcullis 264, shield and its glass 40).
+*/
+export const SENTRY_TRIANGLES = 4920
+export const PAD_TRIANGLES = 160
+export const POOL_TRIANGLES = 48
+export const PODIUM_STEP_TRIANGLES = 384
+export const LIFT_STOREY_TRIANGLES = 120
+export const GATE_TRIANGLES = 304
+
+/** The triangles a base adds to its far drawing when it is shown in full. */
+export function nearExtraTriangles(floors: number, armedFloors: number, pieces: number, lit: number, podiumSteps: number): number {
+  const n = Math.max(1, Math.floor(floors))
+  return n * (STOREY_TRIANGLES - FAR_STOREY_TRIANGLES + LIFT_STOREY_TRIANGLES) + armedFloors * SENTRY_TRIANGLES
+    + pieces * PAD_TRIANGLES + lit * POOL_TRIANGLES + podiumSteps * PODIUM_STEP_TRIANGLES + GATE_TRIANGLES
+}
+
+export const TRIANGLE_WARNING = 1_000_000
+/** What the client lets the scene hold: the phone's warning less five per cent, for what this count does not see. */
+export const TRIANGLE_BUDGET = 950_000
+/** The plaza, belt, ramparts and trees, measured 18 Dec 2026 with one small base standing. */
+export const DECOR_TRIANGLES = 336_537
+/**
+ * What the street leaves for the bases shown in full. A choice, not a measure: about four bases
+ * of seven storeys, three turrets and twenty pieces on two-step podiums (some 50,000 each), or
+ * one full tower, armed on every storey, of pieces on the tallest podium (211,000).
+ */
+export const NEAR_RESERVE_TRIANGLES = 200_000
+/** What every base on the street may hold together, rounded down to the thousand. */
+export const STREET_FAR_TRIANGLES = Math.floor((TRIANGLE_WARNING - DECOR_TRIANGLES - NEAR_RESERVE_TRIANGLES) / 1000) * 1000

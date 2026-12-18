@@ -860,41 +860,10 @@ export const SAME_STOREY = FLOOR_HEIGHT * 0.75
 export const RECOVER_RANGE = 6
 
 /*
-  Le budget d'objets rendus, partage entre le client qui dessine et le serveur qui restaure.
-
-  Le telephone plafonne a 500 objets rendus et en recommande 400
-  (`docs.decentraland.org/creator/build-for-mobile/develop/optimize-performance`). On vise 385:
-  l'estimation se trompe d'environ un pour cent et le tapis porte un nombre de caisses qui
-  bouge. Les couts viennent de la mesure du 2 Sep sur le client, pas d'une estimation.
+  The street's budget lives in `shared/far-blocks.ts` since 18 Dec 2026, in draw calls, one
+  definition for the client that draws and the server that admits bases. It replaced a ledger
+  of 385 "objects" (2 per far base, 3 per storey) that counted neither the pieces nor the sign.
 */
-export const OBJECT_BUDGET = 385
-/** Vegetation, place, tapis, panneau, convois: mesure a 134 objets le 5 Sep, 95 une fois la face arriere du panneau retiree; 11 de reserve pour caisses et convois. */
-export const DECOR_COST = 106
-/** Socle, porte, plaque, enseigne, ascenseur: ce qu'une base porte quelle que soit sa hauteur. */
-export const BASE_FIXED_COST = 4
-/** Reduced to a silhouette, a base renders no door: plinth and lift (measured 5 Sep: 143 for 15 far bases). Its sign is shared model files since 19 Nov, no material of its own. */
-export const BASE_FIXED_COST_FAR = 2
-/** Un etage complet: coque, accent, verre, montee. Reduit: coque, accent et verre. */
-export const STOREY_COST_NEAR = 4
-export const STOREY_COST_FAR = 3
-/** Une piece exposee: son modele et sa forme de rarete. */
-export const ITEM_COST = 2
-
-/**
- * Autant de bases que le budget en supporte, et pas une de plus.
- *
- * C'etait 60, un nombre pose a la main qui ne savait rien du budget graphique. Or une base
- * REDUITE au minimum coute encore son socle plus deux objets par etage: passe un certain
- * compte, meme en degradant tout, le plafond du telephone tombe et la scene cesse de charger.
- * Laisser entrer une base de plus dans cet etat ne sert personne, ni celui qui la pose ni les
- * autres (proprietaire, 3 Sep). Le nombre DERIVE donc du budget, sur une base moyenne de trois
- * etages, et les deux ne peuvent plus diverger.
- *
- * Il borne les bases RESTAUREES depuis le stockage, triees par derniere visite: ce sont les
- * absents qu'on cesse d'afficher en premier, jamais quelqu'un qui joue.
- */
-const REDUCED_BASE_COST = BASE_FIXED_COST_FAR + 3 * STOREY_COST_FAR
-export const MAX_BASES_AFFICHEES = Math.floor((OBJECT_BUDGET - DECOR_COST) / REDUCED_BASE_COST)
 export const SLOTS_PER_FLOOR = 6
 /**
  * High enough that the cost curve is what stops you, not this number.

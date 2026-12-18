@@ -163,13 +163,6 @@ def beam():
     return m
 
 
-def dot():
-    """Where the beam meets the floor."""
-    m = machinery.Part()
-    m.lathe([(0.24, 0), (0.22, 0.012), (0.001, 0.014)], 'core', 18, edge=0)
-    return m
-
-
 def png(colour):
     im = Image.new('RGB', (CELL * len(PALETTE), CELL))
     for k, (n, h) in enumerate(PALETTE):
@@ -221,4 +214,4 @@ def write(name, m, lit=('core',), dim=0.12):
 if __name__ == '__main__':
     spec = importlib.util.spec_from_file_location('machinery', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'machinery.py'))
     machinery = importlib.util.module_from_spec(spec); spec.loader.exec_module(machinery)
-    machinery.write('toy', {'sentry-foot': foot(), 'sentry-head': head(), 'sentry-beam': beam(), 'sentry-dot': dot()}, *sys.argv[1:2])
+    machinery.write('toy', {'sentry-foot': foot(), 'sentry-head': head(), 'sentry-beam': beam()}, *sys.argv[1:2])

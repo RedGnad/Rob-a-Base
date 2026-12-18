@@ -22,7 +22,6 @@ import { FLOOR_HEIGHT, BASE_SIDE, SLAB_THICKNESS } from '../shared/schemas'
   and lets a player see it and keep clear (theportalwiki.com, Sentry Turret). No beam, no cannon.
 */
 const BEAM = 'assets/toy/sentry-beam.glb'
-const DOT = 'assets/toy/sentry-dot.glb'
 /** The sweep at rest: around the diagonal of the room, since the cannon stands in its corner. */
 const SWEEP_YAW = 45
 const SWEEP_HALF = 32
@@ -53,7 +52,7 @@ const TURN_SPEED = 7
   model hangs below it. The marker itself is never turned, so the aim stays a turn about the vertical.
 */
 const FLIP = Quaternion.fromEulerDegrees(0, 0, 180)
-type Built = { foot: Entity; head: Entity; beam: Entity; dot: Entity; lit: boolean; yaw: number; ownerId: string; hang: boolean }
+type Built = { foot: Entity; head: Entity; beam: Entity; lit: boolean; yaw: number; ownerId: string; hang: boolean }
 function headRotation(yaw: number, hang: boolean): Quaternion {
   const turn = Quaternion.fromEulerDegrees(0, yaw, 0)
   return hang ? Quaternion.multiply(turn, FLIP) : turn
@@ -65,7 +64,7 @@ export function armSentry(root: Entity, armed: boolean, ownerId: string, hang = 
   let b = built.get(root)
   if (armed && b !== undefined && b.hang !== hang) {
     // A storey bought above turns the top floor's cannon over: build it again the other way.
-    for (const e of [b.foot, b.head, b.beam, b.dot]) engine.removeEntity(e)
+    for (const e of [b.foot, b.head, b.beam]) engine.removeEntity(e)
     built.delete(root)
     b = undefined
   }
@@ -79,12 +78,9 @@ export function armSentry(root: Entity, armed: boolean, ownerId: string, hang = 
     const beam = engine.addEntity()
     Transform.create(beam, { parent: root, scale: Vector3.Zero() })
     GltfContainer.create(beam, { src: BEAM, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-    const dot = engine.addEntity()
-    Transform.create(dot, { parent: root, scale: Vector3.Zero() })
-    GltfContainer.create(dot, { src: DOT, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-    built.set(root, { foot, head, beam, dot, lit: false, yaw: SWEEP_YAW, ownerId: ownerId.toLowerCase(), hang })
+    built.set(root, { foot, head, beam, lit: false, yaw: SWEEP_YAW, ownerId: ownerId.toLowerCase(), hang })
   } else if (!armed && b !== undefined) {
-    for (const e of [b.foot, b.head, b.beam, b.dot]) engine.removeEntity(e)
+    for (const e of [b.foot, b.head, b.beam]) engine.removeEntity(e)
     built.delete(root)
   }
 }
@@ -115,26 +111,25 @@ export function aimAt(root: Entity, at: Vector3): void {
 function dark(b: Built): void {
   if (!b.lit) return
   b.lit = false
-  for (const e of [b.beam, b.dot]) {
-    const t = Transform.getMutableOrNull(e)
-    if (t !== null) t.scale = Vector3.Zero()
-  }
+  const t = Transform.getMutableOrNull(b.beam)
+  if (t !== null) t.scale = Vector3.Zero()
 }
 
+/*
+  The beam ends on the floor with nothing under it. A red disc marked the spot until 18 Dec 2026; it read as a
+  solid object lying there (founder: « soit on met un vrai effet soit rien du tout »).
+*/
 /** Stretch the beam from the muzzle to `to`, in the marker's own space; `k` is the marker's scale. */
-function drawBeam(root: Entity, b: Built, to: Vector3, k: number, onFloor: boolean): void {
+function drawBeam(root: Entity, b: Built, to: Vector3, k: number): void {
   const from = muzzleOf(root)
   const way = Vector3.subtract(to, from)
   const t = Transform.getMutableOrNull(b.beam)
-  const d = Transform.getMutableOrNull(b.dot)
-  if (t === null || d === null) return
+  if (t === null) return
   b.lit = true
   t.position = from
   t.rotation = Quaternion.lookRotation(way)
   // The beam keeps its width whatever the cannon's size.
   t.scale = Vector3.create(1 / k, 1 / k, Vector3.length(way))
-  d.position = to
-  d.scale = onFloor ? Vector3.create(1 / k, 1 / k, 1 / k) : Vector3.Zero()
 }
 
 export function setupSentries(): void {
@@ -187,10 +182,10 @@ export function setupSentries(): void {
       const t = Transform.getMutableOrNull(b.head)
       if (t !== null) t.rotation = headRotation(b.yaw, b.hang)
       // Swinging round to somebody, the beam still follows the barrel; on them, it holds them.
-      if (held !== null && Math.abs(gap) < 12) { drawBeam(root, b, held, k, false); continue }
+      if (held !== null && Math.abs(gap) < 12) { drawBeam(root, b, held, k); continue }
       const a = b.yaw * Math.PI / 180
       const reach = held === null ? SWEEP_REACH : Math.min(SWEEP_REACH, nearest)
-      drawBeam(root, b, Vector3.create(Math.sin(a) * reach / k, (floorY + 0.03 - rt.position.y) / k, Math.cos(a) * reach / k), k, true)
+      drawBeam(root, b, Vector3.create(Math.sin(a) * reach / k, (floorY + 0.03 - rt.position.y) / k, Math.cos(a) * reach / k), k)
     }
   })
 }

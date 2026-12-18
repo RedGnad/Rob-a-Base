@@ -63,7 +63,7 @@ function poser(
     const items: number[] = []
     for (let k = 0; k < floors * 6; k++) {
       if (palette !== null) { items.push(palette[k] ?? -1); continue }
-      items.push(Math.random() < 0.85 ? encoder(alea(5), alea(3) === 0 ? 1 + alea(5) : 0) : -1)
+      items.push(alea(100) < 85 ? encoder(alea(5), alea(3) === 0 ? 1 + alea(5) : 0) : -1)
     }
     // Armed storeys draw a cone each: half the storeys of a fake carry charges.
     const sentryFloors = Array.from({ length: floors }, () => (alea(2) === 0 ? 1 + alea(20) : 0))

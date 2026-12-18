@@ -1,10 +1,10 @@
 import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, poolTier } from './toy'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
-import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
+import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
 import { replay } from './sfx'
 import {
-  Plot, SLOTS_PER_FLOOR, MAX_FLOORS, OBJECT_BUDGET, STEAL_RANGE, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_NEAR, STOREY_COST_FAR, ITEM_COST, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
+  Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
 import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIncome, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
@@ -88,6 +88,7 @@ import { clicMonde } from './monde'
 import { pickUp } from './carry'
 import { HUE, TOAST, lisible } from './theme'
 import { isMobile } from '@dcl/sdk/platform'
+import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DECOR_TRIANGLES } from '../shared/far-blocks'
 
 type Floor = {
   /** Ce qui est dessine: quatre maillages fusionnes, un materiau chacun. */
@@ -100,6 +101,12 @@ type View = {
   plinth: Entity; label: Entity; gain: Entity; door: Entity; glass: Entity; plaque: Entity; plaqueGlyphes: Entity | null
   /** Niveau de detail: vrai quand la base est au-dela de LOD_LOIN et ne dessine que sa structure. */
   loin: boolean
+  /** Far only: the storeys drawn as joined blocks (see `syncBlocks`), what they were built for, and whether they have taken over. */
+  blocks: Entity[]; blocksFor: string; blocksLive: boolean; blocksMods: { accent: string; climb: string; verre: string }
+  /** The blocks being replaced: they stay drawn until what replaces them has loaded. */
+  blocksLeaving: Entity[]; leavingSince: number
+  /** Glass loaded out of sight while the glass it replaces still stands: shown the moment that one goes. */
+  blocksHidden: Entity[]
   /** Les deux valeurs vivantes, mises en cache: une ecriture identique coute autant qu'une vraie. */
   vuLabel: string; vuBouclier: string
   /** What the facade sign last spelled: name, rank and presence. Its letters are rebuilt only when this changes. */
@@ -293,7 +300,8 @@ const LOD_FIDELITE = 0.85
   So a far base shows every piece as a bare baked model for nothing on the first budget and one
   draw call each on the second. Full detail is what costs materials, bought nearest-first.
 */
-type Cost = { mats: number; draws: number }
+/** `tris`: the scene's triangles, which the phone warns about at a million (`shared/far-blocks.ts`). */
+type Cost = { mats: number; draws: number; tris: number }
 /** Unique materials: twenty under the phone's warning; belt and convoys sit in the decor reserve. Measured 5 Sep: 323 with sixteen full bases before the far rays and labels. */
 const MATERIAL_BUDGET = 380
 /** Decor primitives measured at 85 (5 Sep, board with one face) plus the shared materials of its models, plus convoys. */
@@ -310,9 +318,7 @@ const DECOR_MATERIALS = 120
   view, the whole field from a corner, reaches about 1,100 plus the avatars, over the warning (a
   notice in the creator's performance panel) and far from the 2,000 that blocks.
 */
-const DRAW_BUDGET = 1100
-/** Decor plus belt and convoys, measured at 126 bodies (5 Sep). */
-const DECOR_DRAWS = 130
+// `DRAW_BUDGET` and `DECOR_DRAWS` live in shared/far-blocks.ts since 18 Dec 2026: the server admits bases against them.
 
 /*
   What the facade sign spells. The facade speaks the HUD's numbers and the HUD's typeface: the name
@@ -335,8 +341,10 @@ function baseCost(
 ): Cost {
   const etages = Math.max(1, Math.min(p.floors, MAX_FLOORS))
   let pieces = 0, rays = 0, lit = 0
+  const rarities: number[] = []
   for (const it of p.items) if (it !== VIDE) {
     pieces++
+    rarities.push(rarityOf(it))
     if (rarityOf(it) >= RAYS_MIN_RARITY) rays++
     if (rarity(rarityOf(it)).glow >= LIGHT_MIN_GLOW) lit++
   }
@@ -371,8 +379,10 @@ function baseCost(
   // The sign is part of every level now: its plate and one model per letter, all shared files,
   // so it adds draws here and its materials once for the whole field (see the pre-pass).
   const enseigne = p.ownerName === '' ? 0 : 1 + glyphCount3D(signSegments(p))
-  const loin: Cost = { mats: 2, draws: 2 + etages * (STOREY_COST_FAR + 1) + pieces + enseigne }
+  // Far, the storeys are joined blocks; near, each storey is its own four models (the top one draws no climb).
+  const loin: Cost = { mats: 2, draws: FAR_BASE_FIXED_DRAWS + farStoreyDraws(etages) + pieces + enseigne, tris: farBaseTriangles(etages, rarities) }
   if (!pres) return loin
+  const single = singleStoreyDraws(etages) - 1 - farStoreyDraws(etages)
   let cones = 0
   for (let e = 0; e < etages; e++) if ((p.sentryFloors[e] ?? 0) > 0) cones++
   const crown = p.skin > 0 ? 1 : 0  // the kerb
@@ -383,8 +393,15 @@ function baseCost(
   // A cannon is two bodies, its foot and its head.
   const heads = cones
   // The gold steps: one body under each piece that has any, shared files.
-  const stepped = p.items.filter((c) => c !== VIDE && valueStep(c, PRODUCTION_PER_RARITY) > 0).length
-  return { mats: loin.mats + extras + rays, draws: loin.draws + extras + heads + rays + pieces + lit + stepped }
+  let stepped = 0, steps = 0
+  for (const c of p.items) if (c !== VIDE) {
+    const n = valueStep(c, PRODUCTION_PER_RARITY)
+    if (n > 0) { stepped++; steps += n }
+  }
+  return {
+    mats: loin.mats + extras + rays, draws: loin.draws + single + extras + heads + rays + pieces + lit + stepped,
+    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps)
+  }
 }
 
 function modele(src: string, y: number, rendu = true): Entity {
@@ -423,10 +440,11 @@ function buildFloor(x: number, z: number, floor: number, mods: { accent: string;
   const finArriere = -1.2
   const rampeX = STAIRWELL_WIDTH - 0.3
 
-  const coque = modele(floor === 0 ? 'storey-ground.glb' : 'storey-upper.glb', y)
+  // A far storey is created without its models: `syncBlocks` draws it, as part of a block or on its own.
+  const coque = modele(floor === 0 ? 'storey-ground.glb' : 'storey-upper.glb', y, !loin)
   // A far base keeps its glass: without it a silhouette read as a building that had not loaded (owner, 5 Sep).
-  const verre = modele(mods.verre, y)
-  const accent = modele(mods.accent, y)
+  const verre = modele(mods.verre, y, !loin)
+  const accent = modele(mods.accent, y, !loin)
   /*
     La rampe qu'on VOIT est le collisionneur qu'on GRAVIT. Le meme objet, pas deux.
 
@@ -455,7 +473,7 @@ function buildFloor(x: number, z: number, floor: number, mods: { accent: string;
   // diagnostic n'avait ni rambarde ni epaisseur (proprietaire, 3 Sep, "juste une rampe moche").
   // The climb is a shared model, free on the phone's material budget: drawn in both states, so a
   // base's stairs never pop when the player walks up (owner, 5 Sep: "les escaliers clippent").
-  GltfContainer.create(montee, {
+  if (!loin) GltfContainer.create(montee, {
     src: `assets/Models/${mods.climb}`, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0
   })
   const sentry = engine.addEntity()
@@ -533,6 +551,174 @@ function depouillerEtage(f: Floor): void {
   f.ramp = place(0, 0, 0)
 }
 const views = new Map<number, View>()   // clef = entite synchronisee du Plot
+
+/*
+  A FAR BASE DRAWS ITS STOREYS AS JOINED BLOCKS (18 Dec 2026).
+
+  Four models per storey made a twelve storey tower 47 draw calls of structure, and the street
+  held a dozen bases. The blocks are storeys joined in the file, 2, 4 or 8 in one mesh
+  (`tools/model/build-far-blocks.py`, `shared/far-blocks.ts`): the tower is 9.
+
+  A far base also wears the far variant of the accent and the climb: the same boxes at the same
+  size under the same pictures, without the cuts of 1 to 5 cm, 1,082 triangles a storey for
+  2,912 (founder, 18 Dec: yes, if the passage from far to near does not show). The storey a
+  height leaves outside its blocks wears it too, as a block of one (`-x1`); its shell and its
+  glass are the near files, which have nothing to shed.
+
+  GLASS IS NEVER DRAWN TWICE. Two opaque drawings in one place show as one; two panes of glass
+  show as a pane twice as dark, for as long as the swap lasts (founder, 18 Dec: "y'a du clipping
+  ... les murs transparents"). So the glass that arrives loads out of sight and is shown in the
+  same tick the glass it replaces is removed.
+
+  Nothing is ever taken away before its replacement has LOADED. A block that is still
+  downloading draws nothing, so removing the single storeys first would blink the building out
+  (owner, 5 Sep, on the same kind of swap: "le clipping est toujours tres violent"). The two
+  drawings overlap for the frames it takes; they are the same faces in the same place.
+  And a block that fails to load is dropped: the base keeps its single storeys, as before.
+*/
+const MODEL = { visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 }
+/** Blocks being replaced go after this long whatever has loaded: no building keeps two drawings for ever. */
+const BLOCK_SWAP_MS = 8000
+/** Blocks that have not loaded after this long are given up: the base goes back to single storeys. */
+const BLOCK_GIVE_UP_MS = 20000
+/** A model put back can still wear the loading state of the one removed before it: no swap ends sooner than this. */
+const BLOCK_SWAP_MIN_MS = 400
+
+type StoreyMods = { accent: string; climb: string; verre: string }
+
+type StoreyPart = 'shell' | 'accent' | 'climb'
+type Covered = Record<StoreyPart, Set<number>>
+
+function storeyModels(et: Floor, floor: number, mods: StoreyMods): Array<[Entity, string, StoreyPart]> {
+  return [
+    [et.coque, floor === 0 ? 'storey-ground.glb' : 'storey-upper.glb', 'shell'], [et.verre, mods.verre, 'shell'],
+    [et.accent, mods.accent, 'accent'], [et.montee, mods.climb, 'climb']
+  ]
+}
+
+/**
+ * The storeys of a far base that need no model of their own: those a block draws, those not
+ * open yet, and the climb of the top storey, which rises to nothing. None when the base is near.
+ */
+function joined(v: View, open: number): Covered {
+  const out: Covered = { shell: new Set<number>(), accent: new Set<number>(), climb: new Set<number>() }
+  if (!v.loin) return out
+  const plan = farPlan(open)
+  for (let e = open; e < v.floors.length; e++) { out.shell.add(e); out.accent.add(e) }
+  for (let e = Math.max(0, open - 1); e < v.floors.length; e++) out.climb.add(e)
+  // The far accent and climb exist at every size, one included; shell and glass from two up.
+  for (const b of plan.structure) for (let e = b.start; e < b.start + b.size; e++) { out.accent.add(e); if (b.size >= 2) out.shell.add(e) }
+  for (const b of plan.climbs) for (let e = b.start; e < b.start + b.size; e++) out.climb.add(e)
+  return out
+}
+
+/** Give its own models to every storey `covered` does not hold; with no `covered`, to all of them. */
+function drawSingles(v: View, mods: StoreyMods, covered?: Covered): void {
+  v.floors.forEach((et, e) => {
+    for (const [ent, src, kind] of storeyModels(et, e, mods)) {
+      if (covered !== undefined && covered[kind].has(e)) continue
+      if (GltfContainer.has(ent)) continue
+      GltfContainer.create(ent, { src: `assets/Models/${src}`, ...MODEL })
+      // Blocks on their way out still draw this storey's glass.
+      if (ent === et.verre && v.blocksLeaving.length > 0) hide(v, ent)
+    }
+  })
+}
+
+function hide(v: View, e: Entity): void {
+  VisibilityComponent.createOrReplace(e, { visible: false })
+  v.blocksHidden.push(e)
+}
+
+function reveal(v: View): void {
+  for (const e of v.blocksHidden) if (VisibilityComponent.has(e)) VisibilityComponent.deleteFrom(e)
+  v.blocksHidden.length = 0
+}
+
+function loaded(e: Entity): 'yes' | 'no' | 'failed' {
+  const st = GltfContainerLoadingState.getOrNull(e)?.currentState
+  if (st === LoadingState.FINISHED) return 'yes'
+  return st === LoadingState.FINISHED_WITH_ERROR || st === LoadingState.NOT_FOUND ? 'failed' : 'no'
+}
+
+function dropBlocks(list: Entity[]): void {
+  for (const e of list) engine.removeEntity(e)
+  list.length = 0
+}
+
+/**
+ * Bring the drawing of the storeys in line with the level: blocks when far, single storeys
+ * when near. Called on a structural change; `settleBlocks` then finishes the swap.
+ */
+function syncBlocks(v: View, open: number, mods: StoreyMods): void {
+  const wanted = v.loin ? `${open}|${mods.accent}|${mods.climb}|${mods.verre}` : ''
+  if (wanted === v.blocksFor) return
+  v.blocksFor = wanted
+  v.blocksMods = mods
+  // A swap cut short: what was leaving goes now, so the glass waiting for it is shown, and the
+  // blocks that never took over leave in their turn, their glass still out of sight.
+  dropBlocks(v.blocksLeaving)
+  for (const et of v.floors) if (VisibilityComponent.has(et.verre)) VisibilityComponent.deleteFrom(et.verre)
+  v.blocksHidden.length = 0
+  v.blocksLeaving = v.blocks
+  v.leavingSince = Date.now()
+  v.blocks = []
+  v.blocksLive = false
+  // A storey no block will hold is drawn by its own models at once. A storey a block will hold
+  // keeps what it has: nothing if the base was built far, its own models until the block is in.
+  drawSingles(v, mods, joined(v, open))
+  if (!v.loin) return
+  const plan = farPlan(open)
+  const block = (name: string, at: number, size: number): Entity => {
+    const e = engine.addEntity()
+    Transform.create(e, { parent: v.racine, position: Vector3.create(0, at * FLOOR_HEIGHT, 0) })
+    GltfContainer.create(e, { src: `assets/Models/far/${name.replace('.glb', '')}-x${size}.gltf`, ...MODEL })
+    v.blocks.push(e)
+    return e
+  }
+  // Glass already stands where a glass block arrives: on these storeys' own models, or in the blocks leaving.
+  const glazed = (b: { start: number; size: number }): boolean =>
+    v.blocksLeaving.length > 0 || v.floors.slice(b.start, b.start + b.size).some((et) => GltfContainer.has(et.verre))
+  for (const b of plan.structure) {
+    block(mods.accent, b.start, b.size)
+    if (b.size < 2) continue
+    block(b.start === 0 ? 'storey-ground' : 'storey-upper', b.start, b.size)
+    const glass = block(mods.verre, b.start, b.size)
+    if (glazed(b)) hide(v, glass)
+  }
+  for (const b of plan.climbs) block(mods.climb, b.start, b.size)
+}
+
+/** Each tick, for a view with a swap under way: the new drawing takes over once it has loaded, then the old one goes. */
+function settleBlocks(v: View): void {
+  if (v.blocksLive && v.blocksLeaving.length === 0) return
+  const age = Date.now() - v.leavingSince
+  if (age < BLOCK_SWAP_MIN_MS) return
+  if (!v.blocksLive) {
+    const states = v.blocks.map(loaded)
+    if (states.includes('failed') || (states.includes('no') && age > BLOCK_GIVE_UP_MS)) {
+      // This client cannot draw the blocks: the base is drawn storey by storey, as it was before them.
+      dropBlocks(v.blocks)
+      drawSingles(v, v.blocksMods)
+      if (v.blocksLeaving.length === 0) reveal(v)
+    } else if (states.includes('no')) {
+      return
+    } else {
+      const covered = joined(v, Number(v.blocksFor.split('|')[0]))
+      v.floors.forEach((et, e) => {
+        for (const [ent, , kind] of storeyModels(et, e, v.blocksMods)) if (covered[kind].has(e)) GltfContainer.deleteFrom(ent)
+      })
+      // The storeys' own glass has just gone; glass that replaces leaving blocks waits for them below.
+      if (v.blocksLeaving.length === 0) reveal(v)
+    }
+    v.blocksLive = true
+    v.leavingSince = Date.now()
+    return
+  }
+  // The blocks being replaced go when every storey drawn on its own is in.
+  const back = v.floors.every((et) => [et.coque, et.verre, et.accent, et.montee].every((ent) => !GltfContainer.has(ent) || loaded(ent) !== 'no'))
+  if (back || age > BLOCK_SWAP_MS) { dropBlocks(v.blocksLeaving); reveal(v) }
+}
 
 /** Combien de temps une base met a rentrer sous terre, et les vues en train de le faire. */
 const RETRAIT_MS = 450
@@ -1290,7 +1476,7 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
   const items: Entity[] = []
   for (let k = 0; k < SLOTS_PER_FLOOR; k++) items.push(createPedestal(racine, k))
   parentCourant = null
-  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, racine, lockSeen: -1 }
+  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, blocks: [], blocksFor: loin ? 'unbuilt' : '', blocksLive: true, blocksMods: mods, blocksLeaving: [], leavingSince: 0, blocksHidden: [], vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, racine, lockSeen: -1 }
   if (!loin) garnirBase(v)
   return v
 }
@@ -1368,6 +1554,8 @@ function destroyView(v: View): void {
   engine.removeEntity(v.glass)
   engine.removeEntity(v.ascenseur)
   for (const e of [v.lift, v.gateBars, v.gateTime]) engine.removeEntity(e)
+  dropBlocks(v.blocks)
+  dropBlocks(v.blocksLeaving)
   for (const e of v.floors) {
     /*
       The ramp goes with its children, because `removeEntity` does not take them.
@@ -1870,14 +2058,17 @@ export function setupPlots(): void {
     // The coins that wait over your pieces and the piles on the plaza: one shared file, one draw
     // each (pot-coins.ts, piles.ts).
     let draws = DECOR_DRAWS + potCoinCount() + pileCoinCount()
-    for (const r of rangs) { mats += r.loin.mats; draws += r.loin.draws }
+    let tris = DECOR_TRIANGLES
+    for (const r of rangs) { mats += r.loin.mats; draws += r.loin.draws; tris += r.loin.tris }
     const complets = new Set<number>()
     for (const r of rangs) {
       const dm = r.pres.mats - r.loin.mats
       const dd = r.pres.draws - r.loin.draws
-      if (r.rang < 0 || (mats + dm <= MATERIAL_BUDGET + (r.garde ? LOD_SLACK : 0) && draws + dd <= DRAW_BUDGET)) {
+      const dt = r.pres.tris - r.loin.tris
+      if (r.rang < 0 || (mats + dm <= MATERIAL_BUDGET + (r.garde ? LOD_SLACK : 0) && draws + dd <= DRAW_BUDGET && tris + dt <= TRIANGLE_BUDGET)) {
         mats += dm
         draws += dd
+        tris += dt
         complets.add(r.id)
       }
     }
@@ -2244,7 +2435,9 @@ export function setupPlots(): void {
       // The signature only carries STRUCTURAL state. A value that ticks every second
       // (a countdown, a gauge) belongs on its own element: inside a cache key it forces
       // a full rebuild each second, which restarts item rotation tweens from identity.
+      settleBlocks(v)
       if (!structurel) continue
+      syncBlocks(v, Math.max(1, Math.min(p.floors, v.floors.length)), modelesDe(p))
       v.signature = sig
       v.sigItems = p.items
       v.sigSentries = p.sentryFloors

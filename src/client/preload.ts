@@ -47,7 +47,7 @@ const FIRST_MINUTE: string[] = [
   // The arrow over the head: the tutorial needs it before anything else has named it.
   'assets/Models/head-arrow.glb',
   // The sentry: a raid names it, and a raid is no time to wait for a file.
-  'assets/toy/sentry-foot.glb', 'assets/toy/sentry-head.glb', 'assets/toy/sentry-beam.glb', 'assets/toy/sentry-dot.glb',
+  'assets/toy/sentry-foot.glb', 'assets/toy/sentry-head.glb', 'assets/toy/sentry-beam.glb',
   // The gold steps: a piece put down mid-game may be the first to need its own.
   ...[1, 2, 3, 4].map((n) => `assets/toy/podium-${n}.glb`),
   ...(FESTIVE ? [53, 56, 66, 75].map((lid) => `assets/toy/ribbon-${lid}.glb`) : []),

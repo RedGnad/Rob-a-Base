@@ -3,7 +3,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import {
-  Plot, MAX_BASES_AFFICHEES, MIN_BASE_GAP, onStreet, freeSpotNear, OBJECT_BUDGET, DECOR_COST, BASE_FIXED_COST, BASE_FIXED_COST_FAR, STOREY_COST_FAR, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
+  Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
 import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
@@ -14,6 +14,7 @@ import { hasSomethingToRecover } from './theft'
 import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
 import { AwayLedger, DAY_MS, awayStage, countAwayLoss } from '../shared/absence'
+import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil } from './bans'
 import { TUTORIAL_VERSION, WELCOME_VERSION, stepIndex } from '../shared/tutorial'
 
@@ -439,20 +440,31 @@ function createBase(
   Et si TOUT le monde est present et que le budget est plein, on refuse, en le disant. Ce n'est
   plus notre limite a ce moment-la, c'est celle du telephone.
 */
-function displayCost(b: Base): number {
+/** What a base weighs on a phone when it is drawn far: its draw calls and its triangles (`shared/far-blocks.ts`). */
+type StreetCost = { draws: number; tris: number }
+const fits = (c: StreetCost): boolean => c.draws <= STREET_FAR_DRAWS && c.tris <= STREET_FAR_TRIANGLES
+const plus = (a: StreetCost, b: StreetCost): StreetCost => ({ draws: a.draws + b.draws, tris: a.tris + b.tris })
+const farCost = (etages: number, items: readonly number[], name: string, rebirths: number): StreetCost => {
+  const pieces = items.filter((c) => c !== VIDE)
+  return { draws: farBaseDraws(etages, pieces.length, signDraws(name, rebirths)), tris: farBaseTriangles(etages, pieces.map(rarityOf)) }
+}
+/** A base as it is first placed: one storey, empty shelves, a sign with a full-length name. */
+const NEW_BASE_COST: StreetCost = farCost(1, [], 'x'.repeat(14), 0)
+
+function displayCost(b: Base): StreetCost {
   const etages = Math.max(1, Math.min(openFloors(b.floorsBought), MAX_FLOORS))
-  return BASE_FIXED_COST_FAR + etages * STOREY_COST_FAR
+  return farCost(etages, b.items, b.name, b.rebirths)
 }
 
-function budgetUsed(): number {
-  let n = DECOR_COST
-  for (const b of bases.values()) n += displayCost(b)
+function budgetUsed(): StreetCost {
+  let n: StreetCost = { draws: 0, tris: 0 }
+  for (const b of bases.values()) n = plus(n, displayCost(b))
   return n
 }
 
 /** Vrai si une base de plus tient, quitte a retirer celle du plus anciennement absent. */
-function makeRoom(pourQui: string, cout: number): boolean {
-  if (budgetUsed() + cout <= OBJECT_BUDGET) return true
+function makeRoom(pourQui: string, cout: StreetCost): boolean {
+  if (fits(plus(budgetUsed(), cout))) return true
   const ici = presents()
   let victime: string | null = null
   let vu = Number.POSITIVE_INFINITY
@@ -470,7 +482,7 @@ function makeRoom(pourQui: string, cout: number): boolean {
     void Storage.set(BASE_KEY(gone), blobDeBase(leaving)).then((ok) => { if (!ok) log(`ERROR base save failed ${gone}, as it left the street`) })
   }
   removeBase(victime)
-  return budgetUsed() + cout <= OBJECT_BUDGET || makeRoom(pourQui, cout)
+  return fits(plus(budgetUsed(), cout)) || makeRoom(pourQui, cout)
 }
 
 function removeBase(address: string): void {
@@ -692,14 +704,14 @@ function census(all: BaseBlob[]): void {
     return `${l.length} base(s), ${r.length} piece(s), ${r.filter((x) => x === 6).length} Secret, ${r.filter((x) => x === 5).length} Mythic`
   }
   const street = all.filter((l) => bases.has(l.address))
-  log(`census: recorded ${top(all)}; on the street ${top(street)}; past a week away ${top(street.filter((l) => abandoned(l.address)))}`)
+  log(`census: recorded ${top(all)}; on the street ${top(street)}, ${budgetUsed().draws} of ${STREET_FAR_DRAWS} far draw calls, ${budgetUsed().tris} of ${STREET_FAR_TRIANGLES} triangles; past a week away ${top(street.filter((l) => abandoned(l.address)))}`)
 }
 
 async function loadBases(): Promise<void> {
   const efface = await worldReset()
   try {
     const stored = await storedBases()
-    let restoreBudget = DECOR_COST
+    let restoreBudget: StreetCost = { draws: 0, tris: 0 }
     const loaded = stored
       .map(({ key, value }) => baseDepuisBlob(key, value))
       // One unreadable record skips itself, it does not take the whole street down with it.
@@ -735,9 +747,9 @@ async function loadBases(): Promise<void> {
       */
       .filter((l) => {
         const etages = Math.max(1, Math.min(openFloors(l.vitrine?.floorsBought ?? 0), MAX_FLOORS))
-        const cout = BASE_FIXED_COST_FAR + etages * STOREY_COST_FAR
-        if (restoreBudget + cout > OBJECT_BUDGET) return false
-        restoreBudget += cout
+        const cout = plus(restoreBudget, farCost(etages, l.items, l.name, l.vitrine?.rebirths ?? 0))
+        if (!fits(cout)) return false
+        restoreBudget = cout
         return true
       })
     /*
@@ -980,7 +992,7 @@ export async function welcome(address: string): Promise<void> {
   }
   // Celui qui arrive est PRESENT: il passe devant tous les absents et retrouve sa base.
   if (!bases.has(address) && profile.x !== undefined && profile.z !== undefined) {
-    makeRoom(address, BASE_FIXED_COST_FAR + STOREY_COST_FAR)
+    makeRoom(address, NEW_BASE_COST)
   }
   if (!bases.has(address) && profile.x !== undefined && profile.z !== undefined) {
     // Their previous spot when recorded, a free one only when there is none: nobody who had
@@ -2170,7 +2182,7 @@ export function placeBase(address: string, xb: number, zb: number): { ok: boolea
   // Placed where it already stands: nothing to rebuild, nothing to resend.
   if (previous !== undefined && previous.x === x && previous.z === z) return { ok: true }
   // Moving your own base costs nothing extra: room is asked for only at the first placement.
-  if (previous === undefined && !makeRoom(address, BASE_FIXED_COST_FAR + STOREY_COST_FAR)) {
+  if (previous === undefined && !makeRoom(address, NEW_BASE_COST)) {
     return { ok: false, reason: 'the field is full right now, try again in a moment' }
   }
   if (previous) removeBase(address)
@@ -2312,7 +2324,7 @@ export function buyFloorFor(address: string): { ok: boolean; reason?: string; fl
     On fait de la place avant de facturer: si un absent peut ceder, il cede; si tout le monde
     est present et que le budget est plein, l'etage est refuse et l'or n'est pas pris.
   */
-  if (!makeRoom(address, STOREY_COST_FAR)) {
+  if (!makeRoom(address, { draws: Math.max(0, farStoreyDraws(actuels + 1) - farStoreyDraws(actuels)), tris: FAR_STOREY_TRIANGLES })) {
     return { ok: false, reason: 'the field is full right now, try again in a moment' }
   }
 

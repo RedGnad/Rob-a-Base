@@ -30,7 +30,17 @@ const path = require('path')
 const zlib = require('zlib')
 
 const ROOT = path.join(__dirname, '..', '..')
-const OUT = process.argv[2] ? path.resolve(process.argv[2]) : path.join(ROOT, 'assets', 'Models')
+/*
+  `--far <dir>` writes, into <dir>, the accent and the climb as a base far away wears them (18 Dec
+  2026): the same boxes at the same size under the same pictures, without what is a few
+  centimetres deep: the cut edges, and the treads and posts of the climb. The corner stones stay:
+  without them the towers' brick changed under the eye when a base passed from far to near
+  (founder, 18 Dec). A storey is 2,912 triangles in full and the phone warns at a million for the
+  whole scene; `tools/model/build-far-blocks.py` calls this and stacks the result.
+*/
+const FAR_AT = process.argv.indexOf('--far')
+const FAR = FAR_AT >= 0
+const OUT = FAR ? path.resolve(process.argv[FAR_AT + 1]) : process.argv[2] ? path.resolve(process.argv[2]) : path.join(ROOT, 'assets', 'Models')
 
 function lire(fichier) { return fs.readFileSync(path.join(ROOT, fichier), 'utf8') }
 
@@ -413,8 +423,8 @@ function metreUv(size, p, n) {
 
 /** A mesh being built in the world's frame. X is flipped on the way out, see `MIROIR`. */
 class Piece {
-  /** `dress`: { zones, rows } for an atlas, { metres } for a pattern. */
-  constructor(dress) { this.dress = dress; this.pos = []; this.nor = []; this.uv = []; this.idx = [] }
+  /** `dress`: { zones, rows } for an atlas, { metres } for a pattern. `lite`: no edge is cut. */
+  constructor(dress, lite = false) { this.dress = dress; this.lite = lite; this.pos = []; this.nor = []; this.uv = []; this.idx = [] }
   place(name, p, n, box) { return this.dress.zones ? zoneUv(this.dress.zones, this.dress.rows, name, p, n, box) : metreUv(this.dress.metres, p, n) }
   add(p, n, uv) { this.pos.push(-p[0], p[1], p[2]); this.nor.push(-n[0], n[1], n[2]); this.uv.push(...uv); return this.pos.length / 3 - 1 }
   /** Wound so that the face looks the way its normals do, in the file's own frame. */
@@ -435,7 +445,7 @@ class Piece {
    * (['-y'], ['+y', '-z']), which are not written.
    */
   box(cx, cy, cz, sx, sy, sz, zone, { bevel = 0, hidden = [], tilt = 0 } = {}) {
-    const h = [sx / 2, sy / 2, sz / 2], b = Math.min(bevel, ...h.map((v) => v * 0.8)), at = [cx, cy, cz]
+    const h = [sx / 2, sy / 2, sz / 2], b = this.lite ? 0 : Math.min(bevel, ...h.map((v) => v * 0.8)), at = [cx, cy, cz]
     const co = Math.cos(tilt * Math.PI / 180), si = Math.sin(tilt * Math.PI / 180)
     const turn = (p) => [p[0], p[1] * co - p[2] * si, p[1] * si + p[2] * co]
     const gone = (ax, s) => hidden.includes((s > 0 ? '+' : '-') + 'xyz'[ax])
@@ -664,16 +674,16 @@ function shell(ground) {
   Its detail (founder, 17 Dec 2026): treads across the ramp, posts along the sides and a rounded
   handrail. The treads are 2 cm proud of a collider that stays flat, less than a foot shows.
 */
-function climb(dress) {
-  const SIDE_H = 1.1, m = new Piece(dress), L = G.RAMP_LENGTH
+function climb(dress, lite = false) {
+  const SIDE_H = 1.1, m = new Piece(dress, lite), L = G.RAMP_LENGTH
   m.box(0, 0, 0, rampeX, 0.18, L, 'accent')
-  const treads = Math.floor(L / 0.5)
+  const treads = lite ? 0 : Math.floor(L / 0.5)
   for (let k = 0; k < treads; k++) m.box(0, 0.10, (k + 0.5) * L / treads - L / 2, rampeX - 0.14, 0.04, 0.10, 'accent', { bevel: 0.012, hidden: ['-y'] })
   for (const side of [-1, 1]) {
     const x = side * (rampeX / 2 - 0.03)
     m.box(x, (SIDE_H + 0.10) / 2, 0, 0.05, SIDE_H - 0.08, L, 'accent')
     m.box(x, SIDE_H + 0.05, 0, 0.12, 0.09, L, 'accent', { bevel: 0.03 })
-    for (let k = 0; k < 5; k++) m.box(x, (SIDE_H + 0.10) / 2, (k / 4 - 0.5) * (L - 0.14), 0.10, SIDE_H - 0.06, 0.12, 'accent', { bevel: 0.02, hidden: ['+y'] })
+    for (let k = 0; k < 5 && !lite; k++) m.box(x, (SIDE_H + 0.10) / 2, (k / 4 - 0.5) * (L - 0.14), 0.10, SIDE_H - 0.06, 0.12, 'accent', { bevel: 0.02, hidden: ['+y'] })
   }
   return m
 }
@@ -731,8 +741,10 @@ const GATE_W = 0.6
 const LINTEAU_BAS = 3.2
 const RAIL_H = 0.32
 const RAIL_EP = 0.36
-function fort(dress, plain) {
-  const m = new Piece(dress)
+function fort(dress, plain, lite = false) {
+  const m = new Piece(dress, lite)
+  // Far away, the faces one part buries in the next are not written either.
+  const buried = (...faces) => (lite ? faces : [])
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const x = sx * c / 2, z = sz * c / 2
@@ -741,8 +753,8 @@ function fort(dress, plain) {
       for (const y of [1.0, 2.0, 3.0]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
         m.box(x + a * (TOUR / 2 - 0.125), y, z + b * (TOUR / 2 - 0.125), 0.33, 0.48, 0.33, 'quoin', { hidden: [a > 0 ? '-x' : '+x', b > 0 ? '-z' : '+z'] })
       }
-      m.box(x, h - COL_H / 2, z, TOUR + 0.12, COL_H, TOUR + 0.12, 'frieze', { bevel: 0.025 })
-      m.box(x, h + 0.1, z, TOUR + 0.1, 0.2, TOUR + 0.1, 'accent', { bevel: 0.045 })
+      m.box(x, h - COL_H / 2, z, TOUR + 0.12, COL_H, TOUR + 0.12, 'frieze', { bevel: 0.025, hidden: buried('+y') })
+      m.box(x, h + 0.1, z, TOUR + 0.1, 0.2, TOUR + 0.1, 'accent', { bevel: 0.045, hidden: buried('-y') })
       for (const mx of [-1, 1]) for (const mz of [-1, 1]) m.box(x + mx * 0.27, h + 0.2 + 0.22, z + mz * 0.27, MERLON, 0.44, MERLON, 'accent', { bevel: 0.05, hidden: ['-y'] })
     }
   }
@@ -761,7 +773,7 @@ function fort(dress, plain) {
     m.plaque(0, y, front + 0.45, shield(0.78), 0.03, 'accent')
     for (const sx of [-1, 1]) {
       const x = sx * jx, z = front + 0.375 + 0.16
-      m.box(x, 2.62, front + 0.375 + 0.09, 0.07, 0.07, 0.18, 'iron', { hidden: ['-z'] })
+      if (!lite) m.box(x, 2.62, front + 0.375 + 0.09, 0.07, 0.07, 0.18, 'iron', { hidden: ['-z'] })
       m.box(x, 2.53, z, 0.27, 0.06, 0.27, 'iron', { bevel: 0.025 })
       m.box(x, 2.36, z, 0.19, 0.28, 0.19, 'lamp', { hidden: ['+y', '-y'] })
       m.box(x, 2.20, z, 0.23, 0.05, 0.23, 'iron', { bevel: 0.02 })
@@ -769,9 +781,9 @@ function fort(dress, plain) {
   }
   // Rails between the towers; the front one stops at the gate.
   const long = c - TOUR, rail = { bevel: 0.05 }
-  m.box(0, h - RAIL_H / 2, -c / 2, long, RAIL_H, RAIL_EP, 'accent', rail)
-  m.box(c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', rail)
-  m.box(-c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', rail)
+  m.box(0, h - RAIL_H / 2, -c / 2, long, RAIL_H, RAIL_EP, 'accent', { ...rail, hidden: buried('+x', '-x') })
+  m.box(c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', { ...rail, hidden: buried('+z', '-z') })
+  m.box(-c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', { ...rail, hidden: buried('+z', '-z') })
   const bout = (c / 2 - TOUR / 2) - gw / 2
   for (const sx of [-1, 1]) m.box(sx * (gw / 2 + bout / 2), h - RAIL_H / 2, c / 2, bout, RAIL_H, RAIL_EP, 'accent', rail)
   return m
@@ -866,7 +878,7 @@ function dressPlain(name, hexa, piece, lit) {
 }
 const teintes = [...ACCENTS.map((hexa, i) => ({ suffixe: String(i), hexa })), ...MUTATIONS.map((m) => ({ suffixe: `skin-${m.id}`, hexa: m.color, id: m.id }))]
 
-for (const [nom, zero] of [['storey-ground', true], ['storey-upper', false]]) {
+for (const [nom, zero] of FAR ? [] : [['storey-ground', true], ['storey-upper', false]]) {
   // No pedestals here: what the scene calls a `socle` is the TOY's own entity, which carries
   // its pad as a child. Drawing six grey cubes at those spots would double every shelf.
   octetsTotal += ecrire(path.join(OUT, `${nom}.glb`), [
@@ -877,16 +889,18 @@ for (const [nom, zero] of [['storey-ground', true], ['storey-upper', false]]) {
 for (const t of teintes) {
   // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
   // which the thicker towers and the gate show far more of than the old posts did.
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true), true) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false))])
-  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, climb)])
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR), true) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
+  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, (d) => climb(d, FAR))])
   n += 2
 }
-octetsTotal += ecrire(path.join(OUT, 'glass.glb'), [{ nom: 'glass', couleur: [GLASS.r, GLASS.g, GLASS.b, GLASS.a], boites: vitres(), rugosite: 0.15 }])
-n += 1
+if (!FAR) {
+  octetsTotal += ecrire(path.join(OUT, 'glass.glb'), [{ nom: 'glass', couleur: [GLASS.r, GLASS.g, GLASS.b, GLASS.a], boites: vitres(), rugosite: 0.15 }])
+  n += 1
+}
 // A skin's glass takes the skin's colour, except where that colour washes the wrong way: the
 // Lava's red read as blood on the glass, so its wash is the amber of its cracks (owner, 5 Sep).
 const VERRE = { 5: '#f5a742' }
-for (const m of MUTATIONS) {
+for (const m of FAR ? [] : MUTATIONS) {
   const [r, g, b] = hex(VERRE[m.id] ?? m.color)
   octetsTotal += ecrire(path.join(OUT, `glass-skin-${m.id}.glb`), [{ nom: 'glass', couleur: [r, g, b, 0.3], boites: vitres(), rugosite: 0.15 }])
   octetsTotal += ecrire(path.join(OUT, `frame-skin-${m.id}.glb`), [dressSkin('frame', m.color, m.id, cadre)])
