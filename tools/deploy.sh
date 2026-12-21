@@ -33,7 +33,8 @@ echo "bundle: $SIZE B, production"
 # 8000, so a preview running elsewhere moved it to 8001 and the wallet session, which the page
 # keeps per address, was gone: the founder had to connect again. 8790 is outside the range the
 # previews take, so the page stays at one address and keeps its session from one deploy to the next.
-SIGNING_PORT=8790
+# SIGNING_PORT moves it when another program holds 8790 (21 Dec 2026: another project's service did).
+SIGNING_PORT=${SIGNING_PORT:-8790}
 echo "signing page: http://localhost:$SIGNING_PORT"
 npx sdk-commands deploy --target-content https://worlds-content-server.decentraland.org --no-browser --skip-version-checks --skip-build --port "$SIGNING_PORT" "$@" &
 LINKER=$!
