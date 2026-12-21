@@ -58,7 +58,7 @@ type Base = {
   awayLedger?: AwayLedger
   /** Who this base is closed to, and until when: the bans of server/bans.ts, kept through a restart. */
   keptOut?: KeptOut[]
-  /** Its owner has not bought a box or robbed anyone yet: see `newcomerSafe`. Copied from the profile. */
+  /** Its owner is still new (under 45 minutes of play, has robbed nobody): see `newcomerSafe`. Copied from the profile. */
   newcomer: boolean
 }
 /**
@@ -120,7 +120,7 @@ type Profil = {
   firstCrateFloor?: boolean
   /** Set on a brand-new account only, until its first belt purchase: that one Basic Box costs 800 (shared/tutorial.ts). */
   firstBoxCheap?: boolean
-  /** Set on a brand-new account only, until its first purchase or theft: see `newcomerSafe`. */
+  /** Set on a brand-new account only, until 45 minutes of play or its first theft: see `newcomerSafe`. */
   newcomer?: boolean
   questDay?: number
   /*
@@ -330,10 +330,19 @@ function publish(b: Base, ici?: Set<string>): void {
   tutorial, with its income and the price of their first box. So a brand-new account's shelves are
   out of reach, a shot takes neither their own piece nor their coins, and the sign says so.
 
-  It ends by what THEY do, and the rule fits in one line: until they buy a first box or rob
-  somebody. Buying is the step after the economy is understood, and robbing is joining the game
-  everybody else is playing. Two clocks keep it from becoming a vault: the beginner's forty-five
-  minutes of play, and a day of absence, after which an abandoned base is a target like another.
+  It ends on play time, on the newcomer's own first theft, or after a day away, the way the games
+  of the genre end theirs (read 21 Dec 2026 on their official help pages):
+  - Time. Travian: Legends protects a new village for days set by the world's speed (5 on x1, 2 on
+    x5) and cannot be ended early; Travian Kingdoms for 7, 4 or 3 days. Here forty-five minutes of
+    play, about five days of our median eight minutes a day (Creator Hub, 18 Dec 2026).
+  - Their own attack. Grepolis: a protected player may attack, and attacking another player ends
+    the protection. Here a theft does, so nobody robs from behind a shield the victim cannot answer.
+  - Inactivity. Travian Kingdoms removes it from a player inactive for 3 days. Here a day of
+    absence, after which an abandoned base is a target like another.
+  A first purchase used to end it too (1 Dec 2026). No reference does, and the tutorial's Buy step
+  comes around the third minute: on 20 Dec 2026 a phone newcomer bought their first box, was robbed
+  of its Diamond Epic 38 seconds later during the prize hour, and left seven minutes after. The
+  founder, 21 Dec 2026: protection should follow play time, not the first purchase.
 */
 const NEWCOMER_AWAY_MS = DAY_MS
 export function newcomerSafe(address: string): boolean {

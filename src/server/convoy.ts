@@ -8,7 +8,7 @@ import {
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
-  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests, endNewcomer
+  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests
 } from './plots'
 import { crate } from '../shared/loot-table'
 import { bankToCover } from './collect'
@@ -147,7 +147,6 @@ export function runConvoys(): void {
     advanceQuest(a, 'outbid')
     // An outbid is a purchase: the tutorial's Buy step pulses on OUTBID too, and it now completes on it.
     stepDone(a, 'buy')
-    endNewcomer(a, 'outbid for a first box')
     pushQuests(a)
     log(`convoy ${e.id}: ${displayName(a)} outbid ${displayName(previous)} for ${price}`)
   })
