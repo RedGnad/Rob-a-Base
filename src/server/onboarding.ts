@@ -2,7 +2,7 @@ import { room } from '../shared/messages'
 import { log } from './log'
 import {
   addCrate, cratesOf, tutorialStepOf, advanceTutorial, displayName, firstBoxAvailable,
-  playedTime, addPlayedTime, giftsTaken, markGiftTaken, hasUsedLock, endNewcomer, DEBUTANT_S,
+  playedTime, addPlayedTime, giftsTaken, markGiftTaken, hasUsedLock, endNewcomer, NEWCOMER_PLAY_S,
   crediter, coinsOf
 } from './plots'
 import { TUTORIAL_STEPS, TutorialStep, stepIndex, stepAt, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
@@ -147,7 +147,7 @@ export function checkGift(presents: Iterable<string>): void {
     const pris = giftsTaken(a)
     const prochaine = pris < GIFTS.length ? GIFTS[pris] : null
     const joue = playedTime(a) + (sessionS.get(a) ?? 0)
-    if (joue >= DEBUTANT_S) endNewcomer(a, 'forty-five minutes played')
+    if (joue >= NEWCOMER_PLAY_S) endNewcomer(a, 'twenty minutes played')
     if (s % 5 === 0 || s === 1) {
       const reste = prochaine === null ? -1 : Math.max(0, prochaine.s - joue)
       void room.send('giftProgress', { leftS: reste, totalS: prochaine === null ? 0 : prochaine.s }, { to: [a] })

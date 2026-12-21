@@ -136,7 +136,7 @@ When nobody else is online, a solo player can still do everything, stealing and 
 
 **Drop-in / drop-out**
 
-A newcomer is playing in five seconds: build on the free square in front of them, and if the square was just taken the server puts the base on the nearest free one and says so, never a refusal. A brand-new account cannot be robbed for its first 45 minutes of play, until it robs someone, or after a day of absence, and its sign says so. When a player leaves, their tower stays up, keeps earning and stays robbable. Nothing breaks if anyone leaves mid-theft: the item is either carried home or dropped and recoverable.
+A newcomer is playing in five seconds: build on the free square in front of them, and if the square was just taken the server puts the base on the nearest free one and says so, never a refusal. A brand-new account cannot be robbed for its first 20 minutes of play, until it robs someone, or after a day of absence, and its sign says so. When a player leaves, their tower stays up, keeps earning and stays robbable. Nothing breaks if anyone leaves mid-theft: the item is either carried home or dropped and recoverable.
 
 **Visible play (the bystander test)**
 
@@ -333,7 +333,7 @@ Build: live on basewar.dcl.eth since 13 December 2026 (build `398d`). Everything
 | Make the first action obvious within five seconds | The player arrives facing the belt and the plaza, beside a free square under an animated BUILD HERE, with a beacon, an arrow over their head and the action button reading BUILD BASE. | Live |
 | Guide placing, opening, shelving and collecting | One card per step, each with a picture of the game, one sentence and its reward; a hand points at the button to press; on success the reward sound plays and the coins fly to the counter. Six steps: open, shelve, collect, buy, steal or gift, lock, worth 3,600 coins in all. Building the base is guided but no longer a step of its own. | Live |
 | Make the relationship between items, rarity and income clear | Every shelved item shows its income above it and stands on gold steps from 10, 100, 1,000 and 10,000 coins per second; its pedestal keeps its rarity colour. | Live |
-| Introduce robbing and defending once the economy is understood | Steal comes after buy, lock comes last. A brand-new account cannot be robbed for its first 45 minutes of play, until it robs someone, or after a day of absence (protection timed as in Travian, ended by one's own attack as in Grepolis), and its sign reads NEW HERE · SAFE. | Live |
+| Introduce robbing and defending once the economy is understood | Steal comes after buy, lock comes last. A brand-new account cannot be robbed for its first 20 minutes of play, until it robs someone, or after a day of absence (protection timed as in Travian, ended by one's own attack as in Grepolis), and its sign reads NEW HERE · SAFE. | Live |
 | Communicate how to expand and acquire better defences | A corner plate names the next goal: the next storey, the prestige it waits for, or the first sentry right after a theft. The prestige screen lists what each prestige opens. | Live |
 | Short, action-led instructions | One sentence per card, no text screens. A step card for the fuser opens the first time a player holds three items of one rarity. | Live |
 | Works without the creator and during a multiplayer session | In the 25 November playtest (build `e406`), of 15 new accounts, 12 placed a base, 10 opened a crate, 9 shelved an item and 7 collected. The step cards came after the 9 December playtest. | To measure at the next playtest |

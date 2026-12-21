@@ -58,7 +58,7 @@ type Base = {
   awayLedger?: AwayLedger
   /** Who this base is closed to, and until when: the bans of server/bans.ts, kept through a restart. */
   keptOut?: KeptOut[]
-  /** Its owner is still new (under 45 minutes of play, has robbed nobody): see `newcomerSafe`. Copied from the profile. */
+  /** Its owner is still new (under 20 minutes of play, has robbed nobody): see `newcomerSafe`. Copied from the profile. */
   newcomer: boolean
 }
 /**
@@ -120,7 +120,7 @@ type Profil = {
   firstCrateFloor?: boolean
   /** Set on a brand-new account only, until its first belt purchase: that one Basic Box costs 800 (shared/tutorial.ts). */
   firstBoxCheap?: boolean
-  /** Set on a brand-new account only, until 45 minutes of play or its first theft: see `newcomerSafe`. */
+  /** Set on a brand-new account only, until 20 minutes of play or its first theft: see `newcomerSafe`. */
   newcomer?: boolean
   questDay?: number
   /*
@@ -333,8 +333,12 @@ function publish(b: Base, ici?: Set<string>): void {
   It ends on play time, on the newcomer's own first theft, or after a day away, the way the games
   of the genre end theirs (read 21 Dec 2026 on their official help pages):
   - Time. Travian: Legends protects a new village for days set by the world's speed (5 on x1, 2 on
-    x5) and cannot be ended early; Travian Kingdoms for 7, 4 or 3 days. Here forty-five minutes of
-    play, about five days of our median eight minutes a day (Creator Hub, 18 Dec 2026).
+    x5) and cannot be ended early; Travian Kingdoms for 7, 4 or 3 days. Neither gives a figure for
+    a game of short visits, so ours is the first visit: twenty minutes of play. The first visits
+    of the newcomers of 16 to 20 Dec 2026 lasted 10, 11, 12, 16, 30 and 64 minutes; twenty covers
+    four of six, fifteen would have cut the fourth short (founder, 21 Dec 2026: « 15 ou 20 »).
+    It was the beginner's forty-five minutes (`DEBUTANT_S`) until then, which still sets the
+    beginner's quests.
   - Their own attack. Grepolis: a protected player may attack, and attacking another player ends
     the protection. Here a theft does, so nobody robs from behind a shield the victim cannot answer.
   - Inactivity. Travian Kingdoms removes it from a player inactive for 3 days. Here a day of
@@ -345,6 +349,8 @@ function publish(b: Base, ici?: Set<string>): void {
   founder, 21 Dec 2026: protection should follow play time, not the first purchase.
 */
 const NEWCOMER_AWAY_MS = DAY_MS
+/** The play time a newcomer's shelves stay out of reach, unless they rob first. */
+export const NEWCOMER_PLAY_S = 20 * 60
 export function newcomerSafe(address: string): boolean {
   const p = profiles.get(address)
   const flag = p !== undefined ? p.newcomer === true : bases.get(address)?.newcomer === true
