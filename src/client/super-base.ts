@@ -1,4 +1,4 @@
-import { engine, Entity, Transform, MeshRenderer, Material, Tween, PBMaterial_PbrMaterial, GltfContainer, EasingFunction } from '@dcl/sdk/ecs'
+import { engine, Entity, Transform, MeshRenderer, Material, Tween, PBMaterial_PbrMaterial, GltfContainer, EasingFunction, Billboard, BillboardMode } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { FLOOR_HEIGHT } from '../shared/schemas'
 import { mutation } from '../shared/loot-table'
@@ -10,7 +10,10 @@ import { puff } from './impact'
   des rayons qui a l'air de les rendre plus petit »).
 
   - A crystal floating over each corner tower, turning slowly.
-  - From each crystal a pillar of light rising into the sky, narrowing as it climbs.
+  - From each crystal a pillar of light rising into the sky, narrowing as it climbs: a picture
+    on a plane that turns to whoever looks, with a bright core and soft edges (23 Dec 2026, « En
+    ameliorant un peu les collones de lumiere et les anneaux on sera parfait »). It was a
+    cylinder of one flat tone, hard at its edges and at its top.
   - Golden rings and seven shards turning round the floors, above head height: a ring over the
     roof and one round every second floor under it, so the floors in the middle of a tall super
     base carry light too (founder, 23 Dec 2026: « ceux qui seront en bas et au millieu setont
@@ -33,6 +36,11 @@ import { puff } from './impact'
 const ARCANE = '#8c38ff'
 const RUNES = 'assets/textures/super-runes.png'
 const ORBIT = 'assets/textures/super-orbit.png'
+const BEAM = 'assets/textures/super-beam.png'
+/** A pillar's plane, in metres across: the picture's core is a sixth of it. */
+const BEAM_WIDTH = 3
+/** The picture upright on both faces of its plane: its first row in the sky. */
+const UPRIGHT = [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0]
 /** The rings' gold; a skinned base's rings take its light, like every other light of it (as rendered with the skins). */
 const GOLD = '#ffb347'
 /** The pillars reach at least this high, and always this far above the roof. */
@@ -212,12 +220,21 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       crystal(holder, Vector3.create(sx * CORNER, crystalY, sz * CORNER), 0.9, 4.0, hex, 20)
-      // The pillar: from just over the crystal into the sky, wide at its foot, a thread at its top.
-      const foot = crystalY + 1.8
+      // The pillar: from inside the crystal's tip into the sky, its picture soft at the foot and gone before the top.
+      const foot = crystalY + 1.0
       const pillar = engine.addEntity()
-      Transform.create(pillar, { parent: holder, position: Vector3.create(sx * CORNER, (foot + sky) / 2, sz * CORNER), scale: Vector3.create(1, sky - foot, 1) })
-      MeshRenderer.setCylinder(pillar, 0.7, 0.12)
-      Material.setPbrMaterial(pillar, lit(hex, 1.3, 0.3))
+      Transform.create(pillar, { parent: holder, position: Vector3.create(sx * CORNER, (foot + sky) / 2, sz * CORNER), scale: Vector3.create(BEAM_WIDTH, sky - foot, 1) })
+      MeshRenderer.setPlane(pillar, UPRIGHT)
+      Billboard.create(pillar, { billboardMode: BillboardMode.BM_Y })
+      Material.setPbrMaterial(pillar, {
+        texture: Material.Texture.Common({ src: BEAM }),
+        emissiveTexture: Material.Texture.Common({ src: BEAM }),
+        albedoColor: Color4.fromHexString(hex + 'ff'),
+        emissiveColor: Color3.fromHexString(hex),
+        emissiveIntensity: 2.2,
+        metallic: 0, roughness: 1, specularIntensity: 0,
+        transparencyMode: 2, castShadows: false
+      })
     }
   }
 

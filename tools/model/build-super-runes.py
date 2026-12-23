@@ -9,6 +9,7 @@ of light round the plinth. The plane it is drawn on is 20 m across.
 - super-orbit.png, a golden orbit ring on the rim of its plane, tilted round the floors, with
   three bright heads so its turning shows.
 - super-bolt.png, the lightning between the corner crystals, four shapes.
+- super-beam.png, a pillar of light: a bright core in a soft sheath, narrowing and fading into the sky.
 
     python3 tools/model/build-super-runes.py
 """
@@ -132,3 +133,27 @@ bolt = Image.new('RGBA', (BW, BW), (255, 255, 255, 0))
 bolt.putalpha(ImageChops.lighter(core, halo.point(lambda v: int(v * 0.6))))
 bolt.save(BOLT, optimize=True)
 print(BOLT, os.path.getsize(BOLT), 'bytes')
+
+
+# The pillar of light over each corner crystal (founder, 23 Dec 2026: « En ameliorant un peu les collones de lumiere
+# et les anneaux on sera parfait »; shown beside the old one, then « go »). It was a cylinder: one flat tone, hard
+# edges, a hard point at its top. Now a picture on a plane that turns to whoever looks: a bright core, a soft
+# sheath, soft edges, narrower with height and gone before the top of the plane, soft at its foot.
+BEAM = os.path.join(os.path.dirname(OUT), 'super-beam.png')
+BEAM_W, BEAM_H = 128, 1024
+beam = Image.new('L', (BEAM_W, BEAM_H), 0)
+bp = beam.load()
+for y in range(BEAM_H):
+    t = 1 - y / (BEAM_H - 1)                  # 0 at the foot, 1 in the sky
+    width = 1 - 0.62 * t
+    fade = (1 - t) ** 0.8 * min(1.0, t / 0.025)
+    for x in range(BEAM_W):
+        u = (x - (BEAM_W - 1) / 2) / ((BEAM_W - 1) / 2) / width
+        if abs(u) >= 1:
+            continue
+        v = math.exp(-(u / 0.16) ** 2) + 0.5 * math.exp(-(u / 0.5) ** 2)
+        bp[x, y] = int(255 * min(1.0, v * (1 - abs(u)) ** 0.5 * fade))
+out_beam = Image.new('RGBA', (BEAM_W, BEAM_H), (255, 255, 255, 0))
+out_beam.putalpha(beam)
+out_beam.save(BEAM, optimize=True)
+print(BEAM, os.path.getsize(BEAM), 'bytes')

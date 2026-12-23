@@ -70,13 +70,15 @@ export function signDraws(ownerName: string, rebirths: number): number {
   four crystals, four pillars and the rune circle; near, also its gold rings (one over the roof
   and one round every second floor, two on a single floor), seven shards and the two planes of
   its lightning (drawn a few frames at a time, counted as if always).
-  The triangles are an upper bound: a cylinder is counted at 200, a box at 12, a plane at 4.
+  The pillars are planes since 23 Dec 2026 (they were cylinders, 200 triangles each).
+  The triangles are an upper bound: a box is counted at 12, a plane at 4.
 */
 export const SUPER_FAR_DRAWS = 9
 /** What a near super base's light adds to its far light: the rings, seven shards, two planes of lightning. */
 export function superNearDraws(floors: number): number { return (floors <= 1 ? 2 : 1 + Math.ceil((floors - 1) / 2)) + 9 }
-export const SUPER_FAR_TRIANGLES = 900
-export function superNearTriangles(floors: number): number { return 12 * 7 + 4 * (superNearDraws(floors) - 7) }
+export const SUPER_FAR_TRIANGLES = 100
+/** The shards and planes of a near super base's light, and the runes cut in its towers: eight runes a floor, four boxes each, the hidden face left out. */
+export function superNearTriangles(floors: number): number { return 12 * 7 + 4 * (superNearDraws(floors) - 7) + 8 * 4 * 10 * floors }
 
 /** Everything a far base draws: one call per part, per piece on its shelves, per sign model, and a super base's light. */
 export function farBaseDraws(floors: number, pieces: number, sign: number, superBase = false): number {

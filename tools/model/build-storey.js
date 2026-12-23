@@ -313,7 +313,8 @@ const ZONES = {
   quoin: { r0: 400, r1: 424 },
   stoneEdge: { r0: 424, r1: 436, plat: true },
   iron: { r0: 436, r1: 456, plat: true },
-  lamp: { r0: 472, r1: 488, plat: true }          // dark rows on both sides: its light must not spill
+  lamp: { r0: 472, r1: 488, plat: true },         // dark rows on both sides: its light must not spill
+  rune: { r0: 496, r1: 512, plat: true }          // the accent's own colour, lit on a super base only (SUPER_GLOW)
 }
 /** The zone a cut edge wears, by the zone of its box: a brighter line, the way a worn edge catches light. */
 const EDGE_OF = { brick: 'stoneEdge', quoin: 'stoneEdge', frieze: 'gold', accent: 'accentEdge', gold: 'gold', iron: 'iron', lamp: 'iron' }
@@ -384,6 +385,8 @@ function fortPaint(acc) {
 }
 /** The fort's light: its lanterns, and nothing else. */
 const FORT_GLOW = rgbPng(4, 64, (x, y) => (y >= 59 && y < 61 ? [255, 190, 90] : [0, 0, 0]))
+/** A super base's light: its lanterns, and the runes cut in its towers (the atlas's last rows, zone `rune`). */
+const SUPER_GLOW = rgbPng(4, 64, (x, y) => (y >= 59 && y < 61 ? [255, 190, 90] : y >= 62 ? [190, 140, 255] : [0, 0, 0]))
 
 /*
   THE FLOOR ATLAS, the same idea for a storey's slab: stone paving in staggered flags of a metre,
@@ -782,7 +785,43 @@ const GATE_W = 0.6
 const LINTEAU_BAS = 3.2
 const RAIL_H = 0.32
 const RAIL_EP = 0.36
-function fort(dress, plain, lite = false) {
+/*
+  THE RUNES of a super base (founder, 23 Dec 2026: a stacked super base's lower floors were « juste
+  avec les mems briques sans rien d'autre de different avec les bases normales que la couleur un
+  peu violette »; shown on a picture, then « go »). On the two outward faces of each corner tower,
+  a rune of light at mid height: a stem, two ticks and a dot, a hand's depth proud of the brick,
+  in the bare middle of the face between the corner stones. Part of the tower's own model, so
+  every floor carries them and they cost no material and no draw; a far base has none.
+*/
+const RUNE_FOOT = 1.35
+const RUNE_HEIGHT = 1.3
+const RUNE_STROKE = 0.075
+const RUNE_TICK = 0.13
+const RUNE_PROUD = 0.03
+const RUNE_SHAPES = [[[0.24, -1], [0.62, 1]], [[0.30, 1], [0.72, 1]], [[0.20, -1], [0.50, -1]]]
+function runes(m) {
+  let n = 0
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      for (const onX of [true, false]) {
+        // The face looking out along x, or the one looking out along z, of this tower.
+        const out = (onX ? sx : sz) * (c / 2 + TOUR / 2 + RUNE_PROUD / 2 - 0.01)
+        const mid = (onX ? sz : sx) * c / 2
+        const inward = onX ? (sx > 0 ? '-x' : '+x') : (sz > 0 ? '-z' : '+z')
+        const part = (along, y, length, height) => {
+          const depth = RUNE_PROUD + 0.02
+          if (onX) m.box(out, y, mid + along, depth, height, length, 'rune', { hidden: [inward] })
+          else m.box(mid + along, y, out, length, height, depth, 'rune', { hidden: [inward] })
+        }
+        part(0, RUNE_FOOT + RUNE_HEIGHT / 2, RUNE_STROKE, RUNE_HEIGHT)
+        for (const [up, side] of RUNE_SHAPES[n % RUNE_SHAPES.length]) part(side * (RUNE_STROKE + RUNE_TICK) / 2, RUNE_FOOT + up * RUNE_HEIGHT, RUNE_TICK, RUNE_STROKE)
+        part(0, RUNE_FOOT + RUNE_HEIGHT + 0.14, RUNE_STROKE * 1.3, RUNE_STROKE * 1.3)
+        n += 1
+      }
+    }
+  }
+}
+function fort(dress, plain, lite = false, runed = false) {
   const m = new Piece(dress, lite)
   // Far away, the faces one part buries in the next are not written either.
   const buried = (...faces) => (lite ? faces : [])
@@ -829,6 +868,7 @@ function fort(dress, plain, lite = false) {
   m.box(-c / 2, h - RAIL_H / 2, 0, RAIL_EP, RAIL_H, long, 'accent', { ...rail, hidden: buried('+z', '-z') })
   const bout = (c / 2 - TOUR / 2) - gw / 2
   for (const sx of [-1, 1]) m.box(sx * (gw / 2 + bout / 2), h - RAIL_H / 2, c / 2, bout, RAIL_H, RAIL_EP, 'accent', rail)
+  if (runed && !lite) runes(m)
   return m
 }
 
@@ -917,7 +957,8 @@ function dressSkin(name, hexa, id, shape) {
 const FORT_DRESS = { zones: ZONES, rows: FORT_ROWS }
 /** A plain base: the atlas carries every colour, so the factor is white. */
 function dressPlain(name, hexa, piece, lit, stone) {
-  return { nom: name, couleur: [1, 1, 1], piece, albedo: fortAtlas(hexa, stone), rugosite: 0.7, ...(lit ? { lueur: FORT_GLOW } : {}) }
+  // A stone of its own is the super base's: its glow lights the runes too.
+  return { nom: name, couleur: [1, 1, 1], piece, albedo: fortAtlas(hexa, stone), rugosite: 0.7, ...(lit ? { lueur: stone ? SUPER_GLOW : FORT_GLOW } : {}) }
 }
 /*
   The super base's dress (founder, 23 Dec 2026, image validated: « oui je valide ce look »): the
@@ -939,7 +980,7 @@ for (const [nom, zero] of FAR ? [] : [['storey-ground', true], ['storey-upper', 
 for (const t of teintes) {
   // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
   // which the thicker towers and the gate show far more of than the old posts did.
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR), true, t.stone) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR, t.suffixe === 'super'), true, t.stone) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
   octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, (d) => climb(d, FAR))])
   n += 2
 }
