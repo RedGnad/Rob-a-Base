@@ -2,19 +2,25 @@ import { Color4 } from '@dcl/sdk/math'
 import { engine } from '@dcl/sdk/ecs'
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { TYPE, C, TAP, SKIN, RAD } from './theme'
-import { Glyphs, glyphWidth } from './glyphs'
+import { Glyphs, glyphWidth, Role } from './glyphs'
 import { Btn, cue } from './ui-kit'
 import { theftView, doPrestige, myClientAddress } from './theft'
-import { PieceDisc } from './piece'
-import { formatIncome, RARITIES, nomDuCode, itemOdds, prestigeKept } from '../shared/loot-table'
+import { PieceDisc, pieceImage } from './piece'
+import { formatIncome, RARITIES, nomDuCode, itemOdds, prestigeKept, itemName, rarityOf, mutationDe, itemIncome } from '../shared/loot-table'
+import { lostPieces, groupLoss, rowsOf } from '../shared/prestige-bill'
 import { Plot, VIDE, prestigeTier, incomeMultiplier, REBIRTH_MAX, MAX_FLOORS, GEARS } from '../shared/schemas'
 import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE, PRODUCTION_PER_RARITY } from '../shared/economy'
 import { room } from '../shared/messages'
 import { chooseTab } from './menu'
 
-export const prestigeView = { open: false }
-export function openPrestige(): void { prestigeView.open = true }
-export function closePrestige(): void { prestigeView.open = false }
+export const prestigeView = {
+  open: false,
+  /** The confirmation is up over the panel: PRESTIGE was pressed, nothing is sent yet. */
+  confirm: false,
+  confirmAt: 0
+}
+export function openPrestige(): void { prestigeView.open = true; prestigeView.confirm = false }
+export function closePrestige(): void { prestigeView.open = false; prestigeView.confirm = false }
 
 /*
   PRESTIGE IN TWO MOMENTS (founder, 16 Dec 2026, on mock-ups; a player had prestiged without
@@ -30,6 +36,12 @@ export function closePrestige(): void { prestigeView.open = false }
      kept, what opened. It was a message of six seconds while everything on screen fell to zero.
   Nothing stays on the HUD: a star and the multiplier beside the coin counter were tried and taken
   out on sight (founder, 17 Dec 2026).
+
+  Players were still surprised to see their pieces go (founder, 23 Dec 2026: "le prestige surprend
+  toujours les joueurs quand il mange leurs items"). So the red line of the bill is framed in red,
+  the gain still first and larger above it, and PRESTIGE no longer prestiges: it opens a
+  confirmation that shows every piece that goes, in pictures (`Confirm` below, and the reasons in
+  shared/prestige-bill.ts).
 
   Every figure comes from what the server decides with: `prestigeTier`, `prestigeKept`,
   `PRESTIGE_CASH_SHARE`. The purse RESETS to a hundredth of the price; it does not keep the change.
@@ -77,9 +89,13 @@ function myShelves(): number[] {
 }
 
 /** One fact of the bill: the pieces it is about on their discs, the fact, and what explains it. */
-const Row = (props: { codes: number[]; head: string; color: Color4; detail: string }) => (
+const Row = (props: { codes: number[]; head: string; color: Color4; detail: string; frame?: Color4 }) => (
   <UiEntity
-    uiTransform={{ width: INNER_W, height: ROW_H, flexDirection: 'row', alignItems: 'center', padding: { left: 16, right: 16 }, margin: { bottom: GAP } }}
+    uiTransform={{
+      width: INNER_W, height: ROW_H, flexDirection: 'row', alignItems: 'center', padding: { left: 16, right: 16 }, margin: { bottom: GAP },
+      // The loss, framed as heavily as the gain is: in red alone it read as one more line (founder, 23 Dec 2026).
+      ...(props.frame !== undefined ? { borderWidth: 3, borderColor: props.frame, borderRadius: RAD.card } : {})
+    }}
     uiBackground={SKIN.card}
   >
     {props.codes.map((c, i) => <PieceDisc key={`row-${i}`} code={c} size={62} right={14} />)}
@@ -93,7 +109,7 @@ const Row = (props: { codes: number[]; head: string; color: Color4; detail: stri
 )
 
 /** A line in the game's face that comes down a size rather than leave its box. */
-const Line = (props: { value: string; size: number; role: 'money' | 'name'; box: number }) => {
+const Line = (props: { value: string; size: number; role: Role; box: number }) => {
   const size = Math.min(props.size, Math.floor(props.size * props.box / Math.max(1, glyphWidth(props.value, props.size))))
   return (
     <UiEntity uiTransform={{ width: props.box, height: props.size + 4 }}>
@@ -167,6 +183,9 @@ export const PrestigePanel = () => {
     ? `the ${nomDuCode(eaten)} pays the price  ·  ${formatIncome(purse)} coins stay`
     : `you have ${formatIncome(theftView.coins)} coins  ·  your coins and most items start over`
 
+  // The press that bought the price left: the confirmation has nothing to confirm any more.
+  if (!ready) prestigeView.confirm = false
+
   const opens = opensAt(level)
   const multW = INNER_W - opens.length * (OPEN_W + GAP)
   const first = kept.length > 0 ? kept[0] : -1
@@ -201,15 +220,146 @@ export const PrestigePanel = () => {
           ))}
         </UiEntity>
 
-        <Row codes={ready ? [eaten] : []} head={bill} color={ready ? C.danger : C.name} detail={detail} />
+        <Row codes={ready ? [eaten] : []} head={bill} color={ready ? C.danger : C.name} detail={detail} frame={ready ? C.danger : undefined} />
         <Row codes={kept} color={KEEP}
           head={first < 0 ? 'FLOORS, SENTRIES, BOXES AND GEAR STAY' : `${kept.map((c) => nomDuCode(c).toUpperCase()).join(' AND ')} ${kept.length > 1 ? 'STAY' : 'STAYS'}`}
           detail={first < 0 ? 'they are never touched' : `${kept.length > 1 ? '' : `${why}  ·  `}floors, sentries, boxes and gear stay too`} />
 
         <UiEntity uiTransform={{ width: INNER_W, height: TAP.height, flexDirection: 'row', justifyContent: 'center' }}>
           <Btn label={ready ? 'PRESTIGE' : missing} width={400} primary={ready}
-            right={TAP.gap} onClick={() => { if (ready) { doPrestige(); closePrestige() } }} />
+            right={TAP.gap} onClick={() => { if (ready) { prestigeView.confirm = true; prestigeView.confirmAt = Date.now() } }} />
           <BackToShop />
+        </UiEntity>
+      </UiEntity>
+      {prestigeView.confirm && (
+        <Confirm lost={lostPieces(shelves, kept)} kept={kept} coins={Math.max(0, theftView.coins - purse)} purse={purse} multiplier={tier.multiplier} />
+      )}
+    </UiEntity>
+  )
+}
+
+/*
+  THE CONFIRMATION, over the panel, after PRESTIGE (founder, 23 Dec 2026: "une fenetre qui dit
+  attention vous allez perdre tant d'objets, pour obtenir le bonus de x").
+
+  Built on Nielsen's guidelines for confirmations (NN/g, 2018): say exactly what goes, here every
+  piece in its picture, the coins and what stays; answer with buttons that say what each one does
+  rather than yes and no; no default. The gain is on it too, one line in gold, because it is the
+  reason the player pressed. Grouping and its limits: shared/prestige-bill.ts.
+*/
+const CONFIRM_W = 760
+const CONFIRM_IN = CONFIRM_W - 2 * PAD
+/** A press this soon after the window opened is the same press bouncing, or a double tap, and not a decision. */
+const CONFIRM_ARM_MS = 600
+/** Up to four places, large and named; past that, smaller, with their count, two rows of eight at most. */
+const NAMED_PLACES = 4
+const NAMED_DISC = 96
+const NAMED_COL = 170
+const DISC = 72
+const DISC_GAP = 14
+const MORE_PLATE = Color4.fromHexString('#28416cff')
+const BADGE_PLATE = Color4.create(0.03, 0.05, 0.1, 0.92)
+const BADGE_EDGE = Color4.create(1, 1, 1, 0.35)
+
+/** How many of this piece go: a small plate on the disc's lower right. */
+const Count = (props: { n: number }) => {
+  const t = `\u00d7${props.n}`
+  const w = Math.ceil(glyphWidth(t, 26)) + 14
+  return (
+    <UiEntity uiTransform={{
+      width: w, height: 32, positionType: 'absolute', position: { right: -6, bottom: -4 },
+      borderRadius: 16, borderWidth: 1, borderColor: BADGE_EDGE
+    }} uiBackground={{ color: BADGE_PLATE }}>
+      <Glyphs value={t} size={26} role="name" align="center" box={w} top={3} />
+    </UiEntity>
+  )
+}
+
+/** One place of the loss: a kind of piece and how many of it, or (code -1) the count of the pieces with no place. */
+const Place = (props: { key?: string; code: number; count: number; size: number; named: boolean; last: boolean }) => {
+  const disc = props.code < 0
+    ? (
+      <UiEntity uiTransform={{ width: props.size, height: props.size, borderRadius: props.size / 2 }} uiBackground={{ color: MORE_PLATE }}>
+        <Glyphs value={`+${props.count}`} size={30} role="name" align="center" box={props.size} top={Math.round((props.size - 30) / 2)} />
+      </UiEntity>
+    )
+    : (
+      <UiEntity uiTransform={{ width: props.size, height: props.size }}>
+        <PieceDisc code={props.code} size={props.size} />
+        {props.count > 1 && <Count n={props.count} />}
+      </UiEntity>
+    )
+  if (!props.named) {
+    return <UiEntity uiTransform={{ width: props.size, height: props.size, margin: { right: props.last ? 0 : DISC_GAP } }}>{disc}</UiEntity>
+  }
+  return (
+    <UiEntity uiTransform={{ width: NAMED_COL, height: props.size + 34, flexDirection: 'column', alignItems: 'center' }}>
+      {disc}
+      <Label value={props.code < 0 ? 'more' : itemName(rarityOf(props.code), mutationDe(props.code))} fontSize={19} color={C.dim}
+        uiTransform={{ width: NAMED_COL, height: 28, margin: { top: 6 } }} textAlign="middle-center" textWrap="nowrap" />
+    </UiEntity>
+  )
+}
+
+const Confirm = (props: { lost: number[]; kept: number[]; coins: number; purse: number; multiplier: number }) => {
+  const n = props.lost.length
+  const items = n === 1 ? '1 ITEM' : `${n} ITEMS`
+  const { groups, more } = groupLoss(props.lost, pieceImage, (c) => itemIncome(c, PRODUCTION_PER_RARITY))
+  const places = [...groups, ...(more > 0 ? [{ code: -1, count: more }] : [])]
+  const named = places.length <= NAMED_PLACES
+  const size = named ? NAMED_DISC : DISC
+  const word = `LOSE ${items} FOR \u00d7${props.multiplier}`
+  const keptNames = props.kept.map((c) => nomDuCode(c)).join(' and ')
+  const small = 32
+  const big = 56
+  // The small words sit on the big figure's baseline: a glyph's ink ends at 0.738 of its size.
+  const baseline = Math.round(0.738 * big - 0.738 * small)
+  return (
+    <UiEntity
+      uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
+      uiBackground={{ color: Color4.create(0, 0, 0, 0.55) }}
+    >
+      <UiEntity
+        uiTransform={{ width: CONFIRM_W, flexDirection: 'column', alignItems: 'center', padding: PAD, borderWidth: 3, borderColor: C.danger, borderRadius: 16 }}
+        uiBackground={SKIN.panel}
+      >
+        <UiEntity uiTransform={{ width: CONFIRM_IN, height: 54, margin: { bottom: 14 } }}>
+          <Line value={`YOU LOSE ${items}`} size={46} role="danger" box={CONFIRM_IN} />
+        </UiEntity>
+        {rowsOf(places).map((row, r) => (
+          <UiEntity key={`loss-row-${r}`} uiTransform={{ width: CONFIRM_IN, flexDirection: 'row', justifyContent: 'center', margin: { bottom: 14 } }}>
+            {row.map((g, i) => (
+              <Place key={`loss-${r}-${i}`} code={g.code} count={g.count} size={size} named={named} last={i === row.length - 1} />
+            ))}
+          </UiEntity>
+        ))}
+        <Label value={`and ${formatIncome(props.coins)} coins  \u00b7  ${formatIncome(props.purse)} coins stay`} fontSize={TYPE.label} color={C.name}
+          uiTransform={{ width: CONFIRM_IN, height: 34, margin: { bottom: 18 } }} textAlign="middle-center" textWrap="nowrap" />
+        <UiEntity uiTransform={{ width: CONFIRM_IN, height: big + 4, flexDirection: 'row', justifyContent: 'center', margin: { bottom: 10 } }}>
+          <UiEntity uiTransform={{ width: glyphWidth('FOR ', small), height: big }}>
+            <Glyphs value="FOR " size={small} role="name" top={baseline} />
+          </UiEntity>
+          <UiEntity uiTransform={{ width: glyphWidth(`\u00d7${props.multiplier}`, big), height: big }}>
+            <Glyphs value={`\u00d7${props.multiplier}`} size={big} role="money" />
+          </UiEntity>
+          <UiEntity uiTransform={{ width: glyphWidth(' ON ALL YOU EARN, FOREVER', small), height: big }}>
+            <Glyphs value=" ON ALL YOU EARN, FOREVER" size={small} role="name" top={baseline} />
+          </UiEntity>
+        </UiEntity>
+        {props.kept.length > 0 && (
+          <Label value={`${keptNames} ${props.kept.length > 1 ? 'stay' : 'stays'}`} fontSize={TYPE.caption} color={KEEP}
+            uiTransform={{ width: CONFIRM_IN, height: 28 }} textAlign="middle-center" textWrap="nowrap" />
+        )}
+        <Label value="floors, sentries, boxes and gear stay too" fontSize={TYPE.caption} color={KEEP}
+          uiTransform={{ width: CONFIRM_IN, height: 28, margin: { bottom: 18 } }} textAlign="middle-center" textWrap="nowrap" />
+        <UiEntity uiTransform={{ width: CONFIRM_IN, height: TAP.height, flexDirection: 'row', justifyContent: 'center' }}>
+          <Btn label={word} width={Math.max(400, Math.ceil(glyphWidth(word, TYPE.body)) + 60)} primary right={TAP.gap}
+            onClick={() => {
+              if (Date.now() - prestigeView.confirmAt < CONFIRM_ARM_MS) return
+              doPrestige()
+              closePrestige()
+            }} />
+          <Btn label="KEEP MY ITEMS" width={260} onClick={() => { prestigeView.confirm = false }} />
         </UiEntity>
       </UiEntity>
     </UiEntity>
