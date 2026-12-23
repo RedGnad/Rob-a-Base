@@ -5,6 +5,7 @@ import { Records, RECORDS_TOP, JOURNAL_SHOWN, JOURNAL_KEPT, VIDE, incomeMultipli
 import { itemIncome } from '../shared/loot-table'
 import { INCOME_PER_RARITY } from './loot'
 import { toutesLesBases } from './plots'
+import { isOwner } from '../shared/owner'
 
 /**
  * The records board's data: a journal that survives the server, and two rankings read off the bases.
@@ -34,7 +35,11 @@ function rafraichir(): void {
   if (tableau === null) return
   const r = Records.getMutableOrNull(tableau)
   if (r === null) return
-  const bases = toutesLesBases()
+  /*
+    The founder's own base stays off both rankings: it holds what he gives himself to test the game
+    (founder, 23 Dec 2026: « exclure les entrées redg des leaderboard de panneau central »).
+  */
+  const bases = toutesLesBases().filter((b) => !isOwner(b.address))
   const earners = bases
     .map((b) => {
       let parSeconde = 0
