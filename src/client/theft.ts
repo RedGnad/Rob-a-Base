@@ -66,6 +66,8 @@ export const theftView = {
   spared: -1,
   /** The prestige the next floor asks for. */
   floorNeedsPrestige: 0,
+  /** The player's tower has folded into a super base (prestige 11 and up). */
+  superBase: false,
   /** Written by the interface every frame: whether an alert on screen can actually be seen. */
   hudVisible: true,
   /** When the HUD last came back: the press that closed a panel must not also reach the world. */
@@ -433,6 +435,7 @@ export function setupTheft(): void {
     theftView.prestigeEats = d.prestigeEats
     theftView.spared = d.spared
     theftView.floorNeedsPrestige = d.floorNeedsPrestige
+    theftView.superBase = d.superBase
     // The offline sum, read off the tick and said once per cash-in (see the server's wallet tick).
     if (d.offlineAt > 0 && d.offlineGain > 0 && d.offlineAt !== derniereAnnonceHL) {
       derniereAnnonceHL = d.offlineAt

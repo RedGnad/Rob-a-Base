@@ -89,7 +89,8 @@ test('no face of a patterned model stretches its pattern', () => {
     // A 45 degree cut read from one face is 1.41 times the scale across its width; three leaves room for that and nothing like a stripe.
     if (max > 3 * typical) worst.push(`${f}: ${(max / typical).toFixed(0)}x`)
   }
-  // The plain accents map their cuts onto a flat line of the atlas, where a stretch draws nothing.
-  const patterned = worst.filter((w) => !/^accent-[0-7]\.glb/.test(w))
+  // The plain accents map their cuts onto a flat line of the atlas, where a stretch draws nothing;
+  // the super base's indigo dress is the same plain dress in another stone.
+  const patterned = worst.filter((w) => !/^accent-([0-7]|super)\.glb/.test(w))
   assert.deepEqual(patterned, [])
 })

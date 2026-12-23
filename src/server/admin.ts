@@ -2,7 +2,7 @@ import { timers } from '@dcl/sdk/ecs'
 import { Storage } from '@dcl/sdk/server'
 import { room } from '../shared/messages'
 import { nomDuCode, formatIncome } from '../shared/loot-table'
-import { addItem, addCrate, displayName, plotsPrets, hasProfile, marquerTousVus, crediter } from './plots'
+import { addItem, addCrate, displayName, plotsPrets, hasProfile, marquerTousVus, crediter, presents } from './plots'
 import { setFestiveHat } from './festive'
 import { log } from './log'
 
@@ -56,7 +56,14 @@ async function appliquer(): Promise<void> {
   if (typeof ordre !== 'object' || ordre === null) { log('admin:give is not an object, dropped'); await Storage.delete(KEY); return }
   const a = (ordre.to ?? '').toLowerCase()
   if (a === '') { log('admin:give has no recipient, dropped'); await Storage.delete(KEY); return }
-  if (!hasProfile(a)) { log(`admin:give for ${a} waits: profile not loaded`); return }
+  /*
+    The recipient must be in the world, not merely in memory. A profile stays in memory after its
+    player leaves, and an empty world's server is stopped about a minute later: an order applied in
+    that minute was credited, logged, deleted, and never saved (23 Dec 2026, 08:15:28: 900T to the
+    founder, 46 s after he left, gone at the restart of 08:15:58). Waiting for him keeps the order in
+    storage until a server that will live to save it is there to apply it.
+  */
+  if (!hasProfile(a) || !presents().has(a)) { log(`admin:give for ${a} waits: recipient not in the world`); return }
 
   const poses: string[] = []
   const refuses: string[] = []

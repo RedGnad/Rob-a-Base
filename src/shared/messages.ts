@@ -16,7 +16,7 @@ export const MESSAGES = {
   spent: Schemas.Map({ amount: Schemas.Int64 }),
 
   stealItem: Schemas.Map({ ownerId: Schemas.String, slot: Schemas.Int }),
-  wallet: Schemas.Map({ floorNeedsPrestige: Schemas.Int, prestigeEats: Schemas.Int64, spared: Schemas.Int64, offlineGain: Schemas.Int64, offlineSec: Schemas.Int, offlineAt: Schemas.Int64, offlineCapped: Schemas.Boolean, welcomed: Schemas.Boolean, fusedOnce: Schemas.Boolean, luckSec: Schemas.Int, luckPrice: Schemas.Int64, coins: Schemas.Int64, nextPrestige: Schemas.Int64, prestige: Schemas.Int, minRarity: Schemas.Int, bestRarity: Schemas.Int, multiplier: Schemas.Int, income: Schemas.Float, basePosee: Schemas.Boolean, lockSec: Schemas.Int, canRecover: Schemas.Boolean, floorPrice: Schemas.Int64, rechargeSec: Schemas.Int, pending: Schemas.Int64, tutoEtape: Schemas.Int, sentries: Schemas.Int, sentryPrice: Schemas.Int64, silos: Schemas.Int, siloPrice: Schemas.Int64, offlineCapS: Schemas.Int, presents: Schemas.Int, prime: Schemas.Float }),
+  wallet: Schemas.Map({ floorNeedsPrestige: Schemas.Int, prestigeEats: Schemas.Int64, spared: Schemas.Int64, offlineGain: Schemas.Int64, offlineSec: Schemas.Int, offlineAt: Schemas.Int64, offlineCapped: Schemas.Boolean, welcomed: Schemas.Boolean, fusedOnce: Schemas.Boolean, luckSec: Schemas.Int, luckPrice: Schemas.Int64, coins: Schemas.Int64, nextPrestige: Schemas.Int64, prestige: Schemas.Int, minRarity: Schemas.Int, bestRarity: Schemas.Int, multiplier: Schemas.Int, superBase: Schemas.Boolean, income: Schemas.Float, basePosee: Schemas.Boolean, lockSec: Schemas.Int, canRecover: Schemas.Boolean, floorPrice: Schemas.Int64, rechargeSec: Schemas.Int, pending: Schemas.Int64, tutoEtape: Schemas.Int, sentries: Schemas.Int, sentryPrice: Schemas.Int64, silos: Schemas.Int, siloPrice: Schemas.Int64, offlineCapS: Schemas.Int, presents: Schemas.Int, prime: Schemas.Float }),
 
   claimSlot: Schemas.Map({ x: Schemas.Float, z: Schemas.Float }),
   basePositions: Schemas.Map({ xs: Schemas.Array(Schemas.Float), zs: Schemas.Array(Schemas.Float) }),
@@ -24,6 +24,8 @@ export const MESSAGES = {
   buyBelt: Schemas.Map({ articleId: Schemas.Int }),
   beltAlert: Schemas.Map({ crateTier: Schemas.Int }),
   bought: Schemas.Map({ byName: Schemas.String, crateTier: Schemas.Int, price: Schemas.Int64 }),
+  /** A tower folded into a super base: everyone present sees it go up in light (server/plots.ts, `foldIntoSuperBase`). */
+  superBaseRisen: Schemas.Map({ name: Schemas.String, owner: Schemas.String, from: Schemas.Int, to: Schemas.Int }),
 
   openBox: Schemas.Map({ crateTier: Schemas.Int }),
   boxResult: Schemas.Map({ traits: Schemas.Int, crateTier: Schemas.Int, rarity: Schemas.Int, mutation: Schemas.Int, state: Schemas.String }),

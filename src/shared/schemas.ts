@@ -1,8 +1,10 @@
 import {
   PRODUCTION_PER_RARITY, floorCost, MAX_PRESTIGE, prestigeCost, prestigeMultiplier, FLOOR_PRESTIGE_GATE,
   OFFLINE_RATE_V2, OFFLINE_CAP_PRODUCTION_S, SILO_STEP_S, SILO_MAX, SILO_BASE_PRICE, siloCost,
-  offlineCapProductionS
+  offlineCapProductionS, baseMultiplier
 } from './economy'
+/** The Secret's rung: the highest a prestige may ask for as its price. */
+export const SECRET_RARITY = 6
 import { Schemas, engine } from '@dcl/sdk/ecs'
 import { MUTATIONS, crate } from './loot-table'
 import { isServer } from '@dcl/sdk/network'
@@ -14,6 +16,8 @@ export const ServerBeat = engine.defineComponent('basetycoon::server-beat', {
 
 export const Plot = engine.defineComponent('basetycoon::plot', {
   floors: Schemas.Int,
+  /** The tower has folded into a super base (prestige 11 and up): its own dress and lights. */
+  superBase: Schemas.Boolean,
   rebirths: Schemas.Int,
   index: Schemas.Int,
   ownerId: Schemas.String,
@@ -907,7 +911,8 @@ export const PRESTIGE_TIERS = Array.from({ length: MAX_PRESTIGE }, (_, i) => {
   const n = i + 1
   return {
     cost: prestigeCost(n),
-    minRarity: Math.min(1 + Math.floor(i / 2), PRODUCTION_PER_RARITY.length - 1),
+    // Capped at the Secret by name: a rarity above it must never become a prestige's price.
+    minRarity: Math.min(1 + Math.floor(i / 2), SECRET_RARITY),
     multiplier: prestigeMultiplier(n),
     guard: i < 2 ? 1 : 2
   }
@@ -919,6 +924,11 @@ export function rebirthCost(prestige: number): number { return prestigeTier(pres
 
 export function incomeMultiplier(n: number): number {
   return n <= 0 ? 1 : PRESTIGE_TIERS[Math.min(n, PRESTIGE_TIERS.length) - 1].multiplier
+}
+
+/** What a base multiplies its pieces' output by: the prestige's, and the super base's twelve on top (shared/economy.ts). */
+export function baseIncomeMultiplier(prestige: number, superBase: boolean): number {
+  return baseMultiplier(Math.min(prestige, PRESTIGE_TIERS.length), superBase)
 }
 
 export function floorPrice(targetFloor: number): number {

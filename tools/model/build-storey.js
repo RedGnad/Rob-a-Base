@@ -339,11 +339,20 @@ function masonry(x, y, w, h, seed) {
   merlon has its edges cut and lit, and the gate carries a shield and two lanterns. Same masonry,
   same colours, same footprint, and still one picture, one material, one draw call a storey.
 */
-function fortAtlas(hexa) {
+function fortAtlas(hexa, stone = [1, 1, 1]) {
   const acc = hex(hexa).map((v) => Math.round(v * 255))
+  const paint = fortPaint(acc)
+  // The super base's dress: the same wall in another stone, every course multiplied, the lamps kept.
+  return rgbPng(256, FORT_ROWS, (x, y) => {
+    const c = paint(x, y)
+    if ((y >= 320 && y < 384) || (y >= 464 && y < 496)) return c
+    return c.map((v, i) => Math.round(v * stone[i]))
+  })
+}
+function fortPaint(acc) {
   // A fixed shade per brick, so every atlas lays the same wall.
   const seedOf = (i, j) => Math.abs((i * 73856093) ^ (j * 19349663))
-  return rgbPng(256, FORT_ROWS, (x, y) => {
+  return (x, y) => {
     if (y < 256) {
       const rang = Math.floor(y / 16), decal = (rang % 2) * 32
       const bx = (x + decal) % 64, by = y % 16, seed = seedOf(Math.floor((x + decal) / 64) % 4, rang)
@@ -371,7 +380,7 @@ function fortAtlas(hexa) {
     if (y < 464) return [52, 56, 68]
     if (y < 496) return [255, 214, 120]
     return acc
-  })
+  }
 }
 /** The fort's light: its lanterns, and nothing else. */
 const FORT_GLOW = rgbPng(4, 64, (x, y) => (y >= 59 && y < 61 ? [255, 190, 90] : [0, 0, 0]))
@@ -907,10 +916,17 @@ function dressSkin(name, hexa, id, shape) {
 }
 const FORT_DRESS = { zones: ZONES, rows: FORT_ROWS }
 /** A plain base: the atlas carries every colour, so the factor is white. */
-function dressPlain(name, hexa, piece, lit) {
-  return { nom: name, couleur: [1, 1, 1], piece, albedo: fortAtlas(hexa), rugosite: 0.7, ...(lit ? { lueur: FORT_GLOW } : {}) }
+function dressPlain(name, hexa, piece, lit, stone) {
+  return { nom: name, couleur: [1, 1, 1], piece, albedo: fortAtlas(hexa, stone), rugosite: 0.7, ...(lit ? { lueur: FORT_GLOW } : {}) }
 }
-const teintes = [...ACCENTS.map((hexa, i) => ({ suffixe: String(i), hexa })), ...MUTATIONS.map((m) => ({ suffixe: `skin-${m.id}`, hexa: m.color, id: m.id }))]
+/*
+  The super base's dress (founder, 23 Dec 2026, image validated: « oui je valide ce look »): the
+  fort's own masonry in indigo stone, its caps and rails in a lit violet, its glass violet. Only
+  walls, gate and lights take the tint; the storey's slab keeps its stone (« oui pour tes
+  correction »). A super base with a skin wears its skin instead.
+*/
+const SUPER = { accent: '#9b6bff', stone: [0.30, 0.20, 0.72], glass: [0.62, 0.45, 1.0, 0.28] }
+const teintes = [...ACCENTS.map((hexa, i) => ({ suffixe: String(i), hexa })), { suffixe: 'super', hexa: SUPER.accent, stone: SUPER.stone }, ...MUTATIONS.map((m) => ({ suffixe: `skin-${m.id}`, hexa: m.color, id: m.id }))]
 
 for (const [nom, zero] of FAR ? [] : [['storey-ground', true], ['storey-upper', false]]) {
   // No pedestals here: what the scene calls a `socle` is the TOY's own entity, which carries
@@ -923,13 +939,14 @@ for (const [nom, zero] of FAR ? [] : [['storey-ground', true], ['storey-upper', 
 for (const t of teintes) {
   // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
   // which the thicker towers and the gate show far more of than the old posts did.
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR), true) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR), true, t.stone) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
   octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, (d) => climb(d, FAR))])
   n += 2
 }
 if (!FAR) {
   octetsTotal += ecrire(path.join(OUT, 'glass.glb'), [{ nom: 'glass', couleur: [GLASS.r, GLASS.g, GLASS.b, GLASS.a], boites: vitres(), rugosite: 0.15 }])
-  n += 1
+  octetsTotal += ecrire(path.join(OUT, 'glass-super.glb'), [{ nom: 'glass', couleur: SUPER.glass, boites: vitres(), rugosite: 0.15 }])
+  n += 2
 }
 // A skin's glass takes the skin's colour, except where that colour washes the wrong way: the
 // Lava's red read as blood on the glass, so its wash is the amber of its cracks (owner, 5 Sep).
@@ -941,5 +958,5 @@ for (const m of FAR ? [] : MUTATIONS) {
   n += 2
 }
 console.log(`${n} models written, ${(octetsTotal / 1024).toFixed(1)} KB in all`)
-console.log(`  colours: ${teintes.length} (${ACCENTS.length} owner accents + ${MUTATIONS.length} skins)`)
+console.log(`  colours: ${teintes.length} (${ACCENTS.length} owner accents + the super base + ${MUTATIONS.length} skins)`)
 console.log(`  rendered per storey: 1 shell + 1 glass + 1 accent + 1 climb = 4, 3 on the top storey`)

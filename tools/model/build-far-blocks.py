@@ -193,8 +193,8 @@ def main():
     ramp = (BASE_SIDE / 2 - STAIRWELL_WIDTH / 2, FLOOR_HEIGHT / 2, 0.0)
 
     names = sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(SRC, '*.glb')))
-    stacked = [n for n in names if re.match(r'(glass(-skin-\d+)?|accent-(skin-)?\d+)$', n)]
-    climbs = [n for n in names if re.match(r'climb-(skin-)?\d+$', n)]
+    stacked = [n for n in names if re.match(r'(glass(-skin-\d+|-super)?|accent-((skin-)?\d+|super))$', n)]
+    climbs = [n for n in names if re.match(r'climb-((skin-)?\d+|super)$', n)]
     with tempfile.TemporaryDirectory() as lite:
         subprocess.run(['node', os.path.join(ROOT, 'tools', 'model', 'build-storey.js'), '--far', lite], check=True, stdout=subprocess.DEVNULL)
         assert sorted(os.path.basename(p)[:-4] for p in glob.glob(os.path.join(lite, '*.glb'))) == sorted(n for n in stacked + climbs if not n.startswith('glass')), 'the far build and assets/Models name different colours'

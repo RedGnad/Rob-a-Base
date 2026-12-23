@@ -2,6 +2,7 @@ import {
   engine, Transform, SkyboxTime, PointerLock,
   PointerEvents, PointerEventType, InputAction, inputSystem
 } from '@dcl/sdk/ecs'
+import { setupSuperMoment } from './super-moment'
 import { isMobile } from '@dcl/sdk/platform'
 
 import { getPlayer } from '@dcl/sdk/players'
@@ -153,6 +154,7 @@ export function startClient(): void {
 
   setupJuiceSound()
   setupVfx()
+  setupSuperMoment()
   setupLights()
   setupVenue()
   setupBox()

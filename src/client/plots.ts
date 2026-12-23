@@ -1,4 +1,5 @@
 import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, poolTier } from './toy'
+import { buildSuperFx, foldTower } from './super-base'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
@@ -88,7 +89,7 @@ import { clicMonde } from './monde'
 import { pickUp } from './carry'
 import { HUE, TOAST, lisible } from './theme'
 import { isMobile } from '@dcl/sdk/platform'
-import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES } from '../shared/far-blocks'
+import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES, SUPER_FAR_DRAWS, SUPER_NEAR_DRAWS, SUPER_FAR_TRIANGLES, SUPER_NEAR_TRIANGLES } from '../shared/far-blocks'
 
 type Floor = {
   /** Ce qui est dessine: quatre maillages fusionnes, un materiau chacun. */
@@ -124,6 +125,8 @@ type View = {
   skin: number; peints: number
   /** What a skin adds beyond the walls: the disc on the ground and the crown over the roof. */
   halo: Entity | null; couronne: Entity | null
+  /** A super base's light (super-base.ts), and what it was built for: super or not, far or near. */
+  superFx: Entity | null; superVu: boolean; superLoin: boolean
 }
 
 /** World-label colours, built here rather than read from the shared token object: that one
@@ -344,7 +347,7 @@ function signSegments(p: { ownerName: string; rebirths: number }): Segment3D[] {
 }
 
 function baseCost(
-  p: { floors: number; items: readonly number[]; sentryFloors: readonly number[]; skin: number; ownerName: string; rebirths: number }, pres: boolean
+  p: { floors: number; items: readonly number[]; sentryFloors: readonly number[]; skin: number; ownerName: string; rebirths: number; superBase: boolean }, pres: boolean
 ): Cost {
   const etages = Math.max(1, Math.min(p.floors, MAX_FLOORS))
   let pieces = 0, rays = 0, lit = 0
@@ -387,7 +390,9 @@ function baseCost(
   // so it adds draws here and its materials once for the whole field (see the pre-pass).
   const enseigne = p.ownerName === '' ? 0 : 1 + glyphCount3D(signSegments(p))
   // Far, the storeys are joined blocks; near, each storey is its own four models (the top one draws no climb).
-  const loin: Cost = { mats: 2, draws: FAR_BASE_FIXED_DRAWS + farStoreyDraws(etages) + pieces + enseigne, tris: farBaseTriangles(etages, rarities) }
+  // A super base's light: one material and one draw per primitive (super-base.ts).
+  const sf = p.superBase ? SUPER_FAR_DRAWS : 0, sn = p.superBase ? SUPER_NEAR_DRAWS : 0
+  const loin: Cost = { mats: 2 + sf, draws: FAR_BASE_FIXED_DRAWS + farStoreyDraws(etages) + pieces + enseigne + sf, tris: farBaseTriangles(etages, rarities) + (p.superBase ? SUPER_FAR_TRIANGLES : 0) }
   if (!pres) return loin
   const single = singleStoreyDraws(etages) - 1 - farStoreyDraws(etages)
   let cones = 0
@@ -406,8 +411,8 @@ function baseCost(
     if (n > 0) { stepped++; steps += n }
   }
   return {
-    mats: loin.mats + extras + rays, draws: loin.draws + single + extras + heads + rays + pieces + lit + stepped,
-    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps)
+    mats: loin.mats + extras + rays + sn, draws: loin.draws + single + extras + heads + rays + pieces + lit + stepped + sn,
+    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps) + (p.superBase ? SUPER_NEAR_TRIANGLES : 0)
   }
 }
 
@@ -772,8 +777,13 @@ function accentPour(p: { ownerId: string; skin: number }): string {
   Lava from the plaza edge and not only up close. Painted once per skin and once per storey:
   a storey built after the skin was chosen arrives with the accent but plain glass.
 */
-function repeindre(v: View, p: { ownerId: string; skin: number }): void {
-  if (v.skin === p.skin && v.peints === v.floors.length) return
+function repeindre(v: View, p: { ownerId: string; skin: number; superBase: boolean }): void {
+  if (v.skin === p.skin && v.peints === v.floors.length && v.superVu === p.superBase && v.superLoin === v.loin) return
+  // The super base's light follows its roof, its colour and how near it is: rebuilt whenever one of them changes.
+  if (v.superFx !== null) engine.removeEntityWithChildren(v.superFx)
+  v.superFx = p.superBase ? buildSuperFx(v.racine, v.floors.length, p.skin, v.loin) : null
+  v.superVu = p.superBase
+  v.superLoin = v.loin
   v.skin = p.skin
   v.peints = v.floors.length
   /*
@@ -1483,7 +1493,7 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
   const items: Entity[] = []
   for (let k = 0; k < SLOTS_PER_FLOOR; k++) items.push(createPedestal(racine, k))
   parentCourant = null
-  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, blocks: [], blocksFor: loin ? 'unbuilt' : '', blocksLive: true, blocksMods: mods, blocksLeaving: [], leavingSince: 0, blocksHidden: [], vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, racine, lockSeen: -1 }
+  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, blocks: [], blocksFor: loin ? 'unbuilt' : '', blocksLive: true, blocksMods: mods, blocksLeaving: [], leavingSince: 0, blocksHidden: [], vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, superFx: null, superVu: false, superLoin: loin, racine, lockSeen: -1 }
   shieldModels(v)
   if (!loin) garnirBase(v)
   return v
@@ -2104,6 +2114,19 @@ export function setupPlots(): void {
       const monBaseLod = p.ownerId.toLowerCase() === myClientAddress()
       const dist = distances.get(id) ?? 0
       let v = views.get(id)
+      /*
+        A tower folded into a super base: fewer storeys than are drawn, which never happened before
+        a base could lose storeys. The old building's view goes at once and the super base is built
+        in its place this same tick; the storeys it no longer has go up in light from the top, as
+        ghosts drawn with the files they wore (`foldTower`, super-base.ts).
+      */
+      if (v !== undefined && p.superBase && p.floors < v.floors.length) {
+        const root = Transform.get(v.racine)
+        foldTower({ position: root.position, rotation: root.rotation }, Math.max(1, p.floors), v.floors.length, modelesDe({ ownerId: p.ownerId, skin: p.skin }), p.skin)
+        destroyView(v)
+        views.delete(id)
+        v = undefined
+      }
       /*
         Le rang de cette base dans l'ordre des distances decide de son niveau. Une base deja
         complete garde un rang de tolerance avant d'etre degradee: sans lui, faire un pas en

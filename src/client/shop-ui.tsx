@@ -200,9 +200,11 @@ export const ShopContent = () => {
 
       <Famille titre="BUILD" />
       <Rang
-        titre={etage > 0 ? '+1 FLOOR' : 'FLOORS MAXED'}
+        titre={etage > 0 ? (theftView.superBase ? '+1 STOREY' : '+1 FLOOR') : 'FLOORS MAXED'}
         icone="ui-floor.png"
         detail={etage <= 0 ? `${MAX_FLOORS} floors is the cap`
+          // A super base is not built up with coins: each prestige gives a storey back.
+          : theftView.superBase ? `comes back at prestige ${theftView.floorNeedsPrestige}`
           : theftView.prestige < theftView.floorNeedsPrestige ? `needs prestige ${theftView.floorNeedsPrestige}`
           : 'six more slots'}
         bouton={etage > 0 && theftView.prestige < theftView.floorNeedsPrestige ? 'LOCKED' : 'BUY'} prix={etage}

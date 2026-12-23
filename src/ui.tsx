@@ -102,6 +102,7 @@ import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInR
 import { hudGoal, goalText, goalPct } from './client/goal'
 import { combatView, holster } from './client/combat'
 import { TurretHero, turretHeroLive } from './client/turret-hero'
+import { SuperMoment, superMomentLive } from './client/super-moment'
 
 export function setupUi() {
   /*
@@ -2395,6 +2396,7 @@ const uiComponent = () => {
 
     {/* A turret's stop, as a moment of its own (client/turret-hero.tsx). */}
     {hud() && turretHeroLive() && <TurretHero />}
+    {hud() && superMomentLive() && <SuperMoment />}
 
     <Prechauffe />
     

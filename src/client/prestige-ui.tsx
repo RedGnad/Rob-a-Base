@@ -9,7 +9,7 @@ import { PieceDisc, pieceImage } from './piece'
 import { formatIncome, RARITIES, nomDuCode, itemOdds, prestigeKept, itemName, rarityOf, mutationDe, itemIncome } from '../shared/loot-table'
 import { lostPieces, groupLoss, rowsOf } from '../shared/prestige-bill'
 import { Plot, VIDE, prestigeTier, incomeMultiplier, REBIRTH_MAX, MAX_FLOORS, GEARS } from '../shared/schemas'
-import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE, PRODUCTION_PER_RARITY } from '../shared/economy'
+import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE, PRODUCTION_PER_RARITY, SUPER_BASE_PRESTIGE, SUPER_ITEM_MULT, superStoreys } from '../shared/economy'
 import { room } from '../shared/messages'
 import { chooseTab } from './menu'
 
@@ -78,6 +78,65 @@ function opensAt(level: number): Array<{ name: string; what: string }> {
     ...(floor <= MAX_FLOORS ? [{ name: `FLOOR ${floor}`, what: 'opens' }] : []),
     ...GEARS.filter((g) => g.prestige === level).map((g) => ({ name: g.name as string, what: 'new gear' }))
   ]
+}
+
+/*
+  WHAT THE SUPER BASE PRESTIGES GIVE, IN A PICTURE (founder, 23 Dec 2026: « le panneau du
+  prestige 11 ... ne parle meme pas de la base ameliorée ... Avec une petite image et tout ce
+  serait super sympa », mock-up approved: « ok go »). The prestige that folds the tower shows the
+  super base it becomes; every one after it shows the storey it gives back.
+*/
+const SUPER_W = 470
+const SUPER_PIC = 152
+const SUPER_EDGE = Color4.fromHexString('#c4aaffff')
+type SuperCard = { title: string; notes: Array<{ text: string; color: Color4 }> }
+
+function superCardAt(level: number, folded: boolean, storeys: number): SuperCard | null {
+  if (level < SUPER_BASE_PRESTIGE) return null
+  const after = superStoreys(level)
+  if (!folded) {
+    return {
+      title: 'SUPER BASE',
+      notes: [
+        { text: 'your tower evolves', color: C.name },
+        { text: `its pieces earn \u00d7${SUPER_ITEM_MULT}`, color: C.money },
+        { text: `${storeys} ${storeys > 1 ? 'storeys fold' : 'storey folds'} into ${after}`, color: C.dim }
+      ]
+    }
+  }
+  return {
+    title: `STOREY ${after}`,
+    notes: [
+      { text: 'comes back to your super base', color: C.name },
+      { text: `its pieces still earn \u00d7${SUPER_ITEM_MULT}`, color: C.money },
+      { text: `${after} of 12 storeys`, color: C.dim }
+    ]
+  }
+}
+
+const SuperBaseCard = (props: { card: SuperCard }) => {
+  const textW = SUPER_W - (14 + SUPER_PIC + 16) - 12
+  return (
+    <UiEntity uiTransform={{ width: SUPER_W, height: HERO_H, flexDirection: 'row', alignItems: 'center', margin: { left: GAP } }} uiBackground={SKIN.card}>
+      <UiEntity uiTransform={{ width: SUPER_PIC, height: SUPER_PIC, margin: { left: 14, right: 16 }, borderWidth: 2, borderColor: SUPER_EDGE, borderRadius: 10 }}
+        uiBackground={{ texture: { src: 'assets/ui/super-base-card.jpg' }, textureMode: 'stretch' }} />
+      <UiEntity uiTransform={{ width: textW, height: HERO_H, flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
+        <Line value={props.card.title} size={40} role="money" box={textW} />
+        {props.card.notes.map((n, i) => (
+          <Label key={`sn-${i}`} value={n.text} fontSize={TYPE.caption} color={n.color}
+            uiTransform={{ width: textW, height: 28, margin: { top: i === 0 ? 8 : 0 } }} textAlign="middle-center" textWrap="nowrap" />
+        ))}
+      </UiEntity>
+    </UiEntity>
+  )
+}
+
+function myFloors(): number {
+  const me = myClientAddress()
+  for (const [, p] of engine.getEntitiesWith(Plot)) {
+    if (p.ownerId.toLowerCase() === me) return p.floors
+  }
+  return 1
 }
 
 function myShelves(): number[] {
@@ -186,8 +245,14 @@ export const PrestigePanel = () => {
   // The press that bought the price left: the confirmation has nothing to confirm any more.
   if (!ready) prestigeView.confirm = false
 
-  const opens = opensAt(level)
-  const multW = INNER_W - opens.length * (OPEN_W + GAP)
+  const superCard = superCardAt(level, theftView.superBase, myFloors())
+  const opens = superCard !== null ? [] : opensAt(level)
+  const multW = INNER_W - opens.length * (OPEN_W + GAP) - (superCard !== null ? SUPER_W + GAP : 0)
+  // The tower folds at the prestige that makes the super base: its storeys do not stay as they are.
+  const folds = superCard !== null && !theftView.superBase
+  const stays = folds ? 'sentries, boxes and gear stay too' : 'floors, sentries, boxes and gear stay too'
+  // One line only: with a single kept piece, the line already says why it stays, and the card says the storeys.
+  const after = superCard !== null ? '  \u00b7  a storey comes back at every prestige' : ''
   const first = kept.length > 0 ? kept[0] : -1
   const why = first === theftView.spared ? `your rarest, 1 in ${thousands(itemOdds(first))}` : 'your best earner'
 
@@ -218,12 +283,13 @@ export const PrestigePanel = () => {
                 uiTransform={{ width: OPEN_W - 12, height: 30, margin: { top: 8 } }} textAlign="middle-center" textWrap="nowrap" />
             </UiEntity>
           ))}
+          {superCard !== null && <SuperBaseCard card={superCard} />}
         </UiEntity>
 
         <Row codes={ready ? [eaten] : []} head={bill} color={ready ? C.danger : C.name} detail={detail} frame={ready ? C.danger : undefined} />
         <Row codes={kept} color={KEEP}
-          head={first < 0 ? 'FLOORS, SENTRIES, BOXES AND GEAR STAY' : `${kept.map((c) => nomDuCode(c).toUpperCase()).join(' AND ')} ${kept.length > 1 ? 'STAY' : 'STAYS'}`}
-          detail={first < 0 ? 'they are never touched' : `${kept.length > 1 ? '' : `${why}  ·  `}floors, sentries, boxes and gear stay too`} />
+          head={first < 0 ? (folds ? 'SENTRIES, BOXES AND GEAR STAY' : 'FLOORS, SENTRIES, BOXES AND GEAR STAY') : `${kept.map((c) => nomDuCode(c).toUpperCase()).join(' AND ')} ${kept.length > 1 ? 'STAY' : 'STAYS'}`}
+          detail={first < 0 ? `they are never touched${after}` : kept.length > 1 ? `${stays}${after}` : `${why}  ·  ${stays}`} />
 
         <UiEntity uiTransform={{ width: INNER_W, height: TAP.height, flexDirection: 'row', justifyContent: 'center' }}>
           <Btn label={ready ? 'PRESTIGE' : missing} width={400} primary={ready}
@@ -414,7 +480,7 @@ const DONE_W = 640
 const DoneRow = (props: { children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]; word: string; color: Color4; value: string }) => (
   <UiEntity uiTransform={{ width: DONE_W, height: 70, flexDirection: 'row', alignItems: 'center', padding: { left: 16, right: 16 }, margin: { bottom: 10 } }} uiBackground={SKIN.card}>
     <Label value={props.word} fontSize={TYPE.caption} color={props.color}
-      uiTransform={{ width: 110, height: 40 }} textAlign="middle-left" textWrap="nowrap" />
+      uiTransform={{ width: 136, height: 40 }} textAlign="middle-left" textWrap="nowrap" />
     {props.children}
     <Label value={props.value} fontSize={TYPE.caption} color={C.name}
       uiTransform={{ height: 40 }} textAlign="middle-left" textWrap="nowrap" />
@@ -439,6 +505,9 @@ const DoneCard = () => {
           </DoneRow>
         )}
         {opens.length > 0 && <DoneRow word="OPENED" color={C.money} value={opens.map((o) => o.name.toLowerCase()).join('  ·  ')} />}
+        {prestigeDone.level >= SUPER_BASE_PRESTIGE && (
+          <DoneRow word="SUPER BASE" color={C.money} value={`its pieces earn \u00d7${SUPER_ITEM_MULT}  ·  ${superStoreys(prestigeDone.level)} of 12 storeys`} />
+        )}
         <UiEntity uiTransform={{ width: DONE_W, height: TAP.height, margin: { top: 10 }, justifyContent: 'center', flexDirection: 'row' }}>
           <Btn label="CONTINUE" width={360} primary onClick={() => { prestigeDone.open = false }} />
         </UiEntity>

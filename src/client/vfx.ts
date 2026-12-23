@@ -587,6 +587,14 @@ function bossDust(rage: boolean): Spec {
   }
 }
 
+/** A tower folding into a super base: a fountain of its light rising out of the plinth (super-moment.tsx). */
+export function superBaseBurst(at: Vector3, hex: string): void {
+  fire('fuse', at, {
+    count: 70, waves: 3, life: 2.2, size: [0.3, 0.62], end: 0.4, speed: [6, 11], gravity: -0.3, fountain: 28, radius: 5,
+    glow: true, colors: [hex, '#ffffff'], fade: hex
+  })
+}
+
 export function bossSlamBurst(x: number, z: number, rage: boolean): void {
   fire('boss', Vector3.create(x, 0.15, z), bossDust(rage))
 }

@@ -3,7 +3,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import {
-  Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
+  Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, baseIncomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
 import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
@@ -12,9 +12,9 @@ import { clearJournal } from './records'
 import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '../shared/quests'
 import { hasSomethingToRecover } from './theft'
 import { room } from '../shared/messages'
-import { PRESTIGE_CASH_SHARE } from '../shared/economy'
+import { PRESTIGE_CASH_SHARE, SUPER_BASE_PRESTIGE, superStoreys, addCoins } from '../shared/economy'
 import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, wearDue, wearFloors } from '../shared/absence'
-import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES } from '../shared/far-blocks'
+import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES, SUPER_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil } from './bans'
 import { isArriving } from './arrivals'
 import { TUTORIAL_VERSION, WELCOME_VERSION, stepIndex } from '../shared/tutorial'
@@ -63,6 +63,8 @@ type Base = {
   keptOut?: KeptOut[]
   /** Its owner is still new (under 20 minutes of play, has robbed nobody): see `newcomerSafe`. Copied from the profile. */
   newcomer: boolean
+  /** The tower has folded into a super base (prestige 11 and up, shared/economy.ts). Copied from the profile. */
+  superBase: boolean
 }
 /**
   Gear set down in a base and kept with it until somebody steps on it: a mine, or a trap's plate
@@ -77,6 +79,8 @@ type Profil = {
   itemsFound?: number
   rebirths?: number
   floorsBought?: number
+  /** The tower folded into a super base at a prestige of 11 or more; absent on a tower. */
+  superBase?: boolean
   /** Silos bought: each one adds `SILO_STEP_S` seconds of production to the offline cap. */
   silos?: number
   /** When the last lock the owner PRESSED for ends: the button's recharge counts from here and from nothing else. */
@@ -287,14 +291,15 @@ function publish(b: Base, ici?: Set<string>): void {
       sentry and crossing a prestige did not, so those two would have shown correctly until
       the owner logged off and then quietly reverted.
     */
-    const avant = `${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}`
+    const avant = `${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}|${b.superBase}`
     b.floorsBought = pr.floorsBought ?? 0
     b.rebirths = pr.rebirths ?? 0
     b.given = pr.given ?? 0
     b.received = pr.received ?? 0
     b.skin = pr.skin ?? 0
     b.newcomer = pr.newcomer === true
-    if (`${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}` !== avant) {
+    b.superBase = pr.superBase === true
+    if (`${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}|${b.superBase}` !== avant) {
       dirtyBases.add(b.address)
     }
   }
@@ -324,6 +329,7 @@ function publish(b: Base, ici?: Set<string>): void {
   c.sentries = off ? 0 : totalCharges(b.sentryFloors)
   c.sentryFloors = off ? [] : [...b.sentryFloors]
   c.newcomer = newcomerSafe(b.address)
+  c.superBase = b.superBase === true
 }
 
 /*
@@ -377,8 +383,8 @@ function refreshNewcomers(): void {
   }
 }
 
-type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; wornAt: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomer: boolean }
-const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, wornAt: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false }
+type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; wornAt: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomer: boolean; superBase: boolean }
+const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, wornAt: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false, superBase: false }
 /** The shopfront of a base its owner carries in hand (folded while empty): put back by `placeBase`. */
 const vitrineEnMain = new Map<string, Vitrine>()
 /**
@@ -462,16 +468,19 @@ function createBase(
 type StreetCost = { draws: number; tris: number }
 const fits = (c: StreetCost): boolean => c.draws <= STREET_FAR_DRAWS && c.tris <= STREET_FAR_TRIANGLES
 const plus = (a: StreetCost, b: StreetCost): StreetCost => ({ draws: a.draws + b.draws, tris: a.tris + b.tris })
-const farCost = (etages: number, items: readonly number[], name: string, rebirths: number): StreetCost => {
+const farCost = (etages: number, items: readonly number[], name: string, rebirths: number, superBase = false): StreetCost => {
   const pieces = items.filter((c) => c !== VIDE)
-  return { draws: farBaseDraws(etages, pieces.length, signDraws(name, rebirths)), tris: farBaseTriangles(etages, pieces.map(rarityOf)) }
+  return {
+    draws: farBaseDraws(etages, pieces.length, signDraws(name, rebirths), superBase),
+    tris: farBaseTriangles(etages, pieces.map(rarityOf)) + (superBase ? SUPER_FAR_TRIANGLES : 0)
+  }
 }
 /** A base as it is first placed: one storey, empty shelves, a sign with a full-length name. */
 const NEW_BASE_COST: StreetCost = farCost(1, [], 'x'.repeat(14), 0)
 
 function displayCost(b: Base): StreetCost {
   const etages = Math.max(1, Math.min(openFloors(b.floorsBought), MAX_FLOORS))
-  return farCost(etages, b.items, b.name, b.rebirths)
+  return farCost(etages, b.items, b.name, b.rebirths, b.superBase === true)
 }
 
 function budgetUsed(): StreetCost {
@@ -578,6 +587,30 @@ function readMarker(brut: string | null | undefined): string | null {
   arrive VIERGE jusqu'a ce que son effacement soit passe.
 */
 const beingErased = new Set<string>()
+
+/**
+ * The tower folds into a super base, or the super base gets its next storey back.
+ *
+ * Storeys follow the prestige (`superStoreys`): one at 11, twelve at 22. The turrets of the
+ * folded storeys are not thrown away: the first storey keeps the best charge any storey had,
+ * the storeys that come back later come back unarmed. Returns the storeys the tower had when
+ * this prestige folded it, or null when it was already a super base.
+ */
+function foldIntoSuperBase(p: Profil, b: Base | undefined): number | null {
+  const first = p.superBase !== true
+  const before = openFloors(p.floorsBought ?? 0)
+  p.superBase = true
+  p.floorsBought = superStoreys(p.rebirths ?? 0) - 1
+  if (b) {
+    b.superBase = true
+    b.floorsBought = p.floorsBought
+    if (first) {
+      const best = b.sentryFloors.reduce((m, n) => Math.max(m, n), 0)
+      b.sentryFloors = best > 0 ? [best] : []
+    }
+  }
+  return first ? before : null
+}
 
 /**
  * One account forgotten, for a team restart (server/restart.ts): its base leaves the field, its
@@ -753,7 +786,7 @@ function censusOfTheTop(all: BaseBlob[]): void {
     const total = each.reduce((s, x) => s + x, 0)
     const best6 = each.slice(0, 6).reduce((s, x) => s + x, 0)
     const ratio = best6 > 0 ? (total / best6).toFixed(2) : '-'
-    log(`census: top base ${l.name || l.address.slice(0, 8)}: prestige ${l.vitrine?.rebirths ?? 0}, ${floors} storeys, ${each.length} pieces, base income ${Math.round(total)}, best 6 ${Math.round(best6)}, total over best 6 ${ratio}`)
+    log(`census: top base ${l.name || l.address.slice(0, 8)}: prestige ${l.vitrine?.rebirths ?? 0}${l.vitrine?.superBase ? ' (super base)' : ''}, ${floors} storeys, ${each.length} pieces, base income ${Math.round(total)}, best 6 ${Math.round(best6)}, total over best 6 ${ratio}`)
   }
 }
 
@@ -797,7 +830,7 @@ async function loadBases(): Promise<void> {
       */
       .filter((l) => {
         const etages = Math.max(1, Math.min(openFloors(l.vitrine?.floorsBought ?? 0), MAX_FLOORS))
-        const cout = plus(restoreBudget, farCost(etages, l.items, l.name, l.vitrine?.rebirths ?? 0))
+        const cout = plus(restoreBudget, farCost(etages, l.items, l.name, l.vitrine?.rebirths ?? 0, l.vitrine?.superBase === true))
         if (!fits(cout)) return false
         restoreBudget = cout
         return true
@@ -929,7 +962,7 @@ function baseDepuisBlob(key: string, value: unknown): BaseBlob | null {
         // A record from before the wear (23 Dec 2026) starts its clock at the first count after it is read.
         sentryFloors: defensesDe(v), sentryTier: v.sentryTier ?? 0, wornAt: typeof v.wornAt === 'number' ? v.wornAt : 0, vols: v.vols ?? 0,
         rebirths: v.rebirths ?? 0, given: v.given ?? 0, received: v.received ?? 0, skin: v.skin ?? 0, mines: Array.isArray(v.mines) ? v.mines : [],
-        newcomer: v.newcomer === true
+        newcomer: v.newcomer === true, superBase: v.superBase === true
       }
     }
   } catch (e) {
@@ -947,7 +980,7 @@ function vitrineDe(b: Base): Vitrine {
   return {
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, wornAt: b.wornAt,
     rebirths: b.rebirths, given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines,
-    newcomer: b.newcomer
+    newcomer: b.newcomer, superBase: b.superBase === true
   }
 }
 
@@ -955,7 +988,7 @@ function blobDeBase(b: Base): string {
   return JSON.stringify({
     name: b.name, items: b.items, lastSeen: b.lastSeen, x: b.x, z: b.z,
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, wornAt: b.wornAt, rebirths: b.rebirths,
-    given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomer: b.newcomer,
+    given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomer: b.newcomer, superBase: b.superBase === true,
     lockedUntil: Plot.getOrNull(b.entity)?.lockedUntil ?? 0,
     awayLedger: b.awayLedger, keptOut: b.keptOut ?? []
   })
@@ -2126,7 +2159,13 @@ export function tenterRebirth(address: string): { ok: boolean; reason?: string; 
   p.rebirths = prestige + 1
   dirtyProfiles.add(address)
   const b = bases.get(address)
+  const evolved = p.rebirths >= SUPER_BASE_PRESTIGE ? foldIntoSuperBase(p, b) : null
   if (b) { b.items = [...p.items]; dirtyBases.add(address); publish(b) }
+  if (evolved !== null && b) {
+    // Everyone present sees it: the tower goes up in light storey by storey, and the news goes round.
+    void room.send('superBaseRisen', { name: b.name, owner: address, from: evolved, to: openFloors(p.floorsBought ?? 0) })
+    log(`${b.name} evolved: a tower of ${evolved} storeys folded into a super base`)
+  }
   // Written now, not at the next five-second tick: a prestige is the one change a server
   // replaced a moment later must not lose half of (4 Sep, items resurrected at prestige 2).
   void save()
@@ -2374,7 +2413,7 @@ export function crediterVente(address: string, code: number): number {
   const p = profiles.get(address)
   if (!p) return 0
   const gain = valeurRevente(address, code)
-  p.coins += gain
+  p.coins = addCoins(p.coins, gain)
   dirtyProfiles.add(address)
   return gain
 }
@@ -2383,6 +2422,8 @@ export function buyFloorFor(address: string): { ok: boolean; reason?: string; fl
   const p = profiles.get(address)
   if (!p) return { ok: false, reason: 'no profile' }
   const actuels = 1 + (p.floorsBought ?? 0)
+  // A super base is not built up with coins: each prestige gives one of its storeys back.
+  if (p.superBase === true) return { ok: false, reason: 'a super base gets a storey back at each prestige' }
   if (actuels >= MAX_FLOORS) return { ok: false, reason: 'max floors reached' }
   const cost = floorPrice(actuels + 1)
   const palier = floorPrestigeRequired(actuels + 1)
@@ -2433,7 +2474,7 @@ export function cashOfflineEarnings(address: string): { gain: number; seconds: n
 
   let perSecond = 0
   for (const code of p.items) if (code !== VIDE) perSecond += itemIncome(code, INCOME_PER_RARITY)
-  perSecond *= incomeMultiplier(p.rebirths ?? 0) * OFFLINE_RATE
+  perSecond *= earnMultiplier(p) * OFFLINE_RATE
   if (perSecond <= 0) return null
 
   const raw = perSecond * (elapsed / 1000)
@@ -2470,7 +2511,7 @@ export function cashOfflineEarnings(address: string): { gain: number; seconds: n
   const gain = Math.floor(Math.min(raw, cap)) + reste
   if (gain <= 0) return null
   p.pending = 0
-  p.coins += gain
+  p.coins = addCoins(p.coins, gain)
   p.vuA = Date.now()
   p.annonceHL = { gain, seconds: awayS, at: Date.now(), capped: raw > cap }
   dirtyProfiles.add(address)
@@ -2517,7 +2558,7 @@ export function collectPending(address: string): number {
   if (!p) return 0
   const r = Math.floor(p.pending ?? 0)
   if (r <= 0) return 0
-  p.coins += r
+  p.coins = addCoins(p.coins, r)
   p.pending = 0
   dirtyProfiles.add(address)
   return r
@@ -2555,13 +2596,21 @@ export function incomePerSecond(address: string): number {
   if (!p || !b) return 0
   let gain = 0
   for (const code of b.items) if (code !== VIDE) gain += itemIncome(code, INCOME_PER_RARITY)
-  return gain * incomeMultiplier(p.rebirths ?? 0)
+  return gain * earnMultiplier(p)
 }
+
+/** What this owner's base multiplies its pieces by: the prestige's, and a super base's twelve. */
+function earnMultiplier(p: Profil): number { return baseIncomeMultiplier(p.rebirths ?? 0, p.superBase === true) }
+export function multiplierOf(address: string): number {
+  const p = profiles.get(address)
+  return p ? earnMultiplier(p) : 1
+}
+export function isSuperBase(address: string): boolean { return profiles.get(address)?.superBase === true }
 
 export function crediter(address: string, montant: number): void {
   const p = profiles.get(address)
   if (!p || montant <= 0) return
-  p.coins += montant
+  p.coins = addCoins(p.coins, montant)
   dirtyProfiles.add(address)
 }
 
@@ -2724,7 +2773,7 @@ export function startPlots(): void {
       }
       if (Date.now() - (profile.agiA ?? 0) > AFK_PRODUCTION_MS) continue
 
-      const perSecond = gain * incomeMultiplier(profile.rebirths ?? 0) * (1 + crowdBonus(ici.size))
+      const perSecond = gain * earnMultiplier(profile) * (1 + crowdBonus(ici.size))
       /*
         La production va dans la CAGNOTTE, pas dans le solde.
 
@@ -2757,7 +2806,7 @@ export function startPlots(): void {
       const b = bases.get(address)
       let income = 0
       if (b) for (const code of b.items) if (code !== VIDE) income += itemIncome(code, INCOME_PER_RARITY)
-      income = income * incomeMultiplier(prestige)
+      income = income * earnMultiplier(p)
       const lock = b ? (Plot.getOrNull(b.entity)?.lockedUntil ?? 0) : 0
       void room.send('wallet', {
         income,
@@ -2787,13 +2836,16 @@ export function startPlots(): void {
         nextPrestige: next ? next.cost : 0,
         prestigeEats: objetConsommePar(address),
         spared: sparedPieceOf(address),
-        floorNeedsPrestige: floorPrestigeRequired(1 + (p.floorsBought ?? 0) + 1),
+        // A super base's next storey comes with the next prestige, whatever the floor gate says.
+        floorNeedsPrestige: p.superBase === true ? (p.rebirths ?? 0) + 1 : floorPrestigeRequired(1 + (p.floorsBought ?? 0) + 1),
         prestige,
         minRarity: next ? next.minRarity : 0,
         // Sent so the button can know what the server already knows: prestige needs an item
         // of a given rarity, and a button that offers what will be refused is a broken button.
         bestRarity: occupe(p.items) === 0 ? -1 : Math.max(...p.items.filter((c) => c !== VIDE).map(rarityOf)),
-        multiplier: incomeMultiplier(prestige),
+        // The prestige's own, as the panel prints it; a super base's twelve on its pieces is told apart.
+        multiplier: p.superBase === true ? incomeMultiplier(prestige) : baseIncomeMultiplier(prestige, false),
+        superBase: p.superBase === true,
         tutoEtape: tutorialStepOf(address),
         // True once THIS version of the card has been seen: a new card is shown to everybody once.
         welcomed: welcomeSeenBy(p) >= WELCOME_VERSION,

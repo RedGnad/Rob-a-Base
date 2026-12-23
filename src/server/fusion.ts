@@ -1,12 +1,12 @@
 import { contestedFor, contestedReason } from './contested'
 import { engine } from '@dcl/sdk/ecs'
 import { syncEntity } from '@dcl/sdk/network'
-import { Fusion, FUSION_NEEDS, FUSION_RANGE, FUSION_POS, VIDE, LUCK_MULT, poidsDesMutations, incomeMultiplier } from '../shared/schemas'
+import { Fusion, FUSION_NEEDS, FUSION_RANGE, FUSION_POS, VIDE, LUCK_MULT, poidsDesMutations } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { encoder, rarityOf, mutationDe, rarity, itemName, itemIncome, expectedMutationMult, RARITIES } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY, fusionCost } from '../shared/economy'
 import { log } from './log'
-import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, pay, coinsOf, prestigeOf, markFused } from './plots'
+import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, pay, coinsOf, multiplierOf, markFused } from './plots'
 import { fusedBy } from './onboarding'
 import { carriedDetail, prendreDesMains, remettreEnMain } from './carry'
 import { rollMutation } from './loot'
@@ -64,7 +64,7 @@ function prixDeLaFusion(a: string, r: number, entrees: readonly number[]): numbe
   const poids = poidsDesMutations(0, -1, luckUntilOf(a) > Date.now() ? LUCK_MULT : 1, pousses)
   let revenuEntrees = 0
   for (const c of entrees) revenuEntrees += itemIncome(c, PRODUCTION_PER_RARITY)
-  return fusionCost(r, revenuEntrees, expectedMutationMult(poids), incomeMultiplier(prestigeOf(a)))
+  return fusionCost(r, revenuEntrees, expectedMutationMult(poids), multiplierOf(a))
 }
 
 function produire(machine: Machine, a: string, r: number, resteHopper: number[], entrees: number[]): void {
