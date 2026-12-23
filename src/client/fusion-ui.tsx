@@ -254,7 +254,9 @@ export const FusionPanel = () => {
               </UiEntity>
               {/* The text column clips: nothing it holds may ever run under the button beside it. */}
               <UiEntity uiTransform={{ width: TEXT_W, height: rowH, flexDirection: 'column', justifyContent: 'center', overflow: 'hidden' }}>
-                <Label value={`${total}  ${r.name}${total === 1 ? '' : 's'}`} fontSize={TYPE.body}
+                {/* What the player has over what the fusion takes (founder, 23 Dec 2026: « il faudrai dire 1/3 commons ou
+                    1/6 secrets », the bare count read as what comes out, not as what is needed). */}
+                <Label value={`${total}/${needs}  ${r.name.endsWith('y') ? r.name.slice(0, -1) + 'ies' : r.name + 's'}`} fontSize={TYPE.body}
                   color={Color4.fromHexString(lisible(r.color) + 'ff')}
                   uiTransform={{ width: '100%', height: 40 }} textAlign="middle-left" textWrap="nowrap" />
                 {names && (
