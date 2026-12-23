@@ -12,6 +12,7 @@ import { Plot, VIDE, prestigeTier, incomeMultiplier, REBIRTH_MAX, MAX_FLOORS, GE
 import { PRESTIGE_CASH_SHARE, FLOOR_PRESTIGE_GATE, PRODUCTION_PER_RARITY, SUPER_BASE_PRESTIGE, SUPER_ITEM_MULT, superStoreys } from '../shared/economy'
 import { room } from '../shared/messages'
 import { chooseTab } from './menu'
+import { superCutsceneLive } from './super-moment'
 
 export const prestigeView = {
   open: false,
@@ -206,7 +207,8 @@ const Heading = (props: { level: number; text: string }) => (
 )
 
 export const PrestigePanel = () => {
-  if (prestigeDone.open) return <DoneCard />
+  // After the super base's shot, not over it: the card is read once the camera is home.
+  if (prestigeDone.open) return superCutsceneLive() ? <UiEntity uiTransform={{ width: 0, height: 0 }} /> : <DoneCard />
   if (!prestigeView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
   if (theftView.prestige >= REBIRTH_MAX) return <MaxPanel />
 

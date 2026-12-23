@@ -102,7 +102,7 @@ import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInR
 import { hudGoal, goalText, goalPct } from './client/goal'
 import { combatView, holster } from './client/combat'
 import { TurretHero, turretHeroLive } from './client/turret-hero'
-import { SuperMoment, superMomentLive } from './client/super-moment'
+import { SuperMoment, superMomentLive, superCutsceneLive } from './client/super-moment'
 
 export function setupUi() {
   /*
@@ -1476,7 +1476,8 @@ const WaitBar = () => {
 
 /** A panel that takes the whole screen: nothing of the game draws behind it, not even tabs. */
 function modale(): boolean {
-  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || prestigeDone.open || fuserPanelView.open || restartView.open
+  // The prestige card waits behind the super base's shot, and so does its veil (super-moment.tsx).
+  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || (prestigeDone.open && !superCutsceneLive()) || fuserPanelView.open || restartView.open
 }
 
 /**
@@ -1492,7 +1493,8 @@ function modale(): boolean {
  * cannot wait, and they go away. Only the window and the controls that steer it remain.
  */
 function hud(): boolean {
-  return !modale() && !menuView.open
+  // A shot is the camera's alone: the HUD steps aside while it runs.
+  return !modale() && !menuView.open && !superCutsceneLive()
 }
 
 /**
@@ -2396,7 +2398,7 @@ const uiComponent = () => {
 
     {/* A turret's stop, as a moment of its own (client/turret-hero.tsx). */}
     {hud() && turretHeroLive() && <TurretHero />}
-    {hud() && superMomentLive() && <SuperMoment />}
+    {(hud() || superCutsceneLive()) && superMomentLive() && <SuperMoment />}
 
     <Prechauffe />
     

@@ -3,7 +3,8 @@ import { sendOrHold } from './intent'
 import { strip, MENU_W, MENU_PAD } from './layout'
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { TYPE, lisible, largeurTexte } from './theme'
-import { RARITIES, MUTATIONS, encoder, itemColor, progresDuSkin, skinDebloque, SKIN_NEEDS } from '../shared/loot-table'
+import { RARITIES, MUTATIONS, encoder, itemColor, progresDuSkin, skinDebloque, skinNeeds } from '../shared/loot-table'
+import { theftView } from './theft'
 import { skinProgressLabel } from '../shared/skin-progress'
 import { room } from '../shared/messages'
 import { tic } from './ui-kit'
@@ -72,10 +73,11 @@ function tailleQuiTient(t: string, max: number, min: number, box: number): numbe
 }
 
 const Puce = (props: { key?: string; id: number; name: string; color: string; largeur: number; vus: number[] }) => {
-  const ouvert = skinDebloque(props.vus, props.id)
+  // A super base needs the whole family (shared/loot-table.ts).
+  const ouvert = skinDebloque(props.vus, props.id, theftView.superBase)
   const porte = indexView.skin === props.id
   const encre = ouvert ? encrePour(props.color) : VERROU_NOM
-  const etat = ouvert ? (porte ? 'ON' : 'TAP TO WEAR') : skinProgressLabel(progresDuSkin(props.vus, props.id), SKIN_NEEDS)
+  const etat = ouvert ? (porte ? 'ON' : 'TAP TO WEAR') : skinProgressLabel(progresDuSkin(props.vus, props.id), skinNeeds(theftView.superBase))
   return (
     <UiEntity
       uiTransform={{
@@ -113,7 +115,9 @@ export const IndexContent = () => {
   const puce = Math.min(PUCE_MAX, Math.floor((largeur + PUCE_GAP) / PAR_RANG) - PUCE_GAP)
   const skins = MUTATIONS.filter((m) => m.id > 0)
   const rangs = [skins.slice(0, PAR_RANG), skins.slice(PAR_RANG)]
-  const regle = `Collect ${SKIN_NEEDS} of a mutation's ${RARITIES.length} rarities to unlock its skin. Tap it to wear it.`
+  const regle = theftView.superBase
+    ? `Super base: collect all ${RARITIES.length} rarities of a mutation to unlock its skin. Tap it to wear it.`
+    : `Collect ${skinNeeds(false)} of a mutation's ${RARITIES.length} rarities to unlock its skin. Tap it to wear it.`
 
   return (
     <UiEntity uiTransform={{ width: '100%', height: HAUTEUR_INDEX, flexDirection: 'column' }}>

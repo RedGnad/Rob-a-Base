@@ -2,7 +2,7 @@ import { timers } from '@dcl/sdk/ecs'
 import { Storage } from '@dcl/sdk/server'
 import { room } from '../shared/messages'
 import { nomDuCode, formatIncome } from '../shared/loot-table'
-import { addItem, addCrate, displayName, plotsPrets, hasProfile, marquerTousVus, crediter, presents } from './plots'
+import { addItem, addCrate, displayName, plotsPrets, hasProfile, marquerTousVus, crediter, presents, rewindToTower } from './plots'
 import { setFestiveHat } from './festive'
 import { log } from './log'
 
@@ -22,6 +22,8 @@ import { log } from './log'
  *   value  { "to": "0x...", "items": [411, 103], "crates": [7] }
  *          { "to": "0x...", "hat": true }      the festive hat, false takes it back (festive.ts)
  *          { "to": "0x...", "coins": 100000000000000 }   coins, added to the balance (founder, 23 Dec 2026)
+ *          { "to": "0x...", "tower": true, "items": [600] }   a super base back to a full tower at
+ *                     prestige 10, then a Secret on it: the evolution can be played again (23 Dec 2026)
  *
  * `items` are piece codes (rarity times a hundred plus mutation, see loot-table.ts), applied
  * in the order given and stopping at the first that does not fit, so a wish list can be given
@@ -32,7 +34,7 @@ const KEY = 'admin:give'
 const POLL_MS = 10_000
 
 /** `index: "all"` marks every piece as seen in the player's Index, for a showcase profile. */
-type Ordre = { to?: string; items?: number[]; crates?: number[]; index?: string; hat?: boolean; coins?: number }
+type Ordre = { to?: string; items?: number[]; crates?: number[]; index?: string; hat?: boolean; coins?: number; tower?: boolean }
 /** A typing slip of a few zeros must not hand out more than the game's whole economy holds. */
 const COINS_MAX = 1e15
 
@@ -65,6 +67,8 @@ async function appliquer(): Promise<void> {
   */
   if (!hasProfile(a) || !presents().has(a)) { log(`admin:give for ${a} waits: recipient not in the world`); return }
 
+  // First, so pieces given in the same order land on the tower's shelves.
+  const tower = ordre.tower === true && rewindToTower(a)
   const poses: string[] = []
   const refuses: string[] = []
   for (const code of ordre.items ?? []) {
@@ -85,7 +89,7 @@ async function appliquer(): Promise<void> {
   // The hat tells the player itself, in the mission's own plate. Unchanged: already so, or the build is not festive.
   const hat = typeof ordre.hat !== 'boolean' ? '' : !setFestiveHat(a, ordre.hat) ? 'unchanged' : ordre.hat ? 'given' : 'taken back'
   await Storage.delete(KEY)
-  log(`admin:give to ${displayName(a)}: placed [${poses.join(', ')}]${refuses.length ? `, no room for [${refuses.join(', ')}]` : ''}${caisses.length ? `, crates [${caisses.join(', ')}]` : ''}${vus > 0 ? `, index ${vus} seen` : ''}${hat !== '' ? `, hat ${hat}` : ''}${coins > 0 ? `, coins ${coins}` : ''}`)
+  log(`admin:give to ${displayName(a)}: placed [${poses.join(', ')}]${refuses.length ? `, no room for [${refuses.join(', ')}]` : ''}${caisses.length ? `, crates [${caisses.join(', ')}]` : ''}${vus > 0 ? `, index ${vus} seen` : ''}${hat !== '' ? `, hat ${hat}` : ''}${coins > 0 ? `, coins ${coins}` : ''}${tower ? ', back to a tower at prestige 10' : ''}`)
   if (poses.length > 0 || caisses.length > 0 || vus > 0 || coins > 0) {
     const parts = [...poses, ...caisses.map((t) => `crate ${t}`)]
     if (coins > 0) parts.push(`${formatIncome(coins)} coins`)

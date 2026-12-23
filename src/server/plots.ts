@@ -601,15 +601,42 @@ function foldIntoSuperBase(p: Profil, b: Base | undefined): number | null {
   const before = openFloors(p.floorsBought ?? 0)
   p.superBase = true
   p.floorsBought = superStoreys(p.rebirths ?? 0) - 1
+  // Its first look is its own dress (founder, 23 Dec 2026): the skin is set aside, to be worn again from a completed family.
+  if (first) p.skin = 0
   if (b) {
     b.superBase = true
     b.floorsBought = p.floorsBought
     if (first) {
+      b.skin = 0
       const best = b.sentryFloors.reduce((m, n) => Math.max(m, n), 0)
       b.sentryFloors = best > 0 ? [best] : []
     }
   }
   return first ? before : null
+}
+
+/**
+ * A super base back to the tower it was, a full twelve storeys at prestige 10, for an admin order
+ * only (admin.ts): the evolution can then be played again with the real prestige. Its pieces, coins,
+ * sentries and skin stay as they are. False when there is no such profile or it is no super base.
+ */
+export function rewindToTower(address: string): boolean {
+  const p = profiles.get(address)
+  if (!p || p.superBase !== true) return false
+  p.superBase = false
+  p.rebirths = SUPER_BASE_PRESTIGE - 1
+  p.floorsBought = MAX_FLOORS - 1
+  dirtyProfiles.add(address)
+  const b = bases.get(address)
+  if (b) {
+    b.superBase = false
+    b.rebirths = p.rebirths
+    b.floorsBought = p.floorsBought
+    dirtyBases.add(address)
+    publish(b)
+  }
+  void save()
+  return true
 }
 
 /**
@@ -1988,8 +2015,9 @@ export function setWelcomed(address: string): void {
 export function choisirSkin(address: string, mut: number): { ok: boolean; reason?: string } {
   const p = profiles.get(address)
   if (!p) return { ok: false, reason: 'unknown profile' }
-  if (mut !== 0 && !skinDebloque(p.vus ?? [], mut)) {
-    return { ok: false, reason: `collect ${SKIN_NEEDS} of ${RARITIES.length} ${mutation(mut).name} toys first` }
+  const superBase = p.superBase === true
+  if (mut !== 0 && !skinDebloque(p.vus ?? [], mut, superBase)) {
+    return { ok: false, reason: superBase ? `a super base needs all ${RARITIES.length} ${mutation(mut).name} toys` : `collect ${SKIN_NEEDS} of ${RARITIES.length} ${mutation(mut).name} toys first` }
   }
   p.skin = mut
   dirtyProfiles.add(address)

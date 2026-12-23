@@ -424,11 +424,18 @@ export function formatIncome(v: number): string {
   six of them, and the Index carries the buttons.
 */
 export const SKIN_NEEDS = Math.ceil(RARITIES.length * 0.75)
+/*
+  A super base wears a skin only for a family completed in the Index, every rarity of the
+  mutation (founder, 23 Dec 2026: « un skin de superbase devrait etre obligatoirement un index
+  complet d'une famille »). Its first look is its own dress: the fold sets the skin aside.
+*/
+export const SUPER_SKIN_NEEDS = RARITIES.length
+export function skinNeeds(superBase: boolean): number { return superBase ? SUPER_SKIN_NEEDS : SKIN_NEEDS }
 export function progresDuSkin(vus: readonly number[], mut: number): number {
   let n = 0
   for (const r of RARITIES) if (vus.includes(encoder(r.id, mut))) n += 1
   return n
 }
-export function skinDebloque(vus: readonly number[], mut: number): boolean {
-  return mut > 0 && mut < MUTATIONS.length && progresDuSkin(vus, mut) >= SKIN_NEEDS
+export function skinDebloque(vus: readonly number[], mut: number, superBase = false): boolean {
+  return mut > 0 && mut < MUTATIONS.length && progresDuSkin(vus, mut) >= skinNeeds(superBase)
 }

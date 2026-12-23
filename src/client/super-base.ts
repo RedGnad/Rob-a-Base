@@ -1,4 +1,4 @@
-import { engine, Entity, Transform, MeshRenderer, Material, Tween, PBMaterial_PbrMaterial, GltfContainer } from '@dcl/sdk/ecs'
+import { engine, Entity, Transform, MeshRenderer, Material, Tween, PBMaterial_PbrMaterial, GltfContainer, EasingFunction } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { FLOOR_HEIGHT, BASE_SIDE } from '../shared/schemas'
 import { mutation } from '../shared/loot-table'
@@ -81,7 +81,10 @@ function crystal(parent: Entity, at: Vector3, width: number, height: number, hex
 export function buildSuperFx(racine: Entity, floors: number, skin: number, far: boolean): Entity {
   const hex = superLight(skin)
   const holder = engine.addEntity()
-  Transform.create(holder, { parent: racine })
+  // During a fold the light waits for the last storey to go, then grows in (see `foldTower`).
+  const at = revealOf(racine)
+  Transform.create(holder, { parent: racine, scale: at > Date.now() ? Vector3.create(0.01, 0.01, 0.01) : Vector3.One() })
+  if (at > Date.now()) reveals.push({ holder, at })
   const roof = floors * FLOOR_HEIGHT + 0.64
   const crystalY = roof + 2.9
   const sky = Math.max(SKY_Y, roof + SKY_OVER_ROOF)
@@ -156,16 +159,36 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
   with the same files, and they go one by one from the top: each shrinks into its own floor in a
   flash of the base's light. Nothing here can be touched or stood on.
 */
-const FOLD_STEP_MS = 230
-const FOLD_SHRINK_MS = 320
-type Ghost = { holder: Entity; storeys: Array<{ parts: Entity[]; y: number; flashed: boolean }>; born: number; hex: string; at: Vector3 }
+/*
+  The fold's timeline, one for every client, counted from the moment the base changes:
+  - the tower stands for FOLD_HOLD_MS, the beat that lets the owner's camera reach its place
+    (super-moment.tsx) and everyone see what is about to go;
+  - its storeys go from the top, their starts spread over FOLD_WINDOW_MS whatever their number;
+  - at FOLD_REVEAL_MS the last one is gone: the super base's light grows in, the fountain rises
+    and the news goes round.
+*/
+export const FOLD_HOLD_MS = 1300
+const FOLD_WINDOW_MS = 2600
+const FOLD_SHRINK_MS = 340
+export const FOLD_REVEAL_MS = FOLD_HOLD_MS + FOLD_WINDOW_MS + FOLD_SHRINK_MS
+const REVEAL_GROW_MS = 900
+type Ghost = { holder: Entity; storeys: Array<{ parts: Entity[]; y: number; flashed: boolean }>; born: number; step: number; hex: string; at: Vector3 }
 const ghosts: Ghost[] = []
+/** Where a fold is under way, by the base's place, and when its light comes. */
+const foldsAt = new Map<string, number>()
+const reveals: Array<{ holder: Entity; at: number }> = []
+const placeKey = (x: number, z: number): string => `${Math.round(x)},${Math.round(z)}`
+function revealOf(racine: Entity): number {
+  const t = Transform.getOrNull(racine)
+  return t === null ? 0 : (foldsAt.get(placeKey(t.position.x, t.position.z)) ?? 0)
+}
 
 /**
  * The storeys `from` to `to - 1` of a tower that just folded, as ghosts that go from the top.
  * `root` is where the base stands and how it is turned; `mods` the files its storeys wore.
  */
 export function foldTower(root: { position: Vector3; rotation: Quaternion }, from: number, to: number, mods: { accent: string; climb: string; verre: string }, skin: number): void {
+  foldsAt.set(placeKey(root.position.x, root.position.z), Date.now() + FOLD_REVEAL_MS)
   if (to <= from) return
   const holder = engine.addEntity()
   Transform.create(holder, { position: root.position, rotation: root.rotation })
@@ -182,12 +205,19 @@ export function foldTower(root: { position: Vector3; rotation: Quaternion }, fro
     })
     storeys.push({ parts, y, flashed: false })
   }
-  ghosts.push({ holder, storeys, born: Date.now(), hex: superLight(skin), at: root.position })
+  const n = storeys.length
+  ghosts.push({ holder, storeys, born: Date.now() + FOLD_HOLD_MS, step: n > 1 ? Math.min(260, FOLD_WINDOW_MS / (n - 1)) : 0, hex: superLight(skin), at: root.position })
 }
 
 function foldSystem(): void {
-  if (ghosts.length === 0) return
   const now = Date.now()
+  for (let r = reveals.length - 1; r >= 0; r--) {
+    if (now < reveals[r].at) continue
+    if (Transform.has(reveals[r].holder)) Tween.setScale(reveals[r].holder, Vector3.create(0.01, 0.01, 0.01), Vector3.One(), REVEAL_GROW_MS, EasingFunction.EF_EASEOUTBACK)
+    reveals.splice(r, 1)
+  }
+  for (const [k, at] of foldsAt) if (now > at + 1000) foldsAt.delete(k)
+  if (ghosts.length === 0) return
   for (let g = ghosts.length - 1; g >= 0; g--) {
     const ghost = ghosts[g]
     const n = ghost.storeys.length
@@ -195,7 +225,7 @@ function foldSystem(): void {
     for (let i = 0; i < n; i++) {
       // The top storey goes first.
       const st = ghost.storeys[n - 1 - i]
-      const k = (now - ghost.born - i * FOLD_STEP_MS) / FOLD_SHRINK_MS
+      const k = (now - ghost.born - i * ghost.step) / FOLD_SHRINK_MS
       if (k < 0) { left++; continue }
       if (!st.flashed) {
         st.flashed = true

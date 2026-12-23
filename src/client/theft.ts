@@ -467,7 +467,7 @@ export function setupTheft(): void {
     // A skin the collection just unlocked is said once, with where to wear it (shared/skin-progress.ts).
     // Not on the first reading, which only describes a collection the player already had.
     if (prefsAppliquees) {
-      for (const m of skinsUnlockedBetween(indexView.vus, d.vus, MUTATIONS.length, skinDebloque)) {
+      for (const m of skinsUnlockedBetween(indexView.vus, d.vus, MUTATIONS.length, (v, mut) => skinDebloque(v, mut, theftView.superBase))) {
         alerter(`NEW BASE SKIN: ${MUTATIONS[m].name.toUpperCase()}  \u00b7  WEAR IT FROM MENU > SKINS`, '#ffd166', TOAST.event)
       }
     }
