@@ -3,6 +3,7 @@ import { syncEntity } from '@dcl/sdk/network'
 import { ServerBeat, SYNC_ID, BEAT_MS } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { startPlots, plotsPrets, welcome, auRevoir, cashOfflineEarnings, pushQuests, presents as presentsAvecGrace } from './plots'
+import { asArrival } from './arrivals'
 import { onArrival, depart, checkGift } from './onboarding'
 import { runConvoys, sweepConvoys } from './convoy'
 import { startCombat } from './combat'
@@ -82,7 +83,8 @@ export function startServer(): void {
       if (presents.has(address)) continue
       presents.add(address)
       void (async () => {
-        await welcome(address)
+        // Counted as arriving until the base stands again, so no wallet says "no base" before (see arrivals.ts).
+        await asArrival(address, () => welcome(address))
         const hl = cashOfflineEarnings(address)
         if (hl !== null) void room.send('offlineEarnings', hl, { to: [address] })
         // The daily is no longer handed over on join; the player claims it from the day strip,

@@ -16,6 +16,7 @@ import { PRESTIGE_CASH_SHARE } from '../shared/economy'
 import { AwayLedger, DAY_MS, awayStage, countAwayLoss } from '../shared/absence'
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil } from './bans'
+import { isArriving } from './arrivals'
 import { TUTORIAL_VERSION, WELCOME_VERSION, stepIndex } from '../shared/tutorial'
 
 const BASE_KEY = (a: string) => `base:${a}`
@@ -2688,6 +2689,8 @@ export function startPlots(): void {
     const ici = presents()
     for (const [address, p] of profiles) {
       if (!ici.has(address)) continue
+      // Still being welcomed: whether they have a base is not known yet, and the client acts on it (arrivals.ts).
+      if (isArriving(address)) continue
       const prestige = p.rebirths ?? 0
       const next = prestige >= REBIRTH_MAX ? null : prestigeTier(prestige)
       const b = bases.get(address)
