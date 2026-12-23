@@ -723,6 +723,38 @@ function census(all: BaseBlob[]): void {
   }
   const street = all.filter((l) => bases.has(l.address))
   log(`census: recorded ${top(all)}; on the street ${top(street)}, ${budgetUsed().draws} of ${STREET_FAR_DRAWS} far draw calls, ${budgetUsed().tris} of ${STREET_FAR_TRIANGLES} triangles; past a week away ${top(street.filter((l) => abandoned(l.address)))}`)
+  censusOfTheTop(all)
+}
+
+/*
+  How much of a high base's income its six best pieces make, once per server start (23 Dec 2026).
+
+  The super base (design of 23 Dec) shrinks a tower to one storey of six slots and multiplies what
+  stands on it; the multiplier has to be read off real towers, not guessed: if their pieces were all
+  alike it would be 12 (72 slots over 6), and the better the best six are, the lower it must be.
+  Prestige counts are logged with it, since nobody's prestige is recorded anywhere else in the log.
+*/
+const TOP_CENSUS_MIN_FLOORS = 8
+const TOP_CENSUS_MAX_LINES = 15
+function censusOfTheTop(all: BaseBlob[]): void {
+  const ranks = new Map<number, number>()
+  for (const l of all) {
+    const r = l.vitrine?.rebirths ?? 0
+    ranks.set(r, (ranks.get(r) ?? 0) + 1)
+  }
+  log(`census: prestige of every recorded base: ${[...ranks].sort((a, b) => a[0] - b[0]).map(([r, n]) => `P${r} ${n}`).join(', ')}`)
+  const high = all
+    .map((l) => ({ l, floors: Math.max(1, Math.min(openFloors(l.vitrine?.floorsBought ?? 0), MAX_FLOORS)) }))
+    .filter((h) => h.floors >= TOP_CENSUS_MIN_FLOORS)
+    .sort((a, b) => (b.l.vitrine?.rebirths ?? 0) - (a.l.vitrine?.rebirths ?? 0) || b.floors - a.floors)
+    .slice(0, TOP_CENSUS_MAX_LINES)
+  for (const { l, floors } of high) {
+    const each = l.items.filter((c) => c !== VIDE).map((c) => itemIncome(c, INCOME_PER_RARITY)).sort((a, b) => b - a)
+    const total = each.reduce((s, x) => s + x, 0)
+    const best6 = each.slice(0, 6).reduce((s, x) => s + x, 0)
+    const ratio = best6 > 0 ? (total / best6).toFixed(2) : '-'
+    log(`census: top base ${l.name || l.address.slice(0, 8)}: prestige ${l.vitrine?.rebirths ?? 0}, ${floors} storeys, ${each.length} pieces, base income ${Math.round(total)}, best 6 ${Math.round(best6)}, total over best 6 ${ratio}`)
+  }
 }
 
 async function loadBases(): Promise<void> {
