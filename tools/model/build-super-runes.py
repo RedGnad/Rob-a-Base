@@ -82,3 +82,41 @@ orbit = Image.new('RGBA', (O, O), (255, 255, 255, 0))
 orbit.putalpha(ImageChops.lighter(ring, halo))
 orbit.save(ORBIT, optimize=True)
 print(ORBIT, os.path.getsize(ORBIT), 'bytes')
+
+
+# The lightning between the corner crystals (founder, 23 Dec 2026: « je valide cet effet electrique »): four shapes,
+# one per row, each a jagged line from one short edge of its cell to the other with two short offshoots. A cell is
+# four times as long as it is high, the plane it is drawn on reaches from one crystal to the next (14.2 m), so a
+# pixel is 1.4 cm. The client shows two shapes in a row for a few frames (src/client/super-base.ts).
+import random
+BOLT = os.path.join(os.path.dirname(OUT), 'super-bolt.png')
+BW, ROWS = 1024, 4
+BH = BW // ROWS
+random.seed(23)
+
+
+def jagged(a, b, depth, sway):
+    """Midpoint displacement: the big kinks first, the small ones after."""
+    if depth == 0:
+        return [a, b]
+    mid = ((a[0] + b[0]) / 2 + random.uniform(-0.15, 0.15) * sway, (a[1] + b[1]) / 2 + random.uniform(-1, 1) * sway)
+    return jagged(a, mid, depth - 1, sway * 0.72)[:-1] + jagged(mid, b, depth - 1, sway * 0.72)
+
+
+core = Image.new('L', (BW * S, BW * S), 0)
+bd = ImageDraw.Draw(core)
+for row in range(ROWS):
+    y0 = (row + 0.5) * BH * S
+    line = jagged((10 * S, y0), ((BW - 10) * S, y0), 5, 44 * S)
+    bd.line(line, fill=255, width=int(3.6 * S), joint='curve')
+    for _ in range(2):
+        k = random.randrange(6, len(line) - 6)
+        tip = (line[k][0] + random.uniform(-25, 25) * S, line[k][1] + random.choice((-1, 1)) * random.uniform(60, 95) * S)
+        tip = (tip[0], min(max(tip[1], (row * BH + 8) * S), ((row + 1) * BH - 8) * S))
+        bd.line(jagged(line[k], tip, 3, 14 * S), fill=255, width=int(2.4 * S), joint='curve')
+core = core.resize((BW, BW), Image.LANCZOS)
+halo = core.filter(ImageFilter.GaussianBlur(5)).point(lambda v: min(255, int(v * 1.5)))
+bolt = Image.new('RGBA', (BW, BW), (255, 255, 255, 0))
+bolt.putalpha(ImageChops.lighter(core, halo.point(lambda v: int(v * 0.6))))
+bolt.save(BOLT, optimize=True)
+print(BOLT, os.path.getsize(BOLT), 'bytes')

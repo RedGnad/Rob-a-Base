@@ -14,6 +14,11 @@ import { puff } from './impact'
   - Two golden rings and seven shards turning round the storeys, above head height.
   - A rune circle on the ground round the plinth, with a kerb of light.
 
+  - Lightning between two neighbouring crystals, now and then (founder, 23 Dec 2026, on a close
+    clip of the look above with that one addition: « je valide cet effet electrique »; the same
+    day, of larger effects shown before it: « il vaut mieux des petits effets bien fait que des
+    gros trucs grossiers »).
+
   All in the base's light: arcane violet, or a skinned base's own colour made light, so a Gold or
   a Cursed super base stays one thing and not two (« ca doit rester beau et coherent meme avec
   les skins »). Built from primitives and one texture: `GltfNodeModifiers` has never been
@@ -31,6 +36,102 @@ const SKY_Y = 46
 const SKY_OVER_ROOF = 26
 const CORNER = 7.1
 const SHARDS = 7
+
+/*
+  The lightning. One plane and its twin at a right angle, so it shows from the street and from
+  under it, stretched from one crystal to the next; the picture holds four shapes, one per row
+  (tools/model/build-super-runes.py). A strike is the clip's own: a shape for a tenth of a
+  second, nothing for a twentieth, another shape for a sixteenth, then rest, and one time in
+  four a second strike on another side a third of a second later. Each client draws its own:
+  nothing is played on it, so nothing has to agree.
+*/
+const BOLT = 'assets/textures/super-bolt.png'
+const BOLT_SHAPES = 4
+const BOLT_FIRST_MS = 100
+const BOLT_GAP_MS = 50
+const BOLT_SECOND_MS = 60
+const BOLT_REST_MS: readonly [number, number] = [1500, 3500]
+const BOLT_ECHO_MS = 300
+const BOLT_ECHO_CHANCE = 0.25
+type BoltRig = { pivot: Entity; planes: Entity[]; y: number; side: number; step: number; at: number; echo: boolean }
+const boltRigs: BoltRig[] = []
+
+/** Row `shape` of the picture on both faces of a plane, drawn either way round. */
+function boltUvs(shape: number, mirrored: boolean): number[] {
+  const bleed = 1.5 / 1024
+  const v1 = 1 - shape / BOLT_SHAPES - bleed
+  const v0 = 1 - (shape + 1) / BOLT_SHAPES + bleed
+  const [u0, u1] = mirrored ? [1, 0] : [0, 1]
+  const face = [u0, v0, u0, v1, u1, v1, u1, v0]
+  return [...face, ...face]
+}
+
+/** The colour of a bolt: the base's light pulled halfway to white, as lightning is. */
+function boltLight(hex: string): Color3 {
+  const c = Color3.fromHexString(hex)
+  return Color3.create((c.r + 1) / 2, (c.g + 1) / 2, (c.b + 1) / 2)
+}
+
+function boltRig(holder: Entity, y: number, hex: string): void {
+  const pivot = engine.addEntity()
+  Transform.create(pivot, { parent: holder, position: Vector3.create(0, y, 0), scale: Vector3.Zero() })
+  const light = boltLight(hex)
+  const planes = [0, 90].map((pitch) => {
+    const plane = engine.addEntity()
+    Transform.create(plane, { parent: pivot, rotation: Quaternion.fromEulerDegrees(pitch, 0, 0), scale: Vector3.create(2 * CORNER, (2 * CORNER) / BOLT_SHAPES, 1) })
+    MeshRenderer.setPlane(plane, boltUvs(0, false))
+    Material.setPbrMaterial(plane, {
+      texture: Material.Texture.Common({ src: BOLT }),
+      emissiveTexture: Material.Texture.Common({ src: BOLT }),
+      albedoColor: Color4.create(light.r, light.g, light.b, 1),
+      emissiveColor: light,
+      emissiveIntensity: 3,
+      metallic: 0, roughness: 1, specularIntensity: 0,
+      transparencyMode: 2, castShadows: false
+    })
+    return plane
+  })
+  const rest = BOLT_REST_MS[0] + Math.random() * (BOLT_REST_MS[1] - BOLT_REST_MS[0])
+  boltRigs.push({ pivot, planes, y, side: 0, step: 0, at: Date.now() + rest, echo: false })
+}
+
+function showBolt(rig: BoltRig): void {
+  const shape = Math.floor(Math.random() * BOLT_SHAPES)
+  const uvs = boltUvs(shape, Math.random() < 0.5)
+  for (const plane of rig.planes) MeshRenderer.setPlane(plane, uvs)
+  const t = Transform.getMutable(rig.pivot)
+  // Sides 0 and 2 run along x, 1 and 3 along z.
+  const along = rig.side % 2 === 0
+  const out = rig.side < 2 ? -CORNER : CORNER
+  t.position = along ? Vector3.create(0, rig.y, out) : Vector3.create(out, rig.y, 0)
+  t.rotation = Quaternion.fromEulerDegrees(0, along ? 0 : 90, 0)
+  t.scale = Vector3.One()
+}
+
+function boltSystem(): void {
+  if (boltRigs.length === 0) return
+  const now = Date.now()
+  for (let i = boltRigs.length - 1; i >= 0; i--) {
+    const rig = boltRigs[i]
+    if (!Transform.has(rig.pivot)) { boltRigs.splice(i, 1); continue }
+    if (now < rig.at) continue
+    if (rig.step === 0) {
+      // A new strike: on another side than the last.
+      rig.side = (rig.side + 1 + Math.floor(Math.random() * 3)) % 4
+      showBolt(rig); rig.step = 1; rig.at = now + BOLT_FIRST_MS
+    } else if (rig.step === 1) {
+      Transform.getMutable(rig.pivot).scale = Vector3.Zero(); rig.step = 2; rig.at = now + BOLT_GAP_MS
+    } else if (rig.step === 2) {
+      showBolt(rig); rig.step = 3; rig.at = now + BOLT_SECOND_MS
+    } else {
+      Transform.getMutable(rig.pivot).scale = Vector3.Zero(); rig.step = 0
+      const echo = !rig.echo && Math.random() < BOLT_ECHO_CHANCE
+      rig.echo = echo
+      rig.at = now + (echo ? BOLT_ECHO_MS : BOLT_REST_MS[0] + Math.random() * (BOLT_REST_MS[1] - BOLT_REST_MS[0]))
+    }
+  }
+}
+engine.addSystem(boltSystem)
 
 /** A skin's colour as light: same hue, brightened so a dark skin still glows (as in the validated renders). */
 export function superLight(skin: number): string {
@@ -116,6 +217,7 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
   })
 
   if (!far) {
+    boltRig(holder, crystalY, hex)
     // Two golden rings, each tilted its own way, at the heights and widths of the validated render.
     const gold = skin > 0 ? hex : GOLD
     const mid = Math.max(5.5, roof * 0.55)
