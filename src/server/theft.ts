@@ -201,13 +201,16 @@ export function lockOnArrival(address: string): void {
   Alerts stored before the thief's address was kept carry an empty id: they show, without
   the revenge button.
 */
-const AWAY_KIND = { theft: 0, sentry: 1, trap: 2, gift: 3, payback: 4, sold: 5 } as const
+const AWAY_KIND = { theft: 0, sentry: 1, trap: 2, gift: 3, payback: 4, sold: 5, worn: 6 } as const
 export function delivrerAlertes(address: string): void {
   const a = takeAlerts(address)
   if (a.length === 0) return
   const kinds: number[] = [], names: string[] = [], ids: string[] = [], codes: number[] = []
+  // The turrets' daily wear is one line for the whole absence, its charges added up, read first.
+  let worn = 0
   for (const alert of a) {
-    const x = alert as { type?: string; byName: string; by?: string; rarity?: number; mutation?: number; code?: number; payback?: boolean }
+    const x = alert as { type?: string; byName: string; by?: string; rarity?: number; mutation?: number; code?: number; payback?: boolean; lost?: number }
+    if (x.type === 'worn') { worn += x.lost ?? 0; continue }
     const kind = x.type === 'sentry' ? AWAY_KIND.sentry
       : x.type === 'trap' ? AWAY_KIND.trap
       : x.type === 'gift' ? AWAY_KIND.gift
@@ -221,6 +224,9 @@ export function delivrerAlertes(address: string): void {
       : kind === AWAY_KIND.theft || kind === AWAY_KIND.payback ? (x.rarity ?? 0) * 100 + (x.mutation ?? 0)
       : -1)
   }
+  // Last in the list, which the screen reads newest first: it is the one line that asks for something.
+  if (worn > 0) { kinds.push(AWAY_KIND.worn); names.push(''); ids.push(''); codes.push(worn) }
+  if (kinds.length === 0) return
   void room.send('awayReport', { kinds, names, ids, codes }, { to: [address] })
   log(`${a.length} alert(s) differee(s) delivree(s) a ${displayName(address)}`)
 }

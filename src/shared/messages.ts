@@ -107,6 +107,8 @@ export const MESSAGES = {
   sentryBought: Schemas.Map({ charges: Schemas.Int, cost: Schemas.Int64, floor: Schemas.Int }),
   sentryBlocked: Schemas.Map({ ownerId: Schemas.String, ownerName: Schemas.String, left: Schemas.Int, lockSec: Schemas.Int, lost: Schemas.Int64, floor: Schemas.Int }),
   sentryTriggered: Schemas.Map({ byName: Schemas.String, left: Schemas.Int, taken: Schemas.Int64 }),
+  // The day's turret wear on the owner's own base, told while they are here (server/plots.ts, `wearTurrets`).
+  turretWear: Schemas.Map({ lost: Schemas.Int }),
   /** To everyone: which base's sentry fired, on which storey, at whom (their position), so every client draws the shot. */
   sentryShot: Schemas.Map({ ownerId: Schemas.String, floor: Schemas.Int, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float }),
 

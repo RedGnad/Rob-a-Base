@@ -341,6 +341,11 @@ export function setupTheft(): void {
     alerter(`SENTRY STOPPED ${d.byName.toUpperCase()}  ·  ${d.left} left`, '#4dd2ff', TOAST.warning, true)
     if (d.taken > 0) alerter(`THEY DROPPED ${formatIncome(d.taken)}  ·  go get it`, '#4dd2ff', TOAST.warning, true)
   })
+  // The day's wear on the owner's turrets, said while they are here; away, it waits for the return screen.
+  room.onMessage('turretWear', (d) => {
+    // One line, headline in capitals and detail in lowercase, the toasts' rule (ui.tsx): it fits at 12 charges on both canvases.
+    alerter(`TURRETS -${d.lost} CHARGE${d.lost === 1 ? '' : 'S'}  ·  recharge each floor`, '#4dd2ff', TOAST.warning, true)
+  })
   room.onMessage('sentryBought', (d) => {
     cue('till.wav', 0.7)
     alerter(`FLOOR ${d.floor} DEFENDED  ·  ${d.charges} charges`, '#4dd2ff', TOAST.result)

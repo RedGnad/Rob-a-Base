@@ -89,3 +89,35 @@ export const REVENGE_WAIT_MS = 30 * DAY_MS
 export function revengeOpen(stolenAt: number, until: number | undefined, now: number): boolean {
   return until === undefined ? now - stolenAt <= REVENGE_WAIT_MS : now < until
 }
+
+/*
+  Turret wear (founder, 23 Dec 2026: « chaque 24h 1 charge s'enleve », one charge « par defense »).
+  Every day each guarded storey gives up one charge, owner here or away, so a defence is something
+  a player keeps up by coming back: a simple daily action, and a regular player is the one it
+  serves. It stops while the turrets are off, past a week away, when the charges stay bought for
+  the owner's return (17 Dec 2026).
+
+  `wornAt` is the moment the wear has been counted up to; 0 means not started, and the clock starts
+  then. `offFrom` is when the turrets go or went off: the owner's departure plus a week. Time spent
+  off does not count, so the clock is held at the present while they are off and a return starts a
+  fresh day. The server may sleep for days: the days are counted from the stamps, not by a timer, so
+  waking up catches them up once.
+*/
+export function wearDue(wornAt: number, now: number, offFrom: number): { days: number; wornAt: number } {
+  if (!(wornAt > 0)) return { days: 0, wornAt: now }
+  const end = Math.min(now, offFrom)
+  const days = end > wornAt ? Math.floor((end - wornAt) / DAY_MS) : 0
+  const counted = wornAt + days * DAY_MS
+  return { days, wornAt: now >= offFrom ? Math.max(counted, now) : counted }
+}
+
+/** Each guarded storey loses `days` charges, never below zero. `lost` is the total taken. */
+export function wearFloors(floors: number[], days: number): { floors: number[]; lost: number } {
+  let lost = 0
+  const out = floors.map((c) => {
+    const left = Math.max(0, c - days)
+    lost += c - left
+    return left
+  })
+  return { floors: out, lost }
+}

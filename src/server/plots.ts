@@ -13,7 +13,7 @@ import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '..
 import { hasSomethingToRecover } from './theft'
 import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
-import { AwayLedger, DAY_MS, awayStage, countAwayLoss } from '../shared/absence'
+import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, wearDue, wearFloors } from '../shared/absence'
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil } from './bans'
 import { isArriving } from './arrivals'
@@ -46,6 +46,8 @@ type Base = {
   sentries: number
   sentryFloors: number[]
   sentryTier: number
+  /** When the turrets' daily wear was last counted up to (shared/absence.ts, `wearDue`); 0 until the first count. */
+  wornAt: number
   rebirths: number
   given: number
   received: number
@@ -375,8 +377,8 @@ function refreshNewcomers(): void {
   }
 }
 
-type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomer: boolean }
-const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false }
+type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; wornAt: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomer: boolean }
+const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, wornAt: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false }
 /** The shopfront of a base its owner carries in hand (folded while empty): put back by `placeBase`. */
 const vitrineEnMain = new Map<string, Vitrine>()
 /**
@@ -892,7 +894,8 @@ function baseDepuisBlob(key: string, value: unknown): BaseBlob | null {
       // which is what tells the migration in the restore to go and find them.
       vitrine: v.floorsBought === undefined ? null : {
         floorsBought: v.floorsBought, sentries: v.sentries ?? 0,
-        sentryFloors: defensesDe(v), sentryTier: v.sentryTier ?? 0, vols: v.vols ?? 0,
+        // A record from before the wear (23 Dec 2026) starts its clock at the first count after it is read.
+        sentryFloors: defensesDe(v), sentryTier: v.sentryTier ?? 0, wornAt: typeof v.wornAt === 'number' ? v.wornAt : 0, vols: v.vols ?? 0,
         rebirths: v.rebirths ?? 0, given: v.given ?? 0, received: v.received ?? 0, skin: v.skin ?? 0, mines: Array.isArray(v.mines) ? v.mines : [],
         newcomer: v.newcomer === true
       }
@@ -910,7 +913,7 @@ async function lireBase(address: string): Promise<BaseBlob | null> {
 
 function vitrineDe(b: Base): Vitrine {
   return {
-    floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier,
+    floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, wornAt: b.wornAt,
     rebirths: b.rebirths, given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines,
     newcomer: b.newcomer
   }
@@ -919,7 +922,7 @@ function vitrineDe(b: Base): Vitrine {
 function blobDeBase(b: Base): string {
   return JSON.stringify({
     name: b.name, items: b.items, lastSeen: b.lastSeen, x: b.x, z: b.z,
-    floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, rebirths: b.rebirths,
+    floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, wornAt: b.wornAt, rebirths: b.rebirths,
     given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomer: b.newcomer,
     lockedUntil: Plot.getOrNull(b.entity)?.lockedUntil ?? 0,
     awayLedger: b.awayLedger, keptOut: b.keptOut ?? []
@@ -1037,6 +1040,7 @@ export async function welcome(address: string): Promise<void> {
     const b = createBase(address, name, blob?.items ?? items, Date.now(), x, z, blob?.vitrine ? movedShopfront(blob.vitrine, blob, { x, z }) : VITRINE_VIDE)
     if (b !== null) {
       if (blob !== null && blob.lockedUntil > Date.now()) setLock(address, blob.lockedUntil)
+      if (blob !== null) wearTurrets(b, Date.now(), blob.lastSeen, true)
       dirtyBases.add(address)
       log(`base de ${name} reposee en ${x},${z}${deplacee ? ` (the recorded ${profile.x},${profile.z} was taken)` : ''}${blob ? '' : ' (no stored record, from the profile)'}`)
     }
@@ -1083,6 +1087,8 @@ export async function welcome(address: string): Promise<void> {
     */
     existing.name = name
     profile.items = [...existing.items]
+    // The days away are worn on the departure they belong to, before it is overwritten, and told on the return screen.
+    wearTurrets(existing, Date.now(), existing.lastSeen, true)
     existing.lastSeen = Date.now()
     dirtyBases.add(address)
     publish(existing)
@@ -1756,6 +1762,27 @@ export function useSentryCharge(address: string, etage: number): number {
   return b.sentryTier
 }
 
+/**
+ * The turrets' daily wear (shared/absence.ts, `wearDue`): one charge a day on each guarded storey,
+ * stopped while they are off. `seen` is the departure the days belong to: on an arrival, the one
+ * about to be overwritten. `arriving` keeps the news for the return screen instead of a toast.
+ */
+export function wearTurrets(b: Base, now: number, seen: number, arriving: boolean): void {
+  const r = wearDue(b.wornAt, now, seen + ABANDONED_MS)
+  if (r.wornAt === b.wornAt && r.days === 0) return
+  b.wornAt = r.wornAt
+  dirtyBases.add(b.address)
+  if (r.days === 0) return
+  const w = wearFloors(b.sentryFloors, r.days)
+  if (w.lost === 0) return
+  b.sentryFloors = w.floors
+  b.sentries = totalCharges(w.floors)
+  publish(b)
+  log(`${b.name}'s turrets wore ${r.days} day(s): -${w.lost} charge(s), now [${w.floors.join(',')}]`)
+  if (!arriving && presents().has(b.address)) void room.send('turretWear', { lost: w.lost }, { to: [b.address] })
+  else storeAlert(b.address, { type: 'worn', byName: '', lost: w.lost })
+}
+
 /** Charges left on that storey, which is what the owner and the thief both need to read. */
 export function sentriesOnFloor(address: string, etage: number): number {
   return chargesA(bases.get(address)?.sentryFloors, etage)
@@ -2210,6 +2237,8 @@ export function placeBase(address: string, xb: number, zb: number): { ok: boolea
     previous ? movedShopfront(vitrineDe(previous), previous, { x, z }) : movedShopfront(vitrineEnMain.get(address) ?? VITRINE_VIDE, IN_HAND, { x, z }))
   vitrineEnMain.delete(address)
   if (b === null) return { ok: false, reason: 'cannot build there' }
+  // A base back from the hand was off the field, guarding nothing: its wear starts again now.
+  if (!previous) b.wornAt = 0
   p.x = x
   p.z = z
   dirtyBases.add(address)
@@ -2756,6 +2785,8 @@ export function startPlots(): void {
   timers.setInterval(() => {
     for (const a of presents()) if (profiles.has(a)) dirtyProfiles.add(a)
     foldEmptyBases(EMPTY_FOLD_MS)
+    const now = Date.now()
+    for (const b of [...bases.values()]) wearTurrets(b, now, b.lastSeen, false)
   }, 60_000)
   timers.setInterval(() => {
     const ici = presents()

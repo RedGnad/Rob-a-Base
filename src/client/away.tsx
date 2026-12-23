@@ -56,7 +56,7 @@ export function takeRevenge(id: string): void {
   goToBaseOf(r.id, r.name)
 }
 
-/* What happened while away. `kind`: 0 theft, 1 sentry, 2 trap, 3 gift, 4 a theft that was their revenge, 5 a held piece sold (see `awayReport`). */
+/* What happened while away. `kind`: 0 theft, 1 sentry, 2 trap, 3 gift, 4 a theft that was their revenge, 5 a held piece sold, 6 the turrets' daily wear, `code` its charges (see `awayReport`). */
 type AwayLine = { kind: number; name: string; id: string; code: number }
 /** `drawnAt`: when the screen was first drawn, which is when its sum starts counting; 0 until then. */
 export const awayView = { open: false, gain: 0, capped: false, awaySec: 0, drawnAt: 0, lines: [] as AwayLine[] }
@@ -222,9 +222,13 @@ const GOAL_PICTURE: Record<Goal['kind'], string> = { floor: 'ui-floor', prestige
 
 /** A row's picture: the piece it is about, or the defence that answered. Nothing when the row names neither. */
 function linePicture(l: AwayLine): string | null {
-  if (l.kind === 1) return 'ui-shield'
+  if (l.kind === 1 || l.kind === 6) return 'ui-shield'
   if (l.kind === 2) return 'ui-gear-0'
   return l.code >= 0 ? pieceImage(l.code) : null
+}
+/** Whether a row's picture is a piece, drawn as its disc; the defences' pictures are plain icons. */
+function linePiece(l: AwayLine): boolean {
+  return l.kind !== 1 && l.kind !== 2 && l.kind !== 6 && l.code >= 0
 }
 
 /*
@@ -280,12 +284,13 @@ function lineText(l: AwayLine): string {
   if (l.kind === 3) return `${l.name} left you a ${nomDuCode(l.code)}`
   if (l.kind === 4) return `${l.name} took your ${nomDuCode(l.code)}: their revenge`
   if (l.kind === 5) return `No room for your ${nomDuCode(l.code)}: sold for ${formatIncome(prixDeRevente(l.code))}`
+  if (l.kind === 6) return `Your turrets lost ${l.code} charge${l.code === 1 ? '' : 's'}, one a day each. Recharge them floor by floor`
   return `${l.name} took your ${nomDuCode(l.code)}`
 }
 
 function lineColor(l: AwayLine): Color4 {
   if (l.kind === 5) return C.money
-  if (l.kind === 1 || l.kind === 2) return Color4.fromHexString(lisible('#4dd2ff') + 'ff')
+  if (l.kind === 1 || l.kind === 2 || l.kind === 6) return Color4.fromHexString(lisible('#4dd2ff') + 'ff')
   return rarityColor(l.code)
 }
 
@@ -404,8 +409,8 @@ export const AwayPanel = (props: { hidden: boolean }) => {
               }}
               uiBackground={SKIN.card}
             >
-              {picture !== null && l.code >= 0 && <PieceDisc code={l.code} size={ROW_PICTURE} right={12} />}
-              {picture !== null && l.code < 0 && (
+              {picture !== null && linePiece(l) && <PieceDisc code={l.code} size={ROW_PICTURE} right={12} />}
+              {picture !== null && !linePiece(l) && (
                 <UiEntity uiTransform={{ width: ROW_PICTURE, height: ROW_PICTURE, margin: { right: 12 } }}
                   uiBackground={{ texture: { src: `assets/ui/${picture}.png` }, textureMode: 'stretch' }} />
               )}
