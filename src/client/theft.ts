@@ -1,7 +1,8 @@
 import { engine, AudioSource, Transform, timers } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { room } from '../shared/messages'
-import { rarity, formatIncome, crate } from '../shared/loot-table'
+import { rarity, formatIncome, crate, MUTATIONS, skinDebloque } from '../shared/loot-table'
+import { skinsUnlockedBetween } from '../shared/skin-progress'
 import { indexView } from './index-ui'
 import { applyThiefPenalty } from './locomotion'
 import { flashDamage, floatAmount, playHurt, playCash } from './juice'
@@ -445,6 +446,13 @@ export function setupTheft(): void {
   */
   let prefsAppliquees = false
   room.onMessage('index', (d) => {
+    // A skin the collection just unlocked is said once, with where to wear it (shared/skin-progress.ts).
+    // Not on the first reading, which only describes a collection the player already had.
+    if (prefsAppliquees) {
+      for (const m of skinsUnlockedBetween(indexView.vus, d.vus, MUTATIONS.length, skinDebloque)) {
+        alerter(`NEW BASE SKIN: ${MUTATIONS[m].name.toUpperCase()}  \u00b7  WEAR IT FROM MENU > SKINS`, '#ffd166', TOAST.event)
+      }
+    }
     indexView.vus = [...d.vus]
     // Un skin qui change s'entend comme un achat: c'est le meme acte, de la monnaie contre une
     // apparence. La toute premiere reception ne sonne pas, elle ne fait que decrire l'etat.

@@ -592,7 +592,7 @@ const MenuWindow = () => {
           <Btn key={o} width={onglet} right={ecart} primary={activeTab() === o}
             onClick={() => { noterEvenement(`tab-${o}`); chooseTab(o) }}
             badge={o === 'goals' && questsToClaim() > 0}
-            label={o.toUpperCase()} />
+            label={TAB_LABEL[o]} />
         ))}
         <HelpBtn size={aide} right={ecart} />
         <SoundBtn size={son} right={ecart} />
@@ -629,6 +629,13 @@ const MenuWindow = () => {
     </UiEntity>
   )
 }
+
+/*
+  What each tab is called on screen. The collection's tab says what a player comes to it for: it
+  was INDEX, the reference's word, which told a tester nothing about changing his base's skin
+  (founder, 23 Dec 2026), and SKINS fits the narrowest tab a phone gives where COLLECTION would not.
+*/
+const TAB_LABEL: Record<'goals' | 'shop' | 'index' | 'travel', string> = { goals: 'GOALS', shop: 'SHOP', index: 'SKINS', travel: 'TRAVEL' }
 
 /**
  * The controls, for a machine that has no touch cluster to lend us.
