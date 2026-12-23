@@ -452,10 +452,11 @@ class Piece {
     const local = (s, ax) => s.map((v, k) => v * (k === ax ? h[k] : h[k] - b))
     const world = (p) => turn(p).map((v, k) => v + at[k])
     const normal = (s, ax) => s.map((v, k) => (k === ax ? v : 0))
-    const put = (s, ax, name) => {
+    // `uvAx`: the face whose projection the pattern is read from; a face's own by default.
+    const put = (s, ax, name, uvAx = ax) => {
       const n = normal(s, ax), q = world(local(s, ax))
       // A pattern is read before the tilt, so it lies straight along a ramp.
-      return this.add(q, turn(n), this.place(name, this.dress.zones || tilt === 0 ? q : local(s, ax), n, [cy, sy]))
+      return this.add(q, turn(n), this.place(name, this.dress.zones || tilt === 0 ? q : local(s, ax), normal(s, uvAx), [cy, sy]))
     }
     for (let ax = 0; ax < 3; ax++) {
       const [u, v] = [0, 1, 2].filter((k) => k !== ax)
@@ -468,19 +469,34 @@ class Piece {
     if (b <= 0) return
     const edge = EDGE_OF[zone] ?? (zone === 'foot' ? 'footEdge' : zone), rim = new Map()
     const corner = (s, ax) => { const k = s.join() + ax; if (!rim.has(k)) rim.set(k, put(s, ax, edge)); return rim.get(k) }
+    /*
+      A skin's pattern is box-mapped in metres, each face from its own side. A cut's two long
+      edges belong to two faces, so its four corners read the pattern from two projections at
+      once: across five centimetres the whole length of the bar was crammed in a diagonal, up to
+      540 times the pattern's scale, and every rail and cap of a patterned skin wore a band of
+      stripes along its edges (founder's capture, Galaxy, 23 Dec 2026: « on dirait de la vitre qui
+      englobe la poutre »). A cut now reads the pattern from ONE face, the one it leaves, so it
+      continues that face. The atlas of a plain base maps a cut to its zone's bright line, which
+      the projection does not change, so it keeps its shared corners.
+    */
+    const pattern = !this.dress.zones
     for (let ax = 0; ax < 3; ax++) {
       const [u, v] = [0, 1, 2].filter((k) => k !== ax)
       for (const a of [-1, 1]) for (const c of [-1, 1]) {
         if (gone(u, a) || gone(v, c)) continue
         const lo = [0, 0, 0], hi = [0, 0, 0]
         lo[ax] = -1; hi[ax] = 1; lo[u] = hi[u] = a; lo[v] = hi[v] = c
-        const q = [corner(lo, u), corner(hi, u), corner(hi, v), corner(lo, v)]
+        const q = pattern
+          ? [put(lo, u, edge, u), put(hi, u, edge, u), put(hi, v, edge, u), put(lo, v, edge, u)]
+          : [corner(lo, u), corner(hi, u), corner(hi, v), corner(lo, v)]
         this.tri(q[0], q[1], q[2]); this.tri(q[0], q[2], q[3])
       }
     }
     for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
       if (gone(0, x) || gone(1, y) || gone(2, z)) continue
-      const s = [x, y, z]; this.tri(corner(s, 0), corner(s, 1), corner(s, 2))
+      const s = [x, y, z]
+      if (pattern) this.tri(put(s, 0, edge, 0), put(s, 1, edge, 0), put(s, 2, edge, 0))
+      else this.tri(corner(s, 0), corner(s, 1), corner(s, 2))
     }
   }
   /** A flat shape facing +z, given as (x, y) points around (cx, cy), `deep` thick. */
