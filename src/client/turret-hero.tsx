@@ -18,9 +18,10 @@ import { active } from './layout'
   - it tightens as the turret drains: ONLY 2 LEFT! beats at three or fewer, and the last shot
     reads TURRET EMPTY! in gold, which says go now;
   - the whole moment leaves upward after a second and a half.
-  The mock-up he approved had BLOCKED! at 30 % of the height. The lost coins already rise there
-  (`floatAmount`, from 34 %), so the moment stands lower, from 45 %: the thief has just been
-  knocked out of the steal, there is no aim to keep clear.
+  The mock-up had BLOCKED! at 30 % of the height. The lost coins already rise there (`floatAmount`,
+  from 34 %), so the moment stands lower, on the middle of the screen (50 % and 62 %), which on a
+  phone's 720 lines is what clears the falling number (drawn as built, 23 Dec 2026). The thief has
+  just been knocked out of the steal: there is no aim to keep clear.
   The coins capsule stays as it was: it was not part of the request.
 */
 const LIFE_MS = 1800
@@ -69,7 +70,7 @@ export const TurretHero = () => {
   // BLOCKED! punches in: from 1.8 to 0.92 of its size in 0.12 s, then settles on 1.
   const punch = t < 0.12 ? 1.8 - 0.88 * easeOut(t / 0.12) : t < 0.2 ? 0.92 + 0.08 * (t - 0.12) / 0.08 : 1
   const blockedSize = 128 * k * punch
-  const head = <Line value="BLOCKED!" size={blockedSize} role="danger" topPct={45} dx={shake} dy={rise} opacity={Math.min(1, t / 0.06) * fade} />
+  const head = <Line value="BLOCKED!" size={blockedSize} role="danger" topPct={50} dx={shake} dy={rise} opacity={Math.min(1, t / 0.06) * fade} />
   if (t < 0.25) return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%' }}>{head}</UiEntity>
 
   let count
@@ -83,16 +84,16 @@ export const TurretHero = () => {
     const left = -(nw + tw) / 2
     const grow = 1.5 - 0.5 * easeOut(u)
     count = [
-      <Line key="new" value={String(after)} size={ns * grow} role="money" topPct={57} dx={left + nw / 2} dy={-60 * k * (1 - easeOut(u)) + rise} opacity={Math.min(1, u * 2) * fade} />,
-      <Line key="tail" value=" LEFT" size={ts} role="name" topPct={57} dx={left + nw + tw / 2} dy={10 * k + rise} opacity={fade} />
+      <Line key="new" value={String(after)} size={ns * grow} role="money" topPct={62} dx={left + nw / 2} dy={-60 * k * (1 - easeOut(u)) + rise} opacity={Math.min(1, u * 2) * fade} />,
+      <Line key="tail" value=" LEFT" size={ts} role="name" topPct={62} dx={left + nw + tw / 2} dy={10 * k + rise} opacity={fade} />
     ]
-    if (u < 1) count.unshift(<Line key="old" value={String(before)} size={ns} role="money" topPct={57} dx={left + nw / 2} dy={70 * k * u + rise} opacity={(1 - u) * fade} />)
+    if (u < 1) count.unshift(<Line key="old" value={String(before)} size={ns} role="money" topPct={62} dx={left + nw / 2} dy={70 * k * u + rise} opacity={(1 - u) * fade} />)
   } else {
     const u = Math.min(1, (t - 0.25) / 0.2)
     const empty = after === 0
     const pulse = !empty && t > 0.45 ? 1 + 0.08 * Math.sin((t - 0.45) * 2 * Math.PI * 4) : 1
     count = <Line value={empty ? 'TURRET EMPTY!' : `ONLY ${after} LEFT!`} size={96 * k * (1.6 - 0.6 * easeOut(u)) * pulse}
-      role={empty ? 'money' : 'danger'} topPct={57} dx={0} dy={rise} opacity={Math.min(1, u * 2) * fade} />
+      role={empty ? 'money' : 'danger'} topPct={62} dx={0} dy={rise} opacity={Math.min(1, u * 2) * fade} />
   }
   return (
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%' }}>
