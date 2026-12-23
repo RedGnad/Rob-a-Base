@@ -696,18 +696,34 @@ function socles() {
 }
 
 function vitres() {
+  /*
+    The panes stop under the rail, for the reason they stop beside the jambs.
+
+    The rails of the fort (9 Dec 2026) run along the top of every wall, from h - RAIL_H to h, and
+    the glass still rose to h inside them: its top face and the rail's top face were one plane,
+    10.75 m2 a storey, so the roof edge of every base shimmered like a veil seen from above
+    (playtest, 22 Dec 2026: « comme si 2 surfaces etait superposées et ca fait un voile qui
+    gresille »). The rail is opaque and covers that strip of glass anyway, so the glass now ends
+    four centimetres INSIDE the rail: not at its underside, where the pane's top and the rail's
+    bottom would be one plane again, seen from below. Its foot was in a plane too, the underside
+    of the slab it stands on, so the whole pane rises by the same four centimetres and starts
+    inside the slab. Both ends are buried; no face of the glass lies on any other.
+    `tools/tests/coplanar.test.ts` keeps it so.
+  */
+  const TUCK = 0.04
+  const vh = h - RAIL_H, vy = TUCK + vh / 2
   return [
-    [0, h / 2, -c / 2, c, h, ep],
-    [-c / 2, h / 2, 0, ep, h, c],
-    [c / 2, h / 2, 0, ep, h, c],
+    [0, vy, -c / 2, c, vh, ep],
+    [-c / 2, vy, 0, ep, vh, c],
+    [c / 2, vy, 0, ep, vh, c],
     // Beside the doorway the pane stops where the jamb starts, and not a centimetre later.
     // It ran all the way to the opening's edge, so each 18 cm jamb of `accent()` sat INSIDE
     // the glass over the full four metres, front and back faces exactly coplanar with it:
     // z-fighting down both sides of every door, plus the tint doubled over the bar (owner,
     // 7 Sep, "les encadrements rentrent en collision avec les vitres"). Cut back by JAMBE,
     // the frame occupies glass-free space and the two meet flush.
-    [-(c + G.DOOR_WIDTH + 2 * JAMBE) / 4, h / 2, c / 2, (c - G.DOOR_WIDTH) / 2 - JAMBE, h, ep],
-    [(c + G.DOOR_WIDTH + 2 * JAMBE) / 4, h / 2, c / 2, (c - G.DOOR_WIDTH) / 2 - JAMBE, h, ep]
+    [-(c + G.DOOR_WIDTH + 2 * JAMBE) / 4, vy, c / 2, (c - G.DOOR_WIDTH) / 2 - JAMBE, vh, ep],
+    [(c + G.DOOR_WIDTH + 2 * JAMBE) / 4, vy, c / 2, (c - G.DOOR_WIDTH) / 2 - JAMBE, vh, ep]
   ]
 }
 
@@ -754,7 +770,9 @@ function fort(dress, plain, lite = false) {
         m.box(x + a * (TOUR / 2 - 0.125), y, z + b * (TOUR / 2 - 0.125), 0.33, 0.48, 0.33, 'quoin', { hidden: [a > 0 ? '-x' : '+x', b > 0 ? '-z' : '+z'] })
       }
       m.box(x, h - COL_H / 2, z, TOUR + 0.12, COL_H, TOUR + 0.12, 'frieze', { bevel: 0.025, hidden: buried('+y') })
-      m.box(x, h + 0.1, z, TOUR + 0.1, 0.2, TOUR + 0.1, 'accent', { bevel: 0.045, hidden: buried('-y') })
+      // The caps reach 2 cm down into what they cap: their underside at h was the plane of the next
+      // storey's ceiling, a cream face and an accent one fighting along the overhang (22 Dec 2026).
+      m.box(x, h + 0.09, z, TOUR + 0.1, 0.22, TOUR + 0.1, 'accent', { bevel: 0.045, hidden: buried('-y') })
       for (const mx of [-1, 1]) for (const mz of [-1, 1]) m.box(x + mx * 0.27, h + 0.2 + 0.22, z + mz * 0.27, MERLON, 0.44, MERLON, 'accent', { bevel: 0.05, hidden: ['-y'] })
     }
   }
@@ -762,7 +780,7 @@ function fort(dress, plain, lite = false) {
   const jx = G.DOOR_WIDTH / 2 + GATE_W / 2, gw = G.DOOR_WIDTH + 2 * GATE_W, front = c / 2
   for (const sx of [-1, 1]) m.box(sx * jx, LINTEAU_BAS / 2, front, GATE_W, LINTEAU_BAS, 0.75, 'brick', { hidden: ['+y', '-y'] })
   m.box(0, (LINTEAU_BAS + h) / 2, front, gw, h - LINTEAU_BAS, 0.8, 'frieze', { bevel: 0.03 })
-  m.box(0, h + 0.1, front, gw + 0.2, 0.2, 0.9, 'accent', { bevel: 0.045 })
+  m.box(0, h + 0.09, front, gw + 0.2, 0.22, 0.9, 'accent', { bevel: 0.045 })
   for (const sx of [-1, 1]) m.box(sx * jx, h + 0.2 + 0.22, front, 0.5, 0.44, 0.56, 'accent', { bevel: 0.05, hidden: ['-y'] })
   if (plain) {
     // The owner's shield over the door, rimmed in gold, and a lantern on each side of it. A skin

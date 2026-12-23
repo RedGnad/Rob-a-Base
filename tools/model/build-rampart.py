@@ -217,12 +217,19 @@ class Mesh(crates.Crate):
     def flat(self, a0, a1, y, c0, c1, name, up=1):
         self.quad([(a0, y, c0), (a1, y, c0), (a1, y, c1), (a0, y, c1)], (0, up, 0), [self.cell(name)] * 4)
 
-    def ledge(self, a0, a1, y0, y1, c, back, name, cut=0.07, ends=(True, True)):
-        """A band standing out of the wall, its upper edge cut: the line of light of the whole rampart."""
+    def ledge(self, a0, a1, y0, y1, c, back, name, cut=0.07, ends=(True, True), corners=(False, False)):
+        """A band standing out of the wall, its upper edge cut: the line of light of the whole rampart.
+
+        `corners` marks an end that meets the side built across it. Both sides used to lay their
+        top and their underside over the same square there, one plane drawn twice, which shimmers
+        (playtest, 22 Dec 2026): the side with the corner marked leaves that square to the other.
+        """
+        top0, top1 = (a0 + (c - cut) if corners[0] else a0), (a1 - (c - cut) if corners[1] else a1)
+        low0, low1 = (a0 + c if corners[0] else a0), (a1 - c if corners[1] else a1)
         self.wall(a0, a1, y0, y1 - cut, c, tuple(back if e else c for e in ends))
         self.quad([(a0, y1, c - cut), (a1, y1, c - cut), (a1, y1 - cut, c), (a0, y1 - cut, c)], (0, 0.7, 0.7), [self.cell(name)] * 4)
-        self.flat(a0, a1, y1, 0.0, c - cut, name)
-        self.flat(a0, a1, y0, back, c, 'under', -1)
+        self.flat(top0, top1, y1, 0.0, c - cut, name)
+        self.flat(low0, low1, y0, back, c, 'under', -1)
 
 
 def merlons(m, a0, a1, y0, width, gap, c0, c1):
@@ -284,14 +291,16 @@ def slit(m, a, y, c, width=0.34, high=1.5):
 
 def build_side(m, side):
     m.side = side
+    # West and east meet south and north at the four corners, and leave them the corner squares.
+    across = side in ('west', 'east')
     # The plinth runs the whole length: the foot every other piece stands on.
-    m.ledge(0.0, SIDE, 0.0, PLINTH_TOP, DEPTH, 0.0, 'edge', ends=(False, False))
+    m.ledge(0.0, SIDE, 0.0, PLINTH_TOP, DEPTH, 0.0, 'edge', ends=(False, False), corners=(across, across))
     spans, prev, face = [], 0.0, DEPTH - 0.15
     for (centre, width) in TOWERS:
         t0, t1 = max(0.0, centre - width / 2), min(SIDE, centre + width / 2)
         # The tower: deeper than the wall, its coping the full depth.
         m.wall(t0, t1, PLINTH_TOP, TOWER_TOP, face)
-        m.ledge(t0, t1, TOWER_TOP, TOWER_TOP + COPING, DEPTH, 0.0, 'gold')
+        m.ledge(t0, t1, TOWER_TOP, TOWER_TOP + COPING, DEPTH, 0.0, 'gold', corners=(across and t0 == 0.0, across and t1 == SIDE))
         merlons(m, t0, t1, TOWER_TOP + COPING, 1.0, 1.0, 0.1, DEPTH - 0.25)
         for a, inward in ((t0, 1), (t1, -1)):
             if 0.0 < a < SIDE:
