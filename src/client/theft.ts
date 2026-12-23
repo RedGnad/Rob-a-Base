@@ -343,7 +343,7 @@ export function setupTheft(): void {
       looked like a wall. It was a capsule (« Turret stopped you, 18 shots left »), hardly noticed;
       it is now a moment of its own in the middle of the screen (turret-hero.tsx, founder, 23 Dec 2026).
     */
-    showTurretHero(d.left + 1, d.left)
+    showTurretHero(d.left + 1, d.left, d.floor)
   })
   room.onMessage('sentryTriggered', (d) => {
     // Facts about your own base, kept behind a screen: a thief stopped stays stopped, and

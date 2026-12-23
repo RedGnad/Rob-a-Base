@@ -35,7 +35,7 @@ FONT_URL = 'https://fonts.gstatic.com/s/baloo2/v23/wXK0E3kTposypRydzVT08TS3JnAmt
 # Uppercase only: the interface is set in caps throughout, and halving the glyph count
 # halves the atlas. The digits and the handful of symbols cover every number the game
 # formats, including the K and M suffixes.
-GLYPHS = list('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:+-/%x$!?() ')
+GLYPHS = list('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:+-/%x$!?() #')
 
 COLS, ROWS = 8, 8
 CELL = 128

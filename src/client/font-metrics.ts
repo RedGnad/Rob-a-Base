@@ -4,7 +4,7 @@
  * Baloo 2 ExtraBold, SIL Open Font License 1.1. Advances are a fraction of one cell, which
  * is what keeps a string proportional instead of typewritten.
  */
-export const ATLAS = { cols: 8, rows: 8, glyphs: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:+-/%x$!?() ' } as const
+export const ATLAS = { cols: 8, rows: 8, glyphs: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.,:+-/%x$!?() #' } as const
 
 export const ADVANCE: Record<string, number> = {
   "0": 0.5018,
@@ -56,7 +56,8 @@ export const ADVANCE: Record<string, number> = {
   "?": 0.4124,
   "(": 0.2526,
   ")": 0.2526,
-  " ": 0.1656
+  " ": 0.1656,
+  "#": 0.5913
 }
 
 /**
@@ -69,10 +70,10 @@ export const ADVANCE: Record<string, number> = {
  * impossible.
  */
 export const FONT_FILES = {
-  money: 'font-money-699999f5.png',
-  bonus: 'font-bonus-5e35e752.png',
-  name: 'font-name-0cfc5bfa.png',
-  danger: 'font-danger-feaa6a1e.png',
-  ink: 'font-ink-fb965172.png',
-  shadow: 'font-shadow-5ed5bcad.png'
+  money: 'font-money-d3c6a201.png',
+  bonus: 'font-bonus-709979ad.png',
+  name: 'font-name-26476397.png',
+  danger: 'font-danger-018b5506.png',
+  ink: 'font-ink-14c5d93a.png',
+  shadow: 'font-shadow-ba56b57c.png'
 } as const
