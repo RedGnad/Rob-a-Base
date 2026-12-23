@@ -4,7 +4,7 @@ import { TYPE, C, TAP, SKIN, RAD, TOAST } from './theme'
 import { Btn, SURF } from './ui-kit'
 import { formatIncome } from '../shared/loot-table'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
-import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, prixParCharge, GEARS, prixGear, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
+import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, REBIRTH_MAX, prixParCharge, GEARS, prixGear, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
 import { spokenDuration } from '../shared/duration'
 import { gearView, acheterGear, buyLuckCharm, wield, togglePlacing as basculerPosePiege, canPlace, estPosable, tirerLaCape } from './gear'
 import { carryView } from './carry'
@@ -89,7 +89,15 @@ const Rang = (props: {
    * must say why, and a lock must not dress as a button at all.
    */
   refus?: string
-}) => (
+}) => {
+  /*
+    A row at its cap says MAX on a grey chip (founder, 23 Dec 2026: « les bouton au niveau max
+    gardent buy et son bleu, il faudrait marquer max et les griser »). It said BUY in blue, the
+    look of a purchase that only lacks coins, on a thing that can never be bought again. LOCKED,
+    OWNED and MAX are states, not buttons, and wear the same quiet chip.
+  */
+  const etat = props.bouton === 'LOCKED' || props.bouton === 'OWNED' || props.bouton === 'MAX'
+  return (
   <UiEntity
     uiTransform={{
       width: '100%', height: RANG + 14, flexDirection: 'row', alignItems: 'center',
@@ -121,16 +129,17 @@ const Rang = (props: {
       color={C.money}
       uiTransform={{ width: '18%', height: RANG }} textAlign="middle-center" textWrap="nowrap" />
     <UiEntity uiTransform={{ width: '24%', height: TAP.menu, justifyContent: 'flex-end', alignItems: 'center' }}>
-      {/* A lock must not dress as a button: LOCKED and OWNED take the quiet chip. */}
-      <Btn label={props.bouton} width={200} height={TAP.menu} primary={props.possible}
-        skin={props.bouton === 'LOCKED' || props.bouton === 'OWNED' ? 'disabled' : undefined}
+      {/* A lock must not dress as a button: LOCKED, OWNED and MAX take the quiet chip. */}
+      <Btn label={props.bouton} width={200} height={TAP.menu} primary={props.possible && !etat}
+        skin={etat ? 'disabled' : undefined}
         onClick={() => {
-          if (props.possible) props.onClick()
-          else if (props.refus !== undefined && props.bouton !== 'LOCKED' && props.bouton !== 'OWNED') alerter(props.refus.toUpperCase(), '#ffd166', TOAST.result)
+          if (props.possible && !etat) props.onClick()
+          else if (props.refus !== undefined && !etat) alerter(props.refus.toUpperCase(), '#ffd166', TOAST.result)
         }} />
     </UiEntity>
   </UiEntity>
-)
+  )
+}
 
 /*
   What each tool does, in four words.
@@ -175,6 +184,7 @@ export const ShopContent = () => {
   const silo = theftView.siloPrice
   const palierPrestige = theftView.nextPrestige
   const prestige = prestigeTier(theftView.prestige)
+  const sommet = theftView.prestige >= REBIRTH_MAX
   const ici = maDefense()
 
   return (
@@ -189,13 +199,14 @@ export const ShopContent = () => {
       */}
       <Famille titre="PRESTIGE" />
       <Rang
-        titre={`PRESTIGE ${theftView.prestige + 1}`}
+        titre={sommet ? `PRESTIGE ${REBIRTH_MAX}` : `PRESTIGE ${theftView.prestige + 1}`}
         icone="ui-prestige.png"
-        detail={argent >= palierPrestige
+        detail={sommet ? 'the last rung of the ladder'
+          : argent >= palierPrestige
           ? `x${prestige.multiplier} forever  ·  ready`
           : `x${prestige.multiplier} forever  ·  ${formatIncome(argent)} / ${formatIncome(palierPrestige)}`}
-        bouton="OPEN" prix={palierPrestige}
-        possible={palierPrestige > 0}
+        bouton={sommet ? 'MAX' : 'OPEN'} prix={sommet ? 0 : palierPrestige}
+        possible={!sommet && palierPrestige > 0}
         onClick={() => { closeMenu(); openPrestige() }} />
 
       <Famille titre="BUILD" />
@@ -207,7 +218,7 @@ export const ShopContent = () => {
           : theftView.superBase ? `comes back at prestige ${theftView.floorNeedsPrestige}`
           : theftView.prestige < theftView.floorNeedsPrestige ? `needs prestige ${theftView.floorNeedsPrestige}`
           : 'six more slots'}
-        bouton={etage > 0 && theftView.prestige < theftView.floorNeedsPrestige ? 'LOCKED' : 'BUY'} prix={etage}
+        bouton={etage <= 0 ? 'MAX' : theftView.prestige < theftView.floorNeedsPrestige ? 'LOCKED' : 'BUY'} prix={etage}
         possible={etage > 0 && argent >= etage && theftView.prestige >= theftView.floorNeedsPrestige}
         refus={`need ${formatIncome(etage)} coins`}
         onClick={() => { buyFloorFor(); closeMenu() }} />
@@ -225,7 +236,7 @@ export const ShopContent = () => {
         titre={silo > 0 ? `+1 SILO  (${theftView.silos}/${SILO_MAX})` : `SILOS MAXED  (${SILO_MAX}/${SILO_MAX})`}
         icone="ui-silo.png"
         detail={`earns ${spokenDuration(theftView.offlineCapS / OFFLINE_RATE)} while away${silo > 0 ? `, then ${spokenDuration((theftView.offlineCapS + SILO_STEP_S) / OFFLINE_RATE)}` : ''}`}
-        bouton="BUY" prix={silo}
+        bouton={silo > 0 ? 'BUY' : 'MAX'} prix={silo}
         possible={silo > 0 && argent >= silo}
         refus={`need ${formatIncome(silo)} coins`}
         onClick={() => { buySilo(); closeMenu() }} />
@@ -251,7 +262,7 @@ export const ShopContent = () => {
             detail={t.tithe > 0
               ? `${t.charges} charges  ·  takes ${Math.round(t.tithe * 100)}%`
               : `${t.charges} charges`}
-            bouton="ARM" prix={prix}
+            bouton={plein ? 'MAX' : 'ARM'} prix={plein ? 0 : prix}
             possible={ici !== null && !plein && theftView.basePosee && argent >= prix}
             refus={!theftView.basePosee ? 'build your base first' : ici === null ? 'stand on the floor to defend' : plein ? 'this floor holds all the charges it can' : `need ${formatIncome(prix)} coins`}
             onClick={() => { armSentry(i); closeMenu() }} />
