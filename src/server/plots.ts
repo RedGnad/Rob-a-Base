@@ -6,7 +6,7 @@ import {
   Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, baseIncomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
-import { itemIncome, incomeAt, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
+import { itemIncome, incomeAt, itemOdds, rarityOf, ECLIPSE_RARITY, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
 import { log, flushLog } from './log'
 import { clearJournal } from './records'
 import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '../shared/quests'
@@ -17,7 +17,7 @@ import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, wearDue, we
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES, SUPER_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil } from './bans'
 import { isArriving } from './arrivals'
-import { TUTORIAL_VERSION, WELCOME_VERSION, stepIndex } from '../shared/tutorial'
+import { TUTORIAL_VERSION, WELCOME_VERSION, SUPER_WELCOME_VERSION, ECLIPSE_STEP, ECLIPSE_STEP_INCOME_S, stepIndex } from '../shared/tutorial'
 
 const BASE_KEY = (a: string) => `base:${a}`
 const PLAYER_KEY = 'profile'
@@ -177,6 +177,10 @@ type Profil = {
   fusion?: number[]
   /** True once the player has fused: the fuse step (shared/tutorial.ts) is behind them. */
   fusedOnce?: boolean
+  /** The last version of the super base's card this owner has seen (shared/tutorial.ts, `SUPER_WELCOME_VERSION`). */
+  superWelcome?: number
+  /** True once the first Eclipse step is behind them: paid, or an Eclipse was theirs before the fold. */
+  eclipseStep?: boolean
   /** The festive mission of one season (shared/festive.ts): thefts brought home, from whom, and the hat once earned. */
   festive?: FestiveCount
 }
@@ -603,6 +607,8 @@ function foldIntoSuperBase(p: Profil, b: Base | undefined): number | null {
   p.floorsBought = superStoreys(p.rebirths ?? 0) - 1
   // Its first look is its own dress (founder, 23 Dec 2026): the skin is set aside, to be worn again from a completed family.
   if (first) p.skin = 0
+  // An Eclipse already seen on these shelves, asleep: the Eclipse step has nothing left to teach.
+  if (first && (p.vus ?? []).some((c) => rarityOf(c) >= ECLIPSE_RARITY)) p.eclipseStep = true
   if (b) {
     b.superBase = true
     b.floorsBought = p.floorsBought
@@ -1370,10 +1376,27 @@ export function etatPrevisible(address: string): RangementResultat {
 /** The index counts what a thing IS, rarity and mutation; a trait is what happened to it. */
 function noteSeen(address: string, code: number): void {
   const prof = profiles.get(address)
+  if (prof !== undefined && rarityOf(code) >= ECLIPSE_RARITY) firstEclipse(address, prof)
   const seen = code % 1000
   if (prof === undefined || (prof.vus ?? []).includes(seen)) return
   prof.vus = [...(prof.vus ?? []), seen]
   dirtyProfiles.add(address)
+}
+
+/**
+ * An Eclipse reaches this player's shelves. The first one in a super base is the Eclipse step
+ * done (shared/tutorial.ts): ten minutes of what the base earns, paid once, with the steps' own
+ * celebration. Outside a super base nothing is owed yet: the fold closes the step unpaid for an
+ * owner who already held one (`foldIntoSuperBase`), as a lock found alone skips the lock step.
+ */
+function firstEclipse(address: string, p: Profil): void {
+  if (p.superBase !== true || p.eclipseStep === true) return
+  p.eclipseStep = true
+  const reward = Math.floor(incomePerSecond(address) * ECLIPSE_STEP_INCOME_S)
+  if (reward > 0) crediter(address, reward)
+  dirtyProfiles.add(address)
+  void room.send('stepReward', { step: ECLIPSE_STEP, coins: reward, balance: Math.floor(p.coins) }, { to: [address] })
+  log(`tutorial: ${displayName(address)} did '${ECLIPSE_STEP}', paid ${reward}`)
 }
 
 /**
@@ -2060,6 +2083,13 @@ export function setLuckUntil(address: string, until: number): void {
 }
 export function fusionOf(address: string): number[] { return [...(profiles.get(address)?.fusion ?? [])] }
 /** The player has fused. True the first time only, so the fuse step is paid once. */
+/** The super base's card was closed: it is shown once per version, as the title card is. */
+export function setSuperWelcomed(address: string): void {
+  const p = profiles.get(address)
+  if (!p || (p.superWelcome ?? 0) >= SUPER_WELCOME_VERSION) return
+  p.superWelcome = SUPER_WELCOME_VERSION
+  dirtyProfiles.add(address)
+}
 export function markFused(address: string): boolean {
   const p = profiles.get(address)
   if (!p || p.fusedOnce === true) return false
@@ -2192,7 +2222,7 @@ export function tenterRebirth(address: string): { ok: boolean; reason?: string; 
   if (evolved !== null && b) {
     // Everyone present sees it: the tower goes up in light storey by storey, and the news goes round.
     void room.send('superBaseRisen', { name: b.name, owner: address, from: evolved, to: openFloors(p.floorsBought ?? 0) })
-    log(`${b.name} evolved: a tower of ${evolved} storeys folded into a super base`)
+    log(`${b.name} evolved: a tower of ${evolved} floors folded into a super base`)
   }
   // Written now, not at the next five-second tick: a prestige is the one change a server
   // replaced a moment later must not lose half of (4 Sep, items resurrected at prestige 2).
@@ -2451,7 +2481,7 @@ export function buyFloorFor(address: string): { ok: boolean; reason?: string; fl
   if (!p) return { ok: false, reason: 'no profile' }
   const actuels = 1 + (p.floorsBought ?? 0)
   // A super base is not built up with coins: each prestige gives one of its storeys back.
-  if (p.superBase === true) return { ok: false, reason: 'a super base gets a storey back at each prestige' }
+  if (p.superBase === true) return { ok: false, reason: 'a super base gets a floor back at each prestige' }
   if (actuels >= MAX_FLOORS) return { ok: false, reason: 'max floors reached' }
   const cost = floorPrice(actuels + 1)
   const palier = floorPrestigeRequired(actuels + 1)
@@ -2877,6 +2907,8 @@ export function startPlots(): void {
         tutoEtape: tutorialStepOf(address),
         // True once THIS version of the card has been seen: a new card is shown to everybody once.
         welcomed: welcomeSeenBy(p) >= WELCOME_VERSION,
+        superWelcomed: (p.superWelcome ?? 0) >= SUPER_WELCOME_VERSION,
+        eclipseDone: p.eclipseStep === true,
         fusedOnce: p.fusedOnce === true,
         sentries: p.sentries ?? 0,
         sentryPrice: sentryPrice(address),

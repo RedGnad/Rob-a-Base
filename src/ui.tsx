@@ -45,7 +45,8 @@ import { volView } from './client/locomotion'
 import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb, placingFirstBase } from './client/tutorial'
 import { WelcomePanel, welcomeView, closeWelcome, reopenWelcome } from './client/welcome'
 import { AwayPanel, awayView, closeAway, revengeOn, awayPictures } from './client/away'
-import { StepCardPanel, stepCardView, closeStepCard, reopenStepCard, handAllowed, rewardHeld, fuseStepGuiding } from './client/step-card'
+import { StepCardPanel, stepCardView, closeStepCard, reopenStepCard, handAllowed, rewardHeld, fuseStepGuiding, eclipseStepGuiding, eclipseStepTarget } from './client/step-card'
+import { SuperWelcomePanel, superWelcomeView, closeSuperWelcome } from './client/super-welcome'
 import { RARITIES, itemName, itemColor, mutation, formatIncome, formatSolde, prixDeRevente, crate, nomDuCode } from './shared/loot-table'
 import { applyUiProbe, probeStatus } from './client/ui-probe'
 import { shortDuration } from './shared/duration'
@@ -361,6 +362,8 @@ const CHIP_WRAP_MARGIN = 24
 */
 type ChipStep = { verb: string; titre: string; aide: string; count: string }
 const FUSE_CHIP: ChipStep = { verb: 'fuse', titre: 'Fuse 3 of a kind', aide: '', count: '' }
+// The super base's step, while it can be done now (client/step-card.tsx, `eclipseStepGuiding`).
+const ECLIPSE_CHIP: ChipStep = { verb: 'eclipse', titre: 'Get an Eclipse', aide: '', count: '' }
 function chipStep(): ChipStep | null {
   if (tutoView.etape < tutoView.total) {
     if (placingFirstBase() || hudGoal() !== null) return null
@@ -368,7 +371,7 @@ function chipStep(): ChipStep | null {
     if (s === undefined) return null
     return { verb: s.verb, titre: s.titre, aide: stepHintDue() ? s.aide : '', count: `${tutoView.etape + 1}/${tutoView.total}` }
   }
-  return fuseStepGuiding() ? FUSE_CHIP : null
+  return fuseStepGuiding() ? FUSE_CHIP : eclipseStepGuiding() ? ECLIPSE_CHIP : null
 }
 const stepChipW = (): number => {
   const s = chipStep()
@@ -396,7 +399,7 @@ const firstChipH = (): number => chipStep() !== null ? stepChipH() : GOAL_CHIP_H
 const COIN_GAP = STACK_GAP
 /** Today's goal in the corner: after the tutorial, and only when the next purchase does not hold the row. */
 function cornerQuest(): ReturnType<typeof questChip> {
-  if (!tutoView.known || tutoView.etape < tutoView.total || fuseStepGuiding() || hudGoal() !== null) return null
+  if (!tutoView.known || tutoView.etape < tutoView.total || fuseStepGuiding() || eclipseStepGuiding() || hudGoal() !== null) return null
   return questChip()
 }
 
@@ -1088,7 +1091,7 @@ const PadControls = () => {
 */
 /** The verb the step in progress waits for: one of the steps', or the fuser's while the fuse step guides. */
 function attendu(id: string | undefined): boolean {
-  return stepExpects(id) || (fuseStepGuiding() && (id === 'fuser' || id === 'fuser-nourrir'))
+  return stepExpects(id) || ((fuseStepGuiding() || (eclipseStepGuiding() && eclipseStepTarget() === 'fuser')) && (id === 'fuser' || id === 'fuser-nourrir'))
 }
 
 const HAND_TIP = { x: 0.955, y: 0.086 }
@@ -1477,7 +1480,7 @@ const WaitBar = () => {
 /** A panel that takes the whole screen: nothing of the game draws behind it, not even tabs. */
 function modale(): boolean {
   // The prestige card waits behind the super base's shot, and so does its veil (super-moment.tsx).
-  return welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || (prestigeDone.open && !superCutsceneLive()) || fuserPanelView.open || restartView.open
+  return welcomeView.open || superWelcomeView.open || awayView.open || stepCardView.open || prestigeView.open || (prestigeDone.open && !superCutsceneLive()) || fuserPanelView.open || restartView.open
 }
 
 /**
@@ -2481,7 +2484,7 @@ const uiComponent = () => {
     */}
     {hud() && (() => {
       // The fuse step holds the row while it guides, as the steps do.
-      const g = fuseStepGuiding() ? null : hudGoal()
+      const g = fuseStepGuiding() || eclipseStepGuiding() ? null : hudGoal()
       if (g === null) return null
       const text = goalText(g)
       // Gold once it can be bought, white until then, the bar in gold: the return card's own strip (away.tsx).
@@ -3227,7 +3230,7 @@ const ModalLayer = () => (
       <UiEntity key="veil"
         uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'block' }}
         uiBackground={{ color: SURF.voile }}
-        onMouseDown={() => { if (welcomeView.open) closeWelcome(); else if (awayView.open) closeAway(); else if (stepCardView.open) closeStepCard(); else if (restartView.open) closeRestart() }} />
+        onMouseDown={() => { if (welcomeView.open) closeWelcome(); else if (superWelcomeView.open) closeSuperWelcome(); else if (awayView.open) closeAway(); else if (stepCardView.open) closeStepCard(); else if (restartView.open) closeRestart() }} />
     )}
     <ScreenInsetArea>
       <UiEntity uiTransform={{ width: '100%', height: '100%' }}>
@@ -3242,6 +3245,9 @@ const ModalLayer = () => (
         */}
         <WelcomePanel hidden={loadingShown()} />
         <AwayPanel hidden={loadingShown()} />
+        {/* The super base's card waits for every other card, the menu and the fold's own moment. */}
+        <SuperWelcomePanel hidden={loadingShown()}
+          blocked={welcomeView.open || awayView.open || stepCardView.open || prestigeView.open || prestigeDone.open || fuserPanelView.open || restartView.open || menuView.open || superCutsceneLive() || superMomentLive()} />
         <StepCardPanel hidden={loadingShown()} />
         <PrestigePanel />
         <FusionPanel />

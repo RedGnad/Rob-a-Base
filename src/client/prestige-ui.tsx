@@ -106,18 +106,19 @@ function superCardAt(level: number, folded: boolean, storeys: number): SuperCard
       notes: [
         { text: 'your tower evolves', color: C.name },
         { text: `its pieces earn \u00d7${SUPER_ITEM_MULT}`, color: C.money },
-        { text: `${storeys} ${storeys > 1 ? 'storeys fold' : 'storey folds'} into ${after}`, color: C.dim }
+        { text: `${storeys} ${storeys > 1 ? 'floors fold' : 'floor folds'} into ${after}`, color: C.dim }
       ]
     }
   }
   return {
-    title: `STOREY ${after}`,
+    // FLOOR, the word the shop and every other text of the game use: STOREY was this card's alone and read as another thing (founder, 23 Dec 2026).
+    title: `FLOOR ${after}`,
     picture: false,
     width: STOREY_W,
     notes: [
       { text: 'comes back to your super base', color: C.name },
       { text: `its pieces still earn \u00d7${SUPER_ITEM_MULT}`, color: C.money },
-      { text: `${after} of 12 storeys`, color: C.dim }
+      { text: `${after} of 12 floors`, color: C.dim }
     ]
   }
 }
@@ -263,7 +264,7 @@ export const PrestigePanel = () => {
   const folds = superCard !== null && !theftView.superBase
   const stays = folds ? 'sentries, boxes and gear stay too' : 'floors, sentries, boxes and gear stay too'
   // One line only: with a single kept piece, the line already says why it stays, and the card says the storeys.
-  const after = superCard !== null ? '  \u00b7  a storey comes back at every prestige' : ''
+  const after = superCard !== null ? '  \u00b7  a floor comes back at every prestige' : ''
   const first = kept.length > 0 ? kept[0] : -1
   const why = first === theftView.spared ? `your rarest, 1 in ${thousands(itemOdds(first))}` : 'your best earner'
 
@@ -517,7 +518,7 @@ const DoneCard = () => {
         )}
         {opens.length > 0 && <DoneRow word="OPENED" color={C.money} value={opens.map((o) => o.name.toLowerCase()).join('  ·  ')} />}
         {prestigeDone.level >= SUPER_BASE_PRESTIGE && (
-          <DoneRow word="SUPER BASE" color={C.money} value={`its pieces earn \u00d7${SUPER_ITEM_MULT}  ·  ${superStoreys(prestigeDone.level)} of 12 storeys`} />
+          <DoneRow word="SUPER BASE" color={C.money} value={`its pieces earn \u00d7${SUPER_ITEM_MULT}  ·  ${superStoreys(prestigeDone.level)} of 12 floors`} />
         )}
         <UiEntity uiTransform={{ width: DONE_W, height: TAP.height, margin: { top: 10 }, justifyContent: 'center', flexDirection: 'row' }}>
           <Btn label="CONTINUE" width={360} primary onClick={() => { prestigeDone.open = false }} />

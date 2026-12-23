@@ -13,7 +13,7 @@ const BUILD_RANGE = 7
 import { room, SENTRY_STOP_REASON } from '../shared/messages'
 import { noter } from './records'
 import {
-advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
+advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, setSuperWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
 } from './plots'
 import { dropAt } from './coins'
 import { stepDone, pushTutorial } from './onboarding'
@@ -817,6 +817,11 @@ export function startTheft(): void {
     const a = ctx?.from?.toLowerCase()
     if (!a) return
     setWelcomed(a)
+  })
+  room.onMessage('superWelcomeSeen', (_d, ctx) => {
+    const a = ctx?.from?.toLowerCase()
+    if (!a) return
+    setSuperWelcomed(a)
   })
 
   room.onMessage('awayReady', (_d, ctx) => {

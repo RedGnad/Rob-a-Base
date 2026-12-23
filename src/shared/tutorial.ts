@@ -96,6 +96,22 @@ export function beltPriceFor(crateId: number, listPrice: number, tutorialStep: n
 export const FUSE_STEP = 'fuse'
 export const FUSE_STEP_REWARD = 1000
 
+/*
+  What a super base is taught with (founder, 23 Dec 2026: « il faut rajouter une quete d'onboarding
+  et une fenetre d'onboarding pour cette nouvelle etape, quand un user a débloqué la super base »;
+  mock-up approved the same day).
+
+  A card of four pictures, shown once after the fold (client/super-welcome.tsx), raised like the
+  title card's when it should be shown to every owner again. Then one step outside the list, as
+  the fuse step is: get a first Eclipse, from its box or from six Secrets. It is paid when the
+  first Eclipse reaches the shelves of a super base. A fixed sum means nothing at that level (the
+  steps pay hundreds, a super base earns millions a second), so it pays ten minutes of what the
+  base earns at that moment.
+*/
+export const SUPER_WELCOME_VERSION = 1
+export const ECLIPSE_STEP = 'eclipse'
+export const ECLIPSE_STEP_INCOME_S = 600
+
 export const STEP_REWARDS: Readonly<Record<TutorialStep, number>> = {
   open: 100,
   shelve: 200,

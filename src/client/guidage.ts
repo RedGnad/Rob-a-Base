@@ -11,7 +11,7 @@ import { lockPostPoint, easyRaidBase } from './plots'
 import { carryView } from './carry'
 import { fuserFront } from './fusion'
 import { fuserInvites } from './fusion-ui'
-import { fuseStepGuiding } from './step-card'
+import { fuseStepGuiding, eclipseStepGuiding, eclipseStepTarget } from './step-card'
 import { hudGoal } from './goal'
 import { isMobile } from '@dcl/sdk/platform'
 import { FORCE_MOBILE_LAYOUT } from './theme'
@@ -57,7 +57,8 @@ function maBase(): Vector3 | null {
   moments keep the belt, as they do for everyone past the steps.
 */
 export function fuserCalls(): boolean {
-  if (!fuseStepGuiding()) return false
+  // The Eclipse step with six Secrets to fuse calls to the fuser the same way (step-card.tsx).
+  if (!fuseStepGuiding() && !(eclipseStepGuiding() && eclipseStepTarget() === 'fuser')) return false
   const rush = rushAgeS()
   return !(rush >= 0 && rush < RUSH_BEACON_S)
 }
@@ -81,6 +82,8 @@ function cible(): Vector3 | null {
       the player holding its result (Explorer, 17 Dec 2026).
     */
     const again = theftView.fusedOnce && carryView.code < 0 && fuserInvites()
+    // The Eclipse step with a box the player can pay riding the belt: the belt, as the Buy step points at it.
+    if (eclipseStepGuiding() && eclipseStepTarget() === 'belt') return Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z)
     return fuserCalls() || again ? fuserFront() : null
   }
   // The second storey can be bought: the corner says so in the step's place, and nothing points elsewhere.

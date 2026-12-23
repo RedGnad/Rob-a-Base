@@ -4,13 +4,15 @@ import { Glyphs, glyphWidth } from './glyphs'
 import { Btn, cue } from './ui-kit'
 import { active, zoneRenderer, BAND } from './layout'
 import { room } from '../shared/messages'
-import { fusionNeeds } from '../shared/schemas'
-import { formatIncome, RARITIES } from '../shared/loot-table'
-import { TUTORIAL_STEPS, TutorialStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
+import { fusionNeeds, Belt, SECRET_RARITY } from '../shared/schemas'
+import { engine } from '@dcl/sdk/ecs'
+import { formatIncome, RARITIES, ECLIPSE_BOX } from '../shared/loot-table'
+import { TUTORIAL_STEPS, TutorialStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD, ECLIPSE_STEP, ECLIPSE_STEP_INCOME_S } from '../shared/tutorial'
 import { tutoView, STEP_TEXTS, placingFirstBase } from './tutorial'
 import { theftView } from './theft'
 import { flyCoins } from './juice'
 import { welcomeView } from './welcome'
+import { superWelcomeView } from './super-welcome'
 import { awayView } from './away'
 import { prestigeView, prestigeDone } from './prestige-ui'
 import { fuserPanelView, fuserOffer } from './fusion-ui'
@@ -63,7 +65,8 @@ type Card = { title: string; line: string }
   gesture, it hands over to the menu.
 */
 const PICTURE_SET = FESTIVE ? '-festive' : ''
-const pictureFile = (name: string): string => `assets/ui/step-${name}${PICTURE_SET}${isMobile() ? '' : '-desktop'}.jpg`
+// The Eclipse's picture is a render of the piece alone: it has no festive set.
+const pictureFile = (name: string): string => `assets/ui/step-${name}${name === ECLIPSE_STEP ? '' : PICTURE_SET}${isMobile() ? '' : '-desktop'}.jpg`
 
 /** The card's words. The title and the picture are the chip's own (client/tutorial.ts), so what the corner says and the card says agree. */
 const CARDS: Record<TutorialStep, Card> = {
@@ -126,6 +129,52 @@ export function fuseStepGuiding(): boolean {
   return fuseStepOpen() && shown.has(FUSE_CARD)
 }
 
+/*
+  THE ECLIPSE STEP, the super base's own (shared/tutorial.ts, `ECLIPSE_STEP`; founder, 23 Dec 2026).
+
+  It opens once the super base's card has been seen (super-welcome.tsx) and lasts until a first
+  Eclipse reaches the shelves, which can take days: an Eclipse Box is 874 B and rides the belt
+  every few hours, six Secrets are a full floor. So its card opens right after the super base's
+  card, and in a later session only when the step can be done now; and its guidance, the chip,
+  the beacon and the hand, shows only then too. Held all the time it would keep the corner's row
+  from the daily goal and the next purchase for days.
+*/
+export const ECLIPSE_CARD = 101
+const ECLIPSE_AFTER_WELCOME_MS = 700
+const ECLIPSE_TEXT: Card = { title: 'Get an Eclipse', line: 'Buy its box on the belt, or fuse 6 Secrets at the fuser.' }
+
+export function eclipseStepOpen(): boolean {
+  return tutoView.known && tutoView.etape >= tutoView.total && theftView.superBase && theftView.superWelcomed && !theftView.eclipseDone
+}
+/*
+  What the step can do now: the fuser with six Secrets it can pay for, or an Eclipse Box riding the
+  belt that the purse covers. The fuser first: its pieces are already the player's. Looked up twice
+  a second, the chip and the beacon ask every frame.
+*/
+export type EclipseTarget = 'fuser' | 'belt' | null
+const TARGET_MS = 500
+let targetAt = 0
+let target: EclipseTarget = null
+export function eclipseStepTarget(): EclipseTarget {
+  const now = Date.now()
+  if (now - targetAt < TARGET_MS) return target
+  targetAt = now
+  target = null
+  if (!eclipseStepOpen()) return null
+  if (fuserOffer.from === SECRET_RARITY) target = 'fuser'
+  else {
+    for (const [, b] of engine.getEntitiesWith(Belt)) {
+      if (b.crateTier === ECLIPSE_BOX && b.progres < 1 && theftView.coins >= b.price) { target = 'belt'; break }
+    }
+  }
+  return target
+}
+export function eclipseStepGuiding(): boolean {
+  return eclipseStepOpen() && shown.has(ECLIPSE_CARD) && eclipseStepTarget() !== null
+}
+/** What the step pays: ten minutes of what the base earns now, the server's own sum (server/plots.ts, `firstEclipse`). */
+function eclipseReward(): number { return Math.floor(theftView.income * ECLIPSE_STEP_INCOME_S) }
+
 const POP_MS = 280
 const FLY_AT_MS = 950
 const PARTY_MS = 1700
@@ -142,7 +191,7 @@ let cardsNotBefore = 0
 
 /** Anything else on screen that a card or a celebration must not cover. */
 function busy(loading: boolean): boolean {
-  return loading || welcomeView.open || awayView.open || prestigeView.open || prestigeDone.open || fuserPanelView.open || menuView.open
+  return loading || welcomeView.open || superWelcomeView.open || awayView.open || prestigeView.open || prestigeDone.open || fuserPanelView.open || menuView.open
     || boxView.phase !== 'idle' || combatView.aiming || theftView.stealing
     // The piece's name and income stay up after the crate is done; a success popped over them (Explorer, 9 Dec 2026).
     || Date.now() < boxView.resultatJusqua || revealToyView.visible
@@ -198,6 +247,7 @@ export function resetStepCards(): void {
 export function reopenStepCard(): void {
   if (tutoView.known && tutoView.etape < tutoView.total) openStepCard(tutoView.etape)
   else if (fuseStepOpen()) openStepCard(FUSE_CARD)
+  else if (eclipseStepOpen()) openStepCard(ECLIPSE_CARD)
 }
 
 /**
@@ -214,23 +264,25 @@ export function rewardHeld(): number {
 
 /** The hand may show: the tutorial runs and nothing of this file is on screen. */
 export function handAllowed(): boolean {
-  const teaching = (tutoView.known && tutoView.etape < tutoView.total) || fuseStepGuiding()
+  const teaching = (tutoView.known && tutoView.etape < tutoView.total) || fuseStepGuiding() || eclipseStepGuiding()
   return teaching && !stepCardView.open && party === null && pending.length === 0
 }
 
 export function setupStepCard(): void {
   room.onMessage('stepReward', (d) => {
     const fuse = d.step === FUSE_STEP
+    const eclipse = d.step === ECLIPSE_STEP
     const step = d.step as TutorialStep
-    if (!fuse && !TUTORIAL_STEPS.includes(step)) return
+    if (!fuse && !eclipse && !TUTORIAL_STEPS.includes(step)) return
     // The purse after the reward, so the counter's starting point is right when the coins leave.
     theftView.coins = Math.max(theftView.coins, Math.floor(d.balance))
     pending.push({ step: d.step, coins: Math.floor(d.coins) })
     // The fuse step owes no closing card: that one ends the steps.
     if (fuse) theftView.fusedOnce = true
+    else if (eclipse) theftView.eclipseDone = true
     else paidThisSession = true
     // A card left open over a step just done would teach what is already done.
-    if (stepCardView.open && (fuse ? stepCardView.index === FUSE_CARD : stepCardView.index <= TUTORIAL_STEPS.indexOf(step))) stepCardView.open = false
+    if (stepCardView.open && (fuse ? stepCardView.index === FUSE_CARD : eclipse ? stepCardView.index === ECLIPSE_CARD : stepCardView.index <= TUTORIAL_STEPS.indexOf(step))) stepCardView.open = false
   })
 }
 
@@ -261,7 +313,10 @@ function decide(loading: boolean): void {
   if (!tutoView.known) return
   if (tutoView.etape >= tutoView.total) {
     if (paidThisSession && !shown.has(TUTORIAL_STEPS.length)) { openStepCard(TUTORIAL_STEPS.length); return }
-    if (fuseStepOpen() && !shown.has(FUSE_CARD) && now >= fuseNotBefore) openStepCard(FUSE_CARD)
+    if (fuseStepOpen() && !shown.has(FUSE_CARD) && now >= fuseNotBefore) { openStepCard(FUSE_CARD); return }
+    // Right after the super base's card, or in a later session once the step can be done now.
+    const fresh = superWelcomeView.closedAt > 0 && now >= superWelcomeView.closedAt + ECLIPSE_AFTER_WELCOME_MS
+    if (eclipseStepOpen() && !shown.has(ECLIPSE_CARD) && (fresh || eclipseStepTarget() !== null)) openStepCard(ECLIPSE_CARD)
     return
   }
   if (!shown.has(tutoView.etape)) openStepCard(tutoView.etape)
@@ -314,12 +369,13 @@ const TheCard = () => {
   const total = TUTORIAL_STEPS.length
   const i = stepCardView.index
   const fuse = i === FUSE_CARD
-  const step = fuse ? null : stepAtIndex(i)
-  const card = fuse ? fuseCard() : step === null ? LAST_CARD : CARDS[step]
+  const eclipse = i === ECLIPSE_CARD
+  const step = fuse || eclipse ? null : stepAtIndex(i)
+  const card = fuse ? fuseCard() : eclipse ? ECLIPSE_TEXT : step === null ? LAST_CARD : CARDS[step]
   const icon = fuse ? 'fuse' : step === null ? 'collect' : (STEP_TEXTS.find((x) => x.id === step)?.verb ?? 'collect')
-  const picture = fuse ? 'fuse' : step
+  const picture = fuse ? 'fuse' : eclipse ? ECLIPSE_STEP : step
   const pictureH = Math.round(z.pictureW / 2)
-  const reward = fuse ? FUSE_STEP_REWARD : step === null ? 0 : STEP_REWARDS[step]
+  const reward = fuse ? FUSE_STEP_REWARD : eclipse ? eclipseReward() : step === null ? 0 : STEP_REWARDS[step]
   const t = Date.now() - stepCardView.drawnAt
   const k = overshoot(t / ENTER_MS)
   const breath = t <= ENTER_MS ? 1 : 1 + 0.06 * (0.5 - 0.5 * Math.cos((2 * Math.PI * ((t - ENTER_MS) % BREATH_MS)) / BREATH_MS))
@@ -389,7 +445,7 @@ const TheCard = () => {
         )}
         {/* The box is the button at its fullest breath, so the card never changes height with it. */}
         <UiEntity uiTransform={{ width: 320 * 1.06, height: Math.round(TAP.height * 1.06), margin: { top: z.small ? 12 : 20 }, justifyContent: 'center', alignItems: 'center' }}>
-          <Btn label={fuse || step !== null ? 'GO' : 'PLAY'} width={320} primary scale={breath} onClick={closeStepCard} />
+          <Btn label={fuse || eclipse || step !== null ? 'GO' : 'PLAY'} width={320} primary scale={breath} onClick={closeStepCard} />
         </UiEntity>
       </UiEntity>
     </UiEntity>

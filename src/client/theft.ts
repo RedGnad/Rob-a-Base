@@ -68,6 +68,10 @@ export const theftView = {
   floorNeedsPrestige: 0,
   /** The player's tower has folded into a super base (prestige 11 and up). */
   superBase: false,
+  /** The super base's card of four pictures has been seen (super-welcome.tsx). True until the server says otherwise. */
+  superWelcomed: true,
+  /** The first Eclipse step is behind the player (step-card.tsx). True until the server says otherwise. */
+  eclipseDone: true,
   /** Written by the interface every frame: whether an alert on screen can actually be seen. */
   hudVisible: true,
   /** When the HUD last came back: the press that closed a panel must not also reach the world. */
@@ -436,6 +440,9 @@ export function setupTheft(): void {
     theftView.spared = d.spared
     theftView.floorNeedsPrestige = d.floorNeedsPrestige
     theftView.superBase = d.superBase
+    // Seen or done in this session stays so: the wallet that crosses the message on its way says the old state.
+    theftView.superWelcomed = (theftView.walletRecu && theftView.superWelcomed) || d.superWelcomed === true
+    theftView.eclipseDone = (theftView.walletRecu && theftView.eclipseDone) || d.eclipseDone === true
     // The offline sum, read off the tick and said once per cash-in (see the server's wallet tick).
     if (d.offlineAt > 0 && d.offlineGain > 0 && d.offlineAt !== derniereAnnonceHL) {
       derniereAnnonceHL = d.offlineAt
