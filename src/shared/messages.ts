@@ -238,3 +238,6 @@ export const MESSAGES = {
 } as const
 
 export const room = registerMessages(MESSAGES)
+
+/** The reason a turret's stop gives in `stealFailed`: the thief's client says that stop from `sentryBlocked` instead. */
+export const SENTRY_STOP_REASON = 'the sentry stopped you'

@@ -1,6 +1,6 @@
 import { engine, AudioSource, Transform, timers } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
-import { room } from '../shared/messages'
+import { room, SENTRY_STOP_REASON } from '../shared/messages'
 import { rarity, formatIncome, crate, MUTATIONS, skinDebloque } from '../shared/loot-table'
 import { skinsUnlockedBetween } from '../shared/skin-progress'
 import { indexView } from './index-ui'
@@ -330,10 +330,17 @@ export function setupTheft(): void {
     // The sum floats off the counter; the toast says what happened and what to do next.
     // `lockSec` is how long this base stays closed to you alone (server/theft.ts), not a seal.
     // One line carries both when coins were lost: the stack shows two lines and the first is
-    // "STEAL FAILED", so a separate line for the duration was pushed off screen (founder,
-    // 18 Dec 2026: "YOU LOST 960 COINS · closed 60s : ok").
+    // the turret's own (below), so a separate line for the duration was pushed off screen
+    // (founder, 18 Dec 2026: "YOU LOST 960 COINS · closed 60s : ok").
     if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS  ·  closed ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
     else alerter(`DEFENDED  ·  closed to you ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
+    /*
+      What the try did to the turret, on top (the newest plate stands first). Testers found the
+      turrets invincible: a thief read "STEAL FAILED" and a loss, never that each try spends one of
+      its shots, so a turret of nineteen looked like a wall. The count says it runs out; the group
+      raid stays for players to find (founder, 23 Dec 2026: « Turret stopped you, 18 shots left »).
+    */
+    alerter(`TURRET STOPPED YOU  ·  ${d.left} shot${d.left === 1 ? '' : 's'} left`, '#ff6b6b', TOAST.warning)
   })
   room.onMessage('sentryTriggered', (d) => {
     // Facts about your own base, kept behind a screen: a thief stopped stays stopped, and
@@ -373,6 +380,8 @@ export function setupTheft(): void {
   })
   room.onMessage('stealFailed', (d) => {
     theftView.stealing = false
+    // A turret's stop is told by `sentryBlocked` with the shots it has left: this line would only repeat it.
+    if (d.reason === SENTRY_STOP_REASON) return
     alerter(`STEAL FAILED: ${d.reason.toUpperCase()}`, '#ff6b6b', TOAST.result)
   })
   room.onMessage('robberyStopped', (d) => {

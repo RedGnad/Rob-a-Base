@@ -10,7 +10,7 @@ import {
 import { syncEntity } from '@dcl/sdk/network'
 
 const BUILD_RANGE = 7
-import { room } from '../shared/messages'
+import { room, SENTRY_STOP_REASON } from '../shared/messages'
 import { noter } from './records'
 import {
 advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
@@ -495,7 +495,7 @@ export function startTheft(): void {
           ownerId: v.victim, ownerName: b.name, left,
           lockSec: Math.round(SENTRY_KEEP_OUT_MS / 1000), lost: pris, floor: targetFloor + 1
         }, { to: [thief] })
-        void room.send('stealFailed', { reason: 'the sentry stopped you' }, { to: [thief] })
+        void room.send('stealFailed', { reason: SENTRY_STOP_REASON }, { to: [thief] })
         const info = { type: 'sentry', byName: displayName(thief), left, taken: pris }
         noter('garde', displayName(thief), b.name, targetFloor + 1)
         if (presents().has(v.victim)) void room.send('sentryTriggered', info, { to: [v.victim] })
