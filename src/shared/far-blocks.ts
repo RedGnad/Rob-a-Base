@@ -120,8 +120,8 @@ export const STOREY_TRIANGLES = 2912
 export const FAR_STOREY_TRIANGLES = 1082
 /** What the ground storey's shell adds to an upper one's (260 against 96). */
 export const GROUND_EXTRA_TRIANGLES = 164
-/** A piece's bare model, by rarity (Common to Secret). */
-export const PIECE_TRIANGLES: readonly number[] = [660, 662, 1044, 960, 1176, 680, 1224]
+/** A piece's bare model, by rarity (Common to Eclipse). */
+export const PIECE_TRIANGLES: readonly number[] = [660, 662, 1044, 960, 1176, 680, 1224, 1288]
 
 /** What a far base holds in triangles: its storeys and the bare models on its shelves. */
 export function farBaseTriangles(floors: number, rarities: readonly number[]): number {

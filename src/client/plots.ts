@@ -1,4 +1,4 @@
-import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, poolTier } from './toy'
+import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, toySleep, clearSleep, spawnRays, toyFloat, itemFile, shelfFile, poolTier } from './toy'
 import { buildSuperFx, foldTower } from './super-base'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
@@ -7,7 +7,7 @@ import { replay } from './sfx'
 import {
   Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
-import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIncome, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
+import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIncome, incomeAt, isAsleep, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
 import { emettreGain } from './gains'
 import { syncPotSlots, potCoinHeight, potCoinLanded, potCoinCount } from './pot-coins'
@@ -1630,7 +1630,7 @@ function destroyView(v: View): void {
   }
   engine.removeEntity(v.racine)
   // The crown of rays hangs from the base root, keyed by the toy: cleared before the toy goes.
-  for (const o of v.items) { clearRays(o); demolir(o) }
+  for (const o of v.items) { clearRays(o); clearSleep(o); demolir(o) }
 }
 
 /**
@@ -1988,7 +1988,8 @@ function setupPrixSocles(): void {
       if (ts !== null) {
         // Le nom PUIS le taux, parce que le nom porte le trait (`+2`) qui n'a aucun signe
         // visuel et qui vaut a lui seul plus qu'une marche de rarete.
-        ts.text = `${nomDuCode(code)}\n+${formatIncome(itemIncome(code, INCOME_UI))}/s`
+        const sb = proche!.p.superBase === true
+        ts.text = `${nomDuCode(code)}\n${isAsleep(code, sb) ? 'ASLEEP · ' : ''}+${formatIncome(incomeAt(code, INCOME_UI, sb))}/s`
         // La teinte de l'objet sur son propre prix: c'est ce qui met la couleur et le montant
         // cote a cote, donc ce qui APPREND au joueur que la couleur ne dit pas le rendement.
         ts.textColor = Color4.fromHexString(lisible(itemColor(rarityOf(code), mutationDe(code))) + 'ff')
@@ -2347,7 +2348,7 @@ export function setupPlots(): void {
         const tg = structurel ? TextShape.getMutableOrNull(v.gain) : null
         if (tg !== null) {
           let perSecond = 0
-          for (const code of p.items) if (code !== VIDE) perSecond += itemIncome(code, PRODUCTION_PER_RARITY)
+          for (const code of p.items) if (code !== VIDE) perSecond += incomeAt(code, PRODUCTION_PER_RARITY, p.superBase === true)
           tg.text = perSecond > 0 ? `+${formatIncome(perSecond)}/s` : ''
         }
       }
@@ -2522,7 +2523,7 @@ export function setupPlots(): void {
         const code = p.items[k]
         const label = code === undefined || code === VIDE
           ? verb
-          : `${verb} ${nomDuCode(code)} · ${formatIncome(itemIncome(code, INCOME_UI))}/s`
+          : `${verb} ${nomDuCode(code)} · ${formatIncome(incomeAt(code, INCOME_UI, p.superBase === true))}/s${isAsleep(code, p.superBase === true) ? ' · asleep' : ''}`
         PointerEvents.createOrReplace(v.items[k], {
           pointerEvents: [
             { eventType: PointerEventType.PET_DOWN, eventInfo: { showFeedback: false, button: InputAction.IA_POINTER, hoverText: label } }
@@ -2563,11 +2564,14 @@ export function setupPlots(): void {
           clearPedestal(ent)
           clearLight(ent)
           clearRays(ent)
+          clearSleep(ent)
           continue
         }
 
-        // 2b. Occupied: every fact written, from the code alone.
+        // 2b. Occupied: every fact written, from the code and from the base that holds it.
         const code = p.items[k]
+        // An Eclipse outside a super base sleeps: its own put-out file, no light, no crown, nothing moves.
+        const asleep = isAsleep(code, p.superBase === true)
         const r = rarity(rarityOf(code))
         const m = mutation(mutationDe(code))
         // A trait is worth five times the base: it shows as light and a little size, not a new shape.
@@ -2594,8 +2598,9 @@ export function setupPlots(): void {
           // base lointaine garde pour dire qu'il y a du rare dedans: ses pieces, leur taille,
           // leur couleur et leur flottement.
           clearRays(ent)
-          remonter(ent, itemFile(code))
-          toyFloat(ent, rarityOf(code) >= FLOAT_MIN_RARITY ? FLOAT_AMPLITUDE / size : null)
+          clearSleep(ent)
+          remonter(ent, shelfFile(code, p.superBase === true))
+          toyFloat(ent, !asleep && rarityOf(code) >= FLOAT_MIN_RARITY ? FLOAT_AMPLITUDE / size : null)
           // No spin at a distance: every tweened piece writes its Transform back into the scene
           // each frame, and a hundred of them cost the scene tick more than every base combined.
           continue
@@ -2617,15 +2622,16 @@ export function setupPlots(): void {
         // Glow comes from RARITY, not from the mutation: a Common Candy is matte pink, a Rare
         // Candy glows (tester, 28 Aug). The mutation only sets the COLOUR of the glow when
         // there is one. Below the rarity threshold, no pad glow whatever the mutation.
-        const padHex = r.glow >= LIGHT_MIN_GLOW ? (m.mult > 1 ? m.color : hex) : null
+        const padHex = !asleep && r.glow >= LIGHT_MIN_GLOW ? (m.mult > 1 ? m.color : hex) : null
         toyPedestal(ent, size, padHex, r.glow + 0.8 * traits, valueStep(code, PRODUCTION_PER_RARITY))
         // Epic and up wear a crown of rays; a mutation lends it its colour.
         toyRays(ent, v.racine, Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + lift + size + 0.35, d.dz),
-          rarityOf(code) >= RAYS_MIN_RARITY ? (m.mult > 1 ? m.color : hex) : null)
+          !asleep && rarityOf(code) >= RAYS_MIN_RARITY ? (m.mult > 1 ? m.color : hex) : null)
+        toySleep(ent, v.racine, asleep ? Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + lift + size + 0.45, d.dz) : null)
         // Rare and above, or anything mutated, lights the slab it stands on in its own colour.
         // Rarity drives the light; a trait is earned so it adds; a mutation does not (it is colour).
         const eclat = r.glow + 0.8 * traits
-        toyLight(ent, eclat >= LIGHT_MIN_GLOW ? hex : null, eclat)
+        toyLight(ent, !asleep && eclat >= LIGHT_MIN_GLOW ? hex : null, eclat)
         /*
           One shared model per rarity, and the artist decides the silhouette.
 
@@ -2634,12 +2640,12 @@ export function setupPlots(): void {
           metre lands at the right size on every pedestal. Seven files for seven rarities is
           the whole item budget; sixty bases share them and the engine keeps one copy each.
         */
-        remonter(ent, itemFile(code))
-        // The Secret floats; in the parent's units, since the parent is scaled by `size`.
-        toyFloat(ent, rarityOf(code) >= FLOAT_MIN_RARITY ? FLOAT_AMPLITUDE / size : null)
+        remonter(ent, shelfFile(code, p.superBase === true))
+        // The Secret and the Eclipse float; in the parent's units, since the parent is scaled by `size`.
+        toyFloat(ent, !asleep && rarityOf(code) >= FLOAT_MIN_RARITY ? FLOAT_AMPLITUDE / size : null)
 
         // 3. Tweens back on, last, for the pieces that turn.
-        if (r.tours > 0 || m.mult > 1) {
+        if (!asleep && (r.tours > 0 || m.mult > 1)) {
           // The same angular speed as before, now over a whole turn instead of a half.
           spinLoop(ent, Math.round(720000 / Math.max(1, r.tours + (m.mult > 1 ? 30 : 0))))
         }

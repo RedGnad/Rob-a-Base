@@ -8,7 +8,7 @@ drawn from `item-<rarity>-<mutation>.glb` costs nothing on that budget however m
 The recipes mirror `src/client/toy.ts` (`plastic`, `metalMaterial`) and the tables in
 `src/shared/loot-table.ts`, so a baked piece looks like the tinted one did.
 
-Usage: python3 tools/model/build-item-variants.py   (reads assets/toy/item-<r>.glb, r in 0..5)
+Usage: python3 tools/model/build-item-variants.py   (reads assets/toy/item-<r>.glb, r in 0..7)
 """
 import math
 import json, struct, os, sys, io, random
@@ -18,8 +18,11 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOY = os.path.join(HERE, '..', '..', 'assets', 'toy')
 
-# src/shared/loot-table.ts RARITIES (id, colour, glow), Secret (6) stays a primitive silhouette.
-RARITIES = [('#78818e', 0.00), ('#4ec04e', 0.35), ('#3d8ef0', 0.80), ('#a855f7', 1.30), ('#f5a524', 2.00), ('#ff4d6d', 2.80), ('#ffffff', 4.00)]
+# src/shared/loot-table.ts RARITIES (id, colour, glow): keep both in step.
+RARITIES = [('#78818e', 0.00), ('#4ec04e', 0.35), ('#3d8ef0', 0.80), ('#a855f7', 1.30), ('#f5a524', 2.00), ('#ff4d6d', 2.80), ('#ffffff', 4.00), ('#ffd700', 4.50)]
+# A plain Eclipse is the one piece of two matters: its corona (material 0) burns gold, its ball
+# (material 1) is black glass. As (base colour, metallic, roughness, emissive).
+ECLIPSE_PLAIN = [((1.0, 0.78, 0.20), 0.5, 0.30, (0.60, 0.42, 0.08)), ((0.012, 0.010, 0.018), 0.3, 0.14, None)]
 # src/shared/loot-table.ts MUTATIONS (id 0 = plain: the rarity's own colour).
 # Mirrors src/shared/loot-table.ts MUTATIONS: keep both in step.
 MUTATIONS = ['', '#ffd700', '#b9f2ff', '#6e0b14', '#ff9ecd', '#ff5722', '#5b2c8d', '#b6b6be', '#7fff00', '#3b0a45', '#ffe9a8', '#ff00ff', '#00e5ff', '#86ffd0']
@@ -526,7 +529,7 @@ FANCY = {
     9: {'albedo_tex': cursed_albedo, 'emissive_tex': cursed_veins, 'emissive': (0.35, 0.35, 0.35), 'base': (1, 1, 1), 'metallic': 0.1, 'roughness': 0.5},  # deep violet with faint veins
     6: {'albedo_tex': galaxy_albedo, 'emissive_tex': galaxy_stars, 'emissive': (0.9, 0.8, 1.0), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.5},
     7: {'albedo_tex': yinyang_albedo, 'emissive_tex': yinyang_light, 'emissive': (0.22, 0.22, 0.22), 'base': (1, 1, 1), 'metallic': 0.1, 'roughness': 0.35},  # the light half faintly lit
-    1: {'albedo_tex': gold_albedo, 'albedo_tex_6': gold_martele, 'base': (1, 1, 1), 'metallic': 0.9, 'roughness': 0.25},  # poured, hammered on the Secret
+    1: {'albedo_tex': gold_albedo, 'albedo_tex_6': gold_martele, 'albedo_tex_7': gold_martele, 'base': (1, 1, 1), 'metallic': 0.9, 'roughness': 0.25},  # poured, hammered on the Secret
     2: {'albedo_tex': diamond_albedo, 'base': (1, 1, 1), 'metallic': 0.35, 'roughness': 0.08},        # faceted
     3: {'albedo_tex': blood_albedo, 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.35},           # dried, with runs
     4: {'albedo_tex': candy_albedo, 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.4},            # striped
@@ -585,6 +588,13 @@ def bake(js, rarity, mutation, bin_chunk, pm):
     # The baked texture was dark and hid the colour; the colour IS the material now.
     for k in ('textures', 'images', 'samplers', 'extensionsUsed'):
         out.pop(k, None)
+    if rarity == 7 and mutation == 0:
+        assert len(out['materials']) == len(ECLIPSE_PLAIN), 'corona and ball expected'
+        out['materials'] = [dict({'name': f'piece-7-0-{k}', 'doubleSided': False,
+                                  'pbrMetallicRoughness': {'baseColorFactor': [*b, 1.0], 'metallicFactor': m, 'roughnessFactor': r}},
+                                 **({'emissiveFactor': list(e)} if e else {}))
+                            for k, (b, m, r, e) in enumerate(ECLIPSE_PLAIN)]
+        return out, bin_chunk
     mats = []
     for m in out.get('materials', [{}]):
         nm = {'name': f'piece-{rarity}-{mutation}', 'doubleSided': bool(m.get('doubleSided', True)),

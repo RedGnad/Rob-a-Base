@@ -14,6 +14,7 @@ export function rollCrate(crateId: number, minRarity = 0): number {
   // Index by TIER, never by crate id: a themed crate keeps its tier's rarity odds, and
   // its id sits past the end of this table.
   const tier = crate(crateId).tier
+  if (tier >= ECLIPSE_BOX_TIER) return ECLIPSE_RARITY
   const weights = CRATE_WEIGHTS[Math.max(0, Math.min(tier, CRATE_WEIGHTS.length - 1))]
     .map((w, i) => (i < minRarity ? 0 : w))
   const total = weights.reduce((a, b) => a + b, 0)
@@ -32,7 +33,10 @@ export function rollCrate(crateId: number, minRarity = 0): number {
  * Order matches CRATES: Basic, Good, Rare, Epic, Gold, Lava, Cursed.
  */
 // The two top crates: one Legendary every ~200 spawns (a quarter hour), one Mythic every ~800 (an hour).
-const POIDS_APPARITION = [50, 24, 10, 3, 8, 4, 1, 0.5, 0.12, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.06]  // ... Galaxy to Phantom, rarer as the multiplier climbs
+// The Eclipse Box closes the list: a quarter of the Mythic's weight, one every four to five hours of belt.
+const MYTHIC_WEIGHT = 0.12
+const POIDS_APPARITION = [50, 24, 10, 3, 8, 4, 1, 0.5, MYTHIC_WEIGHT, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.06,  // ... Galaxy to Phantom, rarer as the multiplier climbs
+  MYTHIC_WEIGHT * ECLIPSE_BELT_RATIO]
 
 /**
  * Which crates are worth interrupting the screen for, read off the table above.
@@ -76,7 +80,7 @@ export function rollCrateTier(): number {
   return 0
 }
 
-import { crate, MUTATIONS, CRATE_WEIGHTS } from '../shared/loot-table'
+import { crate, MUTATIONS, CRATE_WEIGHTS, ECLIPSE_BOX_TIER, ECLIPSE_RARITY, ECLIPSE_BELT_RATIO } from '../shared/loot-table'
 import { poidsDesMutations } from '../shared/schemas'
 
 /**

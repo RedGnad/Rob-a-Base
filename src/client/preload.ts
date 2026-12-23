@@ -1,5 +1,5 @@
 import { engine, AssetLoad } from '@dcl/sdk/ecs'
-import { CRATES } from '../shared/loot-table'
+import { CRATES, ECLIPSE_BOX_TIER } from '../shared/loot-table'
 import { EVENT_THEMES } from '../shared/schemas'
 import { FESTIVE } from '../shared/festive'
 
@@ -38,7 +38,8 @@ import { FESTIVE } from '../shared/festive'
 const FIRST_MINUTE: string[] = [
   'assets/Models/storey-ground.glb', 'assets/Models/storey-upper.glb', 'assets/Models/glass.glb',
   'assets/Models/accent-0.glb', 'assets/Models/climb-0.glb',
-  ...CRATES.map((_, i) => `assets/toy/crate-${i}.glb`),
+  // Not the Eclipse Box: one rides the belt every few hours, it can load when it comes.
+  ...CRATES.filter((c) => c.tier < ECLIPSE_BOX_TIER).map((c) => `assets/toy/crate-${c.id}.glb`),
   ...[0, 1, 2, 3, 4, 5].map((r) => `assets/toy/item-${r}.glb`),
   // The muzzle flash sprite: the first shot must not draw a blank quad while it loads.
   'assets/ui/flash.png',

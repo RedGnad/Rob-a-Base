@@ -3,19 +3,19 @@ import { engine, Transform, PlayerIdentityData, timers } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import {
-  Belt, beltPosition, BELT_DURATION_S, BELT_INTERVAL_S, BUY_RANGE, FALL_END, OPEN_RANGE, LUCK_MULT, RUSH_TRAIT_CHANCE
+  Belt, ECLIPSE_BOX_REFUSAL, beltPosition, BELT_DURATION_S, BELT_INTERVAL_S, BUY_RANGE, FALL_END, OPEN_RANGE, LUCK_MULT, RUSH_TRAIT_CHANCE
 } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { log } from './log'
 import { rollCrateTier, rollCrate, rollMutation, meriteAnnonce, eventTheme } from './loot'
 import { tempoDuTapis } from './events'
-import { displayName, pay, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox } from './plots'
+import { displayName, pay, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, isSuperBase, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox } from './plots'
 import { beltPriceFor } from '../shared/tutorial'
 import { remettreEnMain, carriesFor } from './carry'
 import { stepDone, pushTutorial } from './onboarding'
 import { bankToCover, shortOf } from './collect'
 import { startConvoy } from './convoy'
-import { CRATES, encoder, itemName } from '../shared/loot-table'
+import { CRATES, encoder, itemName, ECLIPSE_BOX } from '../shared/loot-table'
 import { handDelayMs } from '../shared/reveal'
 
 type Article = {
@@ -141,6 +141,11 @@ export function startBelt(): void {
       return
     }
 
+    // Everybody sees the Eclipse Box go by; a super base owner alone may buy it (founder, 23 Dec 2026).
+    if (art.crateTier === ECLIPSE_BOX && !isSuperBase(a)) {
+      void room.send('actionRejected', { action: 'purchase', reason: ECLIPSE_BOX_REFUSAL, antiCheat: false }, { to: [a] })
+      return
+    }
     if (cratesOf(a).length >= MAX_CRATES) {
       void room.send('actionRejected', { action: 'purchase', reason: `your box stock is full (${MAX_CRATES}), open some first`, antiCheat: false }, { to: [a] })
       return

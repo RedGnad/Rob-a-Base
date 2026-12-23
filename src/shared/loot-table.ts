@@ -1,4 +1,4 @@
-import { CRATE_PRICE, PRODUCTION_PER_RARITY, RESELL_SECONDS } from './economy'
+import { CRATE_PRICE, PRODUCTION_PER_RARITY, RESELL_SECONDS, ECLIPSE_BOX_PAYBACK_S } from './economy'
 /*
   Sizes measured against the distance a judge looks from, not chosen to look nice up close.
 
@@ -30,8 +30,19 @@ export const RARITIES = [
     two ends now sit at half and full luminance, and Secret keeps the blazing white its
     glow of 4 and its own light were always painting.
   */
-  { id: 6, name: 'Secret',    color: '#ffffff', size: 2.20, glow: 4.00, tours: 120 }
+  { id: 6, name: 'Secret',    color: '#ffffff', size: 2.20, glow: 4.00, tours: 120 },
+  /*
+    The rung above Secret, a black sun (founder, 23 Dec 2026: « je valide » on the name and the
+    look). The ladder climbs from slate to the Secret's white; past white comes its reverse, a
+    black ball in a corona of gold, and gold is the colour its light, its pad and its name take.
+    It comes from its own box only, earns 6.6 times a Secret, and is awake in a super base alone
+    (`isAsleep`). The Secret's size: what tells the two apart is the outline, not the height.
+  */
+  { id: 7, name: 'Eclipse',   color: '#ffd700', size: 2.20, glow: 4.50, tours: 150 }
 ] as const
+export const ECLIPSE_RARITY = 7
+/** What an Eclipse falls back to while it sleeps. */
+const ECLIPSE_SLEEPS_AS = 6
 
 export function rarity(id: number) {
   return RARITIES[id] ?? RARITIES[0]
@@ -106,6 +117,9 @@ export function itemName(rarityId: number, mut: number): string {
  * tier names reusing rarity words is deliberate and is what the genre does: a Rare Crate
  * lands on Rare 55% of the time, so the name is a fair description of the odds.
  */
+/** A crate of this tier or above rolls no rarity: it holds the Eclipse. */
+export const ECLIPSE_BOX_TIER = 6
+const ECLIPSE_BOX_PRICE = Math.round(yieldOf({ tier: ECLIPSE_BOX_TIER, theme: -1, weight: 0 }) * ECLIPSE_BOX_PAYBACK_S)
 export const CRATES = [
   { id: 0, name: 'Basic Box',  tier: 0, theme: -1, weight: 0,   price: CRATE_PRICE[0],                     color: '#9aa3ad', size: 0.83 },
   { id: 1, name: 'Good Box',   tier: 1, theme: -1, weight: 0,   price: CRATE_PRICE[1],                     color: '#4ec04e', size: 0.93 },
@@ -136,8 +150,17 @@ export const CRATES = [
   { id: 12, name: 'Divine Box',       tier: 3, theme: 10, weight: 257, price: Math.round(CRATE_PRICE[3] * 3.76), color: '#ffe9a8', size: 1.30 },
   { id: 13, name: 'Rainbow Box',      tier: 3, theme: 11, weight: 360, price: Math.round(CRATE_PRICE[3] * 3.76), color: '#ff00ff', size: 1.31 },
   { id: 14, name: 'Cyber Box',        tier: 3, theme: 12, weight: 514, price: Math.round(CRATE_PRICE[3] * 4.09), color: '#00e5ff', size: 1.32 },
-  { id: 15, name: 'Phantom Box',      tier: 3, theme: 13, weight: 900, price: Math.round(CRATE_PRICE[3] * 4.42), color: '#86ffd0', size: 1.33 }
+  { id: 15, name: 'Phantom Box',      tier: 3, theme: 13, weight: 900, price: Math.round(CRATE_PRICE[3] * 4.42), color: '#86ffd0', size: 1.33 },
+  /*
+    The Eclipse's box (founder, 23 Dec 2026): everybody sees it go by, a super base owner alone
+    may buy it, and it holds an Eclipse every time. Priced by the rule of the tier crates, what
+    it yields times the Mythic Box's own ratio of price to yield (`ECLIPSE_BOX_PRICE`).
+  */
+  { id: 16, name: 'Eclipse Box',      tier: 6, theme: -1, weight: 0,   price: ECLIPSE_BOX_PRICE,                    color: '#ffd700', size: 1.46 }
 ] as const
+export const ECLIPSE_BOX = 16
+/** How often the Eclipse Box rides the belt, as a share of the Mythic Box's own frequency: the step the belt takes from Legendary to Mythic (0.5 to 0.12). */
+export const ECLIPSE_BELT_RATIO = 0.25
 /*
   `size` is the crate's edge in metres, and it grew by half on 27 Aug: a 0.55 m cube on the
   belt was thirty-nine pixels from the plaza edge, the same size problem the items had, and
@@ -169,6 +192,17 @@ export function encoder(rarity: number, mut: number, traits = 0): number {
   return traits * 1000 + rarity * 100 + mut
 }
 export function rarityOf(code: number): number { return Math.floor(code / 100) % 10 }
+/**
+ * An Eclipse is awake in a super base and nowhere else (founder, 23 Dec 2026). Asleep it earns
+ * what the Secret of its mutation earns, and shows put out: the same piece, waiting.
+ */
+export function isAsleep(code: number, superBase: boolean): boolean {
+  return code >= 0 && !superBase && rarityOf(code) === ECLIPSE_RARITY
+}
+/** The code a piece earns as, in a base that is a super base or is not. */
+export function earningCode(code: number, superBase: boolean): number {
+  return isAsleep(code, superBase) ? encoder(ECLIPSE_SLEEPS_AS, mutationDe(code), traitsDe(code)) : code
+}
 export function mutationDe(code: number): number { return code % 100 }
 export function traitsDe(code: number): number { return code < 0 ? 0 : Math.floor(code / 1000) }
 
@@ -246,6 +280,8 @@ export function itemOdds(code: number): number {
     const total = row.reduce((a, b) => a + b, 0)
     pr += (row[Math.min(rarityOf(code), row.length - 1)] ?? 0) / total / CRATE_WEIGHTS.length
   }
+  // No tier crate holds an Eclipse: its rung is the Secret's, times how much rarer its box is on the belt.
+  if (rarityOf(code) >= ECLIPSE_RARITY) pr *= ECLIPSE_BELT_RATIO
   const totalMut = MUTATIONS.reduce((a, m) => a + m.poids, 0)
   const pm = (MUTATIONS[mutationDe(code)]?.poids ?? 0) / totalMut
   const p = pr * pm
@@ -255,6 +291,10 @@ export function itemOdds(code: number): number {
 export function itemIncome(code: number, incomeTable: readonly number[]): number {
   const base = incomeTable[rarityOf(code)] ?? 1
   return base * mutation(mutationDe(code)).mult + base * TRAIT_BONUS * traitsDe(code)
+}
+/** What a piece earns standing in a base: `itemIncome`, with a sleeping Eclipse counted as it earns. */
+export function incomeAt(code: number, incomeTable: readonly number[], superBase: boolean): number {
+  return itemIncome(earningCode(code, superBase), incomeTable)
 }
 /*
   How many gold steps a piece stands on: one per tenfold of what it earns, from ten coins a second
@@ -328,11 +368,16 @@ export const CRATE_WEIGHTS = [
  * `rollCrate` and `rollMutation`, folded into an expectation.
  */
 export function rendementAttendu(crateId: number): number {
-  const c = crate(crateId)
-  const poids = CRATE_WEIGHTS[Math.max(0, Math.min(c.tier, CRATE_WEIGHTS.length - 1))]
-  const totalR = poids.reduce((a, b) => a + b, 0)
+  return yieldOf(crate(crateId))
+}
+function yieldOf(c: { tier: number; theme: number; weight: number }): number {
   let rarete = 0
-  for (let i = 0; i < poids.length; i++) rarete += (poids[i] / totalR) * PRODUCTION_PER_RARITY[i]
+  if (c.tier >= ECLIPSE_BOX_TIER) rarete = PRODUCTION_PER_RARITY[ECLIPSE_RARITY]
+  else {
+    const poids = CRATE_WEIGHTS[Math.max(0, Math.min(c.tier, CRATE_WEIGHTS.length - 1))]
+    const totalR = poids.reduce((a, b) => a + b, 0)
+    for (let i = 0; i < poids.length; i++) rarete += (poids[i] / totalR) * PRODUCTION_PER_RARITY[i]
+  }
   const pm = MUTATIONS.map((m) => (c.theme === m.id ? m.poids * c.weight : m.poids))
   const totalM = pm.reduce((a, b) => a + b, 0)
   let mult = 0
@@ -353,6 +398,8 @@ export function chanceDuTheme(crateId: number): number {
 export function crateSummary(crateId: number): string {
   const c = crate(crateId)
   const base = `~${formatIncome(rendementAttendu(crateId))}/s`
+  // The one box that says who may buy it: the yield is no use to somebody it is not for.
+  if (c.tier >= ECLIPSE_BOX_TIER) return `${base}  SUPER BASE ONLY`
   return c.theme < 0 ? base : `${base}  ${Math.round(chanceDuTheme(crateId) * 100)}% ${mutation(c.theme).name}`
 }
 

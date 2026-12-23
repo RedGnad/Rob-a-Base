@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The crates: one model, one mesh, one material each, and three pictures shared by all sixteen.
+The crates: one model, one mesh, one material each, and three pictures shared by the first sixteen.
 
 The client counts RENDERED objects, so a crate stays one mesh with one material whatever it wears:
 detail costs triangles and pixels, never draw calls. Every colour and every surface comes from one
@@ -17,6 +17,10 @@ the rarity first (rule of 5 Sep 2026, for readability) and each tier ADDS to the
   - Epic: a metal trim round the lid, and a stone on the latch.
   - Legendary: the treasure chest's rounded lid, with its bands, and handles.
   - Mythic: a gold crown of eight points round the lid and a stone on top.
+  - Eclipse (23 Dec 2026): the black sun of its piece on the front and on the back, a disc of black
+    glass in a gold ring with sixteen rays, laid over the belt. Black planks, gold metal, bronze
+    posts. The shared sheet's sixteen cells are taken and a sheet may not pass 1024 pixels, so this
+    crate cites three pictures of its own, one cell each (`crate-16-atlas.png` and its companions).
 A themed crate wears its own tier's ornaments, in its event's matter: the body and the lid take the
 tile of its mutation (founder, 5 Sep 2026: readability first), its metal is its event's (`METAL`).
 
@@ -74,11 +78,14 @@ CRATES = [
     dict(id=12, tier=3, theme=10, color='#ffe9a8'),
     dict(id=13, tier=3, theme=11, color='#ff00ff'),
     dict(id=14, tier=3, theme=12, color='#00e5ff'),
-    dict(id=15, tier=3, theme=13, color='#86ffd0')
+    dict(id=15, tier=3, theme=13, color='#86ffd0'),
+    # The box of the rung above Secret, bought by super base owners only.
+    dict(id=16, tier=6, theme=-1, color='#ffd700')
 ]
+SHARED = 16                  # the crates of the shared sheet; a later one carries its own pictures
 # How high each tier's crate reaches, in model units.
 # `src/client/toy.ts` (`crateTop`) mirrors these so the belt's labels ride above them.
-TOP = {0: 0.53, 1: 0.53, 2: 0.53, 3: 0.56, 4: 0.66, 5: 0.75}
+TOP = {0: 0.53, 1: 0.53, 2: 0.53, 3: 0.56, 4: 0.66, 5: 0.75, 6: 0.75}
 
 
 # ------------------------------------------------------------------ colours
@@ -103,6 +110,8 @@ def stand_off(colour, ground):
     return c
 
 def colours_of(c):
+    if c['tier'] >= 6:      # the Eclipse: black wood, gold metal, bronze posts, a stone of black glass
+        return dict(body=(30, 25, 40), lid=(42, 35, 56), strap=rgb('#e0b030'), latch=rgb(GOLD), iron=(120, 84, 30), gem=(14, 11, 20))
     theme = MUTATIONS.get(c['theme']) if c['theme'] >= 0 else None
     base = rgb(c['color'])
     strap = stand_off(rgb(theme), base) if theme else scale(base, 0.55)
@@ -225,7 +234,9 @@ def cell_of(c):
     colour.paste((14, 15, 20), (x1 - 16, y0 + EDGE, x1, y1))
     # A tenth of every colour fed back, as the other toys do: a crate keeps its colour in the shade.
     light = ImageChops.add(light, colour.point(lambda v: int(v * 0.10)))
-    if c['tier'] >= 3: light.paste(scale(col['gem'], 0.75), REGION['gem'])
+    if 3 <= c['tier'] < 6: light.paste(scale(col['gem'], 0.75), REGION['gem'])
+    if c['tier'] >= 6:                                              # the gold burns, the glass stays black
+        for name in ('latch', 'strap'): light.paste(scale(col[name], 0.45), REGION[name])
     if c['theme'] in (9, 12):                                       # cursed and cyber: the metal itself is the light
         light.paste(scale(col['latch'], 0.55), REGION['latch'])
     return colour, light, surface
@@ -239,14 +250,16 @@ def norm(v):
 
 class Crate:
     def __init__(self, ident):
-        self.cell = (ident % GRID * CELL, ident // GRID * CELL)
+        own = ident >= SHARED
+        self.cell = (0, 0) if own else (ident % GRID * CELL, ident // GRID * CELL)
+        self.sheet = CELL if own else CELL * GRID
         self.p, self.n, self.t, self.i = [], [], [], []
 
     def uv(self, region, a, b, inset=2.5):
         """`a` across and `b` down a region, both 0 to 1, kept off its border."""
         x0, y0, x1, y1 = REGION[region]
-        return ((self.cell[0] + x0 + inset + a * (x1 - x0 - 2 * inset)) / (CELL * GRID),
-                (self.cell[1] + y0 + inset + b * (y1 - y0 - 2 * inset)) / (CELL * GRID))
+        return ((self.cell[0] + x0 + inset + a * (x1 - x0 - 2 * inset)) / self.sheet,
+                (self.cell[1] + y0 + inset + b * (y1 - y0 - 2 * inset)) / self.sheet)
 
     def metal(self, region, a, b): return self.uv(region, a, b * (EDGE - 8) / 96)
     def edge(self, region): return self.uv(region, 0.4, 0.91)
@@ -334,6 +347,31 @@ class Crate:
             self.quad(q, norm(n), [self.metal('gem', 0.5, (k * 5 % 8) / 8)] * 4)
             t = [self.add(p, tuple(up), self.edge('gem')) for p in (place(0, 0, rise), q[3], q[2])]
             self.tri(*t)
+
+    def sun(self, at, side, disc=0.105, ring=0.128, long=0.20, short=0.165, proud=0.03):
+        """The black sun on a face looking along z: a low dome of black glass, a gold ring round it
+        and sixteen rays, each a ridge of two facets."""
+        cx, cy, z0 = at
+        def place(a, rad, h): return (cx + rad * math.cos(a), cy + rad * math.sin(a), z0 + side * h)
+        n = 16
+        centre = self.add(place(0, 0, proud * 1.5), (0, 0, side), self.metal('gem', 0.5, 0.2))
+        dome = [self.add(place(2 * math.pi * k / n, disc, proud * 0.55), norm((math.cos(2 * math.pi * k / n) * 0.7, math.sin(2 * math.pi * k / n) * 0.7, side)),
+                         self.metal('gem', 0.5, 0.8)) for k in range(n)]
+        for k in range(n): self.tri(centre, dome[k], dome[(k + 1) % n])
+        for k in range(n):
+            a, b = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+            self.quad([place(a, disc, proud), place(b, disc, proud), place(b, ring, proud), place(a, ring, proud)], (0, 0, side), [self.metal('latch', 0.5, 0.3)] * 4)
+            mid = (a + b) / 2
+            self.quad([place(a, ring, proud), place(b, ring, proud), place(b, ring, 0), place(a, ring, 0)],
+                      norm((math.cos(mid), math.sin(mid), side * 0.4)), [self.edge('latch')] * 4)
+        for k in range(n):
+            a = 2 * math.pi * k / n; half = math.pi / n * 0.62
+            tip = place(a, long if k % 2 == 0 else short, 0.004); ridge = place(a, ring - 0.004, proud * 0.9)
+            for sgn in (-1, 1):
+                foot = place(a + sgn * half, ring - 0.004, 0.004)
+                nor = norm((-math.sin(a) * sgn * 0.8, math.cos(a) * sgn * 0.8, side))
+                t = [self.add(ridge, nor, self.edge('latch')), self.add(foot, nor, self.metal('latch', 0.5, 0.6)), self.add(tip, nor, self.metal('latch', 0.5, 0.1))]
+                self.tri(*t)
 
     def body(self):
         """Four planks a side, cut apart by grooves, mitred at the corners."""
@@ -453,11 +491,14 @@ def build(c):
             m.block((px, 0.61, pz), (0.12, 0.18, 0.12), 'latch', 0.020)
         m.block((0, 0.672, 0), (0.24, 0.036, 0.24), 'latch', 0.012)
         m.gem((0, 0.69, 0), 1, 1, 0.10, 0.06)
+    if tier >= 6:
+        for side in (-1, 1): m.sun((0, -0.165, side * 0.519), side)
     return m
 
-def write(path, m, wrap=33071):
+def write(path, m, wrap=33071, pictures=None):
     """X is flipped here, and only here: glTF is right-handed, the engine left-handed.
-    `wrap` is the picture's behaviour past its borders: 33071 stops, 10497 repeats."""
+    `wrap` is the picture's behaviour past its borders: 33071 stops, 10497 repeats.
+    `pictures` names the three pictures of a crate that is not on the shared sheet."""
     pos = [(-x, y, z) for x, y, z in m.p]; nor = [(-x, y, z) for x, y, z in (norm(n) for n in m.n)]
     idx = [m.i[k + j] for k in range(0, len(m.i), 3) for j in (0, 2, 1)]
     parts = [b''.join(struct.pack('<3f', *v) for v in pos), b''.join(struct.pack('<3f', *v) for v in nor),
@@ -475,7 +516,7 @@ def write(path, m, wrap=33071):
                        'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 1}, 'metallicFactor': 1, 'roughnessFactor': 1}}],
         'textures': [{'source': k, 'sampler': 0} for k in range(3)],
         'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': wrap, 'wrapT': wrap}],
-        'images': [{'uri': name} for name in PICTURES],
+        'images': [{'uri': name} for name in (pictures or PICTURES)],
         'accessors': [
             {'bufferView': 0, 'componentType': 5126, 'count': len(pos), 'type': 'VEC3', 'min': [min(v[k] for v in pos) for k in range(3)], 'max': [max(v[k] for v in pos) for k in range(3)]},
             {'bufferView': 1, 'componentType': 5126, 'count': len(pos), 'type': 'VEC3'},
@@ -491,20 +532,27 @@ def write(path, m, wrap=33071):
     return 28 + len(j) + len(blob)
 
 PICTURES = ('crate-atlas.png', 'crate-shine.png', 'crate-glow.png')
+def own_pictures(ident): return tuple(name.replace('crate-', f'crate-{ident}-') for name in PICTURES)
+
+def save(out, names, atlas, shine, glow):
+    # The light and the polish need less detail than the colour: a half and a quarter of its side.
+    side = atlas.width
+    for name, im in zip(names, (atlas, shine.resize((side // 4, side // 4), Image.BOX), glow.resize((side // 2, side // 2), Image.BOX))):
+        im.save(os.path.join(out, name), optimize=True)
+        print(f'{name}  {im.width}x{im.height}  {os.path.getsize(os.path.join(out, name)) / 1024:.0f} KB')
 
 def main(out=OUT):
     side = CELL * GRID
     atlas, glow, shine = (Image.new('RGB', (side, side)) for _ in range(3))
     for c in CRATES:
+        colour, light, surface = cell_of(c)
+        if c['id'] >= SHARED: save(out, own_pictures(c['id']), colour, surface, light); continue
         at = (c['id'] % GRID * CELL, c['id'] // GRID * CELL)
-        for sheet, picture in zip((atlas, glow, shine), cell_of(c)): sheet.paste(picture, at)
-    # The light and the polish need less detail than the colour: a half and a quarter of its side.
-    for name, im in zip(PICTURES, (atlas, shine.resize((side // 4, side // 4), Image.BOX), glow.resize((side // 2, side // 2), Image.BOX))):
-        im.save(os.path.join(out, name), optimize=True)
-        print(f'{name}  {im.width}x{im.height}  {os.path.getsize(os.path.join(out, name)) / 1024:.0f} KB')
+        for sheet, picture in zip((atlas, glow, shine), (colour, light, surface)): sheet.paste(picture, at)
+    save(out, PICTURES, atlas, shine, glow)
     for c in CRATES:
         m = build(c)
-        size = write(os.path.join(out, f"crate-{c['id']}.glb"), m)
+        size = write(os.path.join(out, f"crate-{c['id']}.glb"), m, pictures=own_pictures(c['id']) if c['id'] >= SHARED else None)
         top = max(p[1] for p in m.p); wide = max(abs(p[0]) for p in m.p); deep = max(abs(p[2]) for p in m.p)
         # The table the client reads must say what was built, or the belt's labels sit in the crown.
         assert abs(top - TOP[c['tier']]) < 0.006, (c['id'], top, TOP[c['tier']])

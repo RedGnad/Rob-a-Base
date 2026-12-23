@@ -1,9 +1,9 @@
 import { contestedFor, contestedReason } from './contested'
 import { engine } from '@dcl/sdk/ecs'
 import { syncEntity } from '@dcl/sdk/network'
-import { Fusion, FUSION_NEEDS, FUSION_RANGE, FUSION_POS, VIDE, LUCK_MULT, poidsDesMutations } from '../shared/schemas'
+import { Fusion, FUSION_TOP, FUSION_NEEDS, FUSION_RANGE, FUSION_POS, VIDE, LUCK_MULT, poidsDesMutations } from '../shared/schemas'
 import { room } from '../shared/messages'
-import { encoder, rarityOf, mutationDe, rarity, itemName, itemIncome, expectedMutationMult, RARITIES } from '../shared/loot-table'
+import { encoder, rarityOf, mutationDe, rarity, itemName, itemIncome, expectedMutationMult } from '../shared/loot-table'
 import { PRODUCTION_PER_RARITY, fusionCost } from '../shared/economy'
 import { log } from './log'
 import { displayName, positionOf, fusionOf, setFusion, baseDe, removeItem, addItem, luckUntilOf, pay, coinsOf, multiplierOf, markFused } from './plots'
@@ -25,7 +25,8 @@ import { noter } from './records'
  *
  * Two rules from elsewhere in this game, kept here. What is not yours does not go in: a
  * stolen toy has to reach a base first, the same line the sell bin draws, or the fuser is a
- * way to launder a theft without the walk home. And the top rarity has nothing above it.
+ * way to launder a theft without the walk home. And the Secret is the fuser's top (`FUSION_TOP`):
+ * the Eclipse above it comes out of its box alone.
  */
 
 type Machine = ReturnType<typeof engine.addEntity>
@@ -107,7 +108,7 @@ export function startFuser(): void {
     const held = contestedFor(a, main.code, Date.now())
     if (held > 0) { refuser(a, contestedReason(held)); return }
     const r = rarityOf(main.code)
-    if (r >= RARITIES.length - 1) { refuser(a, `a ${rarity(r).name} is the top: nothing above it`); return }
+    if (r >= FUSION_TOP) { refuser(a, r > FUSION_TOP ? `the fuser cannot take a ${rarity(r).name}` : `a ${rarity(r).name} is the fuser's top: nothing above it here`); return }
     const hopper = fusionOf(a)
     if (hopper.length > 0 && rarityOf(hopper[0]) !== r) {
       const tenu = rarity(rarityOf(hopper[0])).name
@@ -147,7 +148,7 @@ export function startFuser(): void {
     if (!pres(a)) { refuser(a, 'walk up to the fuser'); return }
     if (carriedDetail(a) !== null) { refuser(a, 'hands full: feed the fuser by hand, or put it down first'); return }
     const r = Number.isInteger(d?.rarity) ? d.rarity : -1
-    if (r < 0 || r >= RARITIES.length - 1) { refuser(a, 'nothing above that'); return }
+    if (r < 0 || r >= FUSION_TOP) { refuser(a, 'nothing above that'); return }
     const b = baseDe(a)
     if (b === undefined) { refuser(a, 'place a base first'); return }
     const hopper = fusionOf(a)

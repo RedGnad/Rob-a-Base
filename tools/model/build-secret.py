@@ -105,24 +105,28 @@ def orient(path):
     open(path, 'wb').write(out)
     print(f'  {flipped} triangles turned to face outward')
 
-def animate(path, period=2.4, tilt_deg=30.0):
+def animate(path, period=2.4, tilt_deg=30.0, axis=None, names=('ring', 'planet')):
     """The planet gets its own node and a baked clip: a quick spin the other way about an axis
     tilted thirty degrees, while the piece's own spin (the client's tween on the parent, six
     seconds a turn) turns the ring about the vertical. The parent's spin adds to the planet's,
     so the planet only reads as turning the other way when its own spin is clearly faster:
     2.4 s a turn against 6, net about one turn in four seconds backwards, with the tilt's
-    wobble (owner, 5 Sep: "presque l'inverse de l'anneau, mais avec des composantes en biais")."""
+    wobble (owner, 5 Sep: "presque l'inverse de l'anneau, mais avec des composantes en biais").
+
+    `axis` replaces the tilted axis and `names` the two meshes' names (the still parent, then
+    the turning child): the Eclipse's corona turns about the ball with this same clip."""
     import json, struct, math
     b = open(path, 'rb').read()
     L = struct.unpack_from('<I', b, 12)[0]; js = json.loads(b[20:20 + L]); off = 20 + L
     L2 = struct.unpack_from('<I', b, off)[0]; chunk = bytearray(b[off + 8:off + 8 + L2])
     prims = js['meshes'][0]['primitives']
-    assert len(prims) == 2, 'planet and ring expected'
-    js['meshes'] = [{'name': 'ring', 'primitives': [prims[1]]}, {'name': 'planet', 'primitives': [prims[0]]}]
-    js['nodes'] = [{'name': 'plat', 'mesh': 0, 'children': [1]}, {'name': 'planet', 'mesh': 1}]
+    assert len(prims) == 2, 'two primitives expected: the turning one, then the still one'
+    js['meshes'] = [{'name': names[0], 'primitives': [prims[1]]}, {'name': names[1], 'primitives': [prims[0]]}]
+    js['nodes'] = [{'name': 'plat', 'mesh': 0, 'children': [1]}, {'name': names[1], 'mesh': 1}]
     n = 7
     times = [period * k / (n - 1) for k in range(n)]
-    t = math.radians(tilt_deg); axis = (math.sin(t), math.cos(t), 0.0)
+    t = math.radians(tilt_deg)
+    if axis is None: axis = (math.sin(t), math.cos(t), 0.0)
     quats = []
     for k in range(n):
         # Positive here IS the other way round in the client: the writer mirrors X (right-handed
@@ -149,7 +153,7 @@ def animate(path, period=2.4, tilt_deg=30.0):
     with open(path, 'wb') as f:
         f.write(struct.pack('<III', 0x46546C67, 2, total)); f.write(struct.pack('<II', len(jb), 0x4E4F534A)); f.write(jb)
         f.write(struct.pack('<II', len(chunk), 0x004E4942)); f.write(bytes(chunk))
-    print('  planet node and spin clip written')
+    print(f'  {names[1]} node and spin clip written')
 
 def main():
     planet, halo = Mesh(), Mesh()

@@ -2,7 +2,7 @@ import { engine, Entity, executeTask } from '@dcl/sdk/ecs'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import { Records, RECORDS_TOP, JOURNAL_SHOWN, JOURNAL_KEPT, VIDE, baseIncomeMultiplier } from '../shared/schemas'
-import { itemIncome } from '../shared/loot-table'
+import { incomeAt } from '../shared/loot-table'
 import { INCOME_PER_RARITY } from './loot'
 import { toutesLesBases } from './plots'
 import { isOwner } from '../shared/owner'
@@ -43,7 +43,7 @@ function rafraichir(): void {
   const earners = bases
     .map((b) => {
       let parSeconde = 0
-      for (const code of b.items) if (code !== VIDE) parSeconde += itemIncome(code, INCOME_PER_RARITY)
+      for (const code of b.items) if (code !== VIDE) parSeconde += incomeAt(code, INCOME_PER_RARITY, b.superBase === true)
       return { id: b.address, name: b.name, value: parSeconde * baseIncomeMultiplier(b.rebirths, b.superBase === true) }
     })
     .filter((e) => e.value > 0)

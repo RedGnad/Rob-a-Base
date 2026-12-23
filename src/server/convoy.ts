@@ -3,14 +3,14 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import {
   Convoy, CONVOY_SPEED, CONVOY_MIN_S, CONVOY_OUTBID, CONVOY_RANGE,
-  convoyPosition, convoyLongueur
+  convoyPosition, convoyLongueur, ECLIPSE_BOX_REFUSAL
 } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
-  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests, presents
+  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests, presents, isSuperBase
 } from './plots'
-import { crate } from '../shared/loot-table'
+import { crate, ECLIPSE_BOX } from '../shared/loot-table'
 import { bankToCover } from './collect'
 import { stepDone } from './onboarding'
 
@@ -110,6 +110,8 @@ export function runConvoys(): void {
     if (e === undefined) { refus(a, 'it already arrived'); return }
     if (e.owner === a) { refus(a, 'it is already yours'); return }
     if (baseDe(a) === undefined) { refus(a, 'place your base first'); return }
+    // An outbid is a purchase: the Eclipse Box is a super base owner's, on the belt and on the road.
+    if (e.crateTier === ECLIPSE_BOX && !isSuperBase(a)) { refus(a, ECLIPSE_BOX_REFUSAL); return }
 
     const p = positionOf(a)
     if (p === null) { refus(a, 'position unknown'); return }

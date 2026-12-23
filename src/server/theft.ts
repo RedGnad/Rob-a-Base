@@ -3,7 +3,7 @@ import { engine, Transform, PlayerIdentityData, timers, executeTask } from '@dcl
 import { Vector3 } from '@dcl/sdk/math'
 import { Storage } from '@dcl/sdk/server'
 import {
-  STEAL_RANGE, STEAL_REACH, STEAL_HOLD_REACH, GIFT_RANGE, STEAL_BASE_MS, STEAL_PER_RARITY_MS, RECOVER_RANGE, LOCK_ON_ARRIVAL_MS, LOCK_FREE_MS, SENTRY_KEEP_OUT_MS,
+  STEAL_RANGE, STEAL_REACH, STEAL_HOLD_REACH, GIFT_RANGE, stealMs, RECOVER_RANGE, LOCK_ON_ARRIVAL_MS, LOCK_FREE_MS, SENTRY_KEEP_OUT_MS,
   LOCK_BONUS_MS, PENALTY_MS, RECOVER_WINDOW_MS, CARRY_GRIP, SENTRY_TIERS, SHOT_MIN_YIELD, prixParCharge, SLOTS_PER_FLOOR, VIDE, occupe,
   Prying
 } from '../shared/schemas'
@@ -30,7 +30,7 @@ import {
   nearbyBases, lockOf, setLock, noteLockUse, removeItem, addItem,
   displayName, storeAlert, takeAlerts, coinsOf, tenterRebirth, prestigeOf,
   placeBase, basePoints, forgiveAwayLoss, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, keepOut,
-  WORLD_RESET_MARK, tutorialStepOf, hasProfile
+  WORLD_RESET_MARK, tutorialStepOf, hasProfile, isSuperBase
 } from './plots'
 
 /*
@@ -645,7 +645,7 @@ export function startTheft(): void {
       // ON NE TRANSFERE RIEN ICI. On ouvre une tentative minutee: c'est pendant celle-ci
       // que la defense agit et que le voleur est vulnerable.
       const code = c.items[slot]
-      const duree = STEAL_BASE_MS + rarityOf(code) * STEAL_PER_RARITY_MS
+      const duree = stealMs(code, isSuperBase(thief))
       enCours.set(thief, { victim: c.address, slot, code, fin: maintenant + duree, total: duree, grip: CARRY_GRIP })
       syncPrying()
       markContested(c.address, code, maintenant + duree)

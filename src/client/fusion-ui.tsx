@@ -8,7 +8,7 @@ import { Btn, Defilant } from './ui-kit'
 import { PieceDisc } from './piece'
 import { toyImage } from './toy'
 import { active } from './layout'
-import { Plot, FUSION_NEEDS, VIDE, poidsDesMutations, LUCK_MULT, incomeMultiplier } from '../shared/schemas'
+import { Plot, FUSION_NEEDS, FUSION_TOP, VIDE, poidsDesMutations, LUCK_MULT, incomeMultiplier } from '../shared/schemas'
 import { RARITIES, MUTATIONS, rarityOf, mutationDe, traitsDe, itemIncome, nomDuCode, formatIncome, expectedMutationMult } from '../shared/loot-table'
 import { fusionCost } from '../shared/economy'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
@@ -144,7 +144,7 @@ export function fuserInvites(): boolean { return fuserOffer.from >= 0 && fuserOf
 export function refreshFuserOffer(): void {
   const m = mine()
   let best = -1
-  for (const r of RARITIES.slice(0, RARITIES.length - 1)) {
+  for (const r of RARITIES.slice(0, FUSION_TOP)) {
     const total = m.hopper.filter((c) => rarityOf(c) === r.id).length + m.shelf.filter((c) => rarityOf(c) === r.id).length
     if (total < FUSION_NEEDS || r.id <= best) continue
     if (theftView.coins < priceOf(m, r.id)) continue
@@ -157,7 +157,7 @@ export function refreshFuserOffer(): void {
 export const FusionPanel = () => {
   if (!fuserPanelView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
   const m = mine()
-  const fusable = RARITIES.slice(0, RARITIES.length - 1)
+  const fusable = RARITIES.slice(0, FUSION_TOP)
   /*
     The card is as tall as its rows, and never taller than the screen. Six rows of 84 with the
     title, the two rules and BACK come to 790, on a phone canvas of 720: the rows give way first,

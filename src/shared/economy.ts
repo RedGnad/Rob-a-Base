@@ -7,7 +7,7 @@
  * two tiers later. Prestige uses a cube root of lifetime earnings, so returns diminish
  * by construction.
  */
-export const PRODUCTION_PER_RARITY = [1, 7, 44, 287, 1897, 12523, 82654] as const
+export const PRODUCTION_PER_RARITY = [1, 7, 44, 287, 1897, 12523, 82654, 545531] as const
 /** Selling an item pays this many seconds of its own income. Both sides price from it. */
 export const RESELL_SECONDS = 30
 
@@ -37,6 +37,13 @@ export const RESELL_SECONDS = 30
  * The ladder stays where it belongs: second floor at 24 minutes, third at 1.3 hours.
  */
 export const CRATE_PRICE = [2018, 34848, 660529, 11785149, 179901757, 2196893933] as const
+/**
+ * The Eclipse Box's payback, by the same rule two steps past the Mythic's 61,440 s, four times a
+ * step (bench of 23 Dec 2026): what it yields a second, times this, is its price, 874 B with
+ * the tables of that day.
+ * The price is not what paces it, a super base earns that in minutes; its rarity on the belt is.
+ */
+export const ECLIPSE_BOX_PAYBACK_S = 983_040
 
 /*
   Payback QUADRUPLES a tier, from 27 Aug evening. It doubled, and a greedy player simulated

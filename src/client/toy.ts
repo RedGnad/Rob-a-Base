@@ -1,6 +1,7 @@
 import { isMobile } from '@dcl/sdk/platform'
-import { Animator, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
-import { crate, mutation, rarityOf, mutationDe, valueStep } from '../shared/loot-table'
+import { Animator, Billboard, BillboardMode, TextShape, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
+import { crate, mutation, rarityOf, mutationDe, valueStep, ECLIPSE_RARITY, isAsleep } from '../shared/loot-table'
+import { LISIBLE_3D } from './texte3d'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { FESTIVE } from '../shared/festive'
 import { FLOOR_HEIGHT } from '../shared/schemas'
@@ -258,6 +259,8 @@ const enAttente = new Set<Entity>()
   the unit height, an offset that puts the base on the stand-in's floor at -0.5. A file
   not listed mounts at identity, which is the contract's default.
 */
+/** An Eclipse outside a super base: one file whatever the mutation (tools/model/build-eclipse.py). */
+const ECLIPSE_ASLEEP_FILE = 'item-7-asleep.glb'
 export const FIT: Record<string, { scale: number; dy: number; rotX: number; clip?: string }> = {
   'item-0.glb': { scale: 5.545, dy: -0.49, rotX: 0 },  // pion: 0.09 x 0.17 x 0.09 m (noeud applique)
   // Order follows CHESS POINTS, because players know them: pawn 1, knight 3, bishop 3+,
@@ -269,7 +272,9 @@ export const FIT: Record<string, { scale: number; dy: number; rotX: number; clip
   'item-3.glb': { scale: 5.814, dy: -0.49, rotX: 0 },  // tour: 0.09 x 0.17 x 0.09 m (noeud applique)
   'item-4.glb': { scale: 4.127, dy: -0.49, rotX: 0 },  // dame: 0.10 x 0.23 x 0.10 m (noeud applique)
   'item-5.glb': { scale: 4.002, dy: -0.49, rotX: 0 },  // roi: 0.09 x 0.24 x 0.08 m (noeud applique)
-  'item-6.glb': { scale: 1, dy: 0, rotX: 0, clip: 'spin' }  // Secret: planet and ring at authored size, the planet spins on its own tilted axis
+  'item-6.glb': { scale: 1, dy: 0, rotX: 0, clip: 'spin' },  // Secret: planet and ring at authored size, the planet spins on its own tilted axis
+  'item-7.glb': { scale: 1, dy: 0, rotX: 0, clip: 'spin' },  // Eclipse: the corona turns about the ball like a wheel (tools/model/build-eclipse.py)
+  [ECLIPSE_ASLEEP_FILE]: { scale: 1, dy: 0, rotX: 0 }        // asleep: rays drawn in, set down on its pad, nothing turns
 }
 
 /*
@@ -280,7 +285,7 @@ export const FIT: Record<string, { scale: number; dy: number; rotX: number; clip
   of one file share theirs: a baked piece costs nothing there however many stand on the field.
   The stand-in silhouette and the hand marker keep the tinted path (few, and the hand is a ghost).
 */
-const CUIT = /^item-\d+-\d+\.glb$/
+const CUIT = /^item-\d+-(\d+|asleep)\.glb$/
 const cuits = new Set<Entity>()
 /**
  * The picture file for a piece: rarity alone, or rarity and mutation once it is yours.
@@ -299,7 +304,11 @@ export function toyImage(rarity: number, mut: number | undefined, revealed: bool
 
 export function itemFile(code: number): string {
   const r = rarityOf(code)
-  return `item-${Math.min(6, r)}-${mutationDe(code)}.glb`
+  return `item-${Math.min(ECLIPSE_RARITY, r)}-${mutationDe(code)}.glb`
+}
+/** The file of a piece standing in a base: its own, or the one sleeping Eclipse whatever its mutation. */
+export function shelfFile(code: number, superBase: boolean): string {
+  return isAsleep(code, superBase) ? ECLIPSE_ASLEEP_FILE : itemFile(code)
 }
 /** The fit is the rarity model's, whatever tint the file carries. */
 function fitKey(fichier: string): string {
@@ -564,7 +573,7 @@ export function rarityShape(parent: Entity, rarete: number, materiau: PBMaterial
     Secret's actual body.
   */
   // Six included since 5 Sep: the Secret is a model now (tools/model/build-secret.py), baked like the rest.
-  if (rarete <= 6) { formes.delete(parent); if (MeshRenderer.has(parent)) MeshRenderer.deleteFrom(parent); return }
+  if (rarete <= ECLIPSE_RARITY) { formes.delete(parent); if (MeshRenderer.has(parent)) MeshRenderer.deleteFrom(parent); return }
   const parts = silhouette(parent, rarete)
   for (const e of parts) Material.setPbrMaterial(e, materiau)
   formes.set(parent, { parts, rarete })
@@ -722,6 +731,37 @@ export function toyRays(key: Entity, base: Entity, position: Vector3, hex: strin
 }
 
 export function clearRays(key: Entity): void { toyRays(key, key, Vector3.Zero(), null) }
+
+/*
+  The "Zzz" over a sleeping Eclipse (founder, 23 Dec 2026: put out with nothing said, it "would
+  look like a texture bug"). Keyed by the toy and parented to the BASE like the crown, so the
+  piece's own scale and tweens leave it alone; the text rides a child that bobs, the holder keeps
+  the place. Near only, and an Eclipse asleep is a stolen one: there are never many.
+*/
+const sleepers = new Map<Entity, Entity>()
+const SLEEP_BOB_MS = 1600
+export function toySleep(key: Entity, base: Entity, position: Vector3 | null): void {
+  const cur = sleepers.get(key)
+  if (position === null) {
+    if (cur !== undefined) { engine.removeEntityWithChildren(cur); sleepers.delete(key) }
+    return
+  }
+  if (cur !== undefined) {
+    const t = Transform.getMutableOrNull(cur)
+    if (t !== null) t.position = position
+    return
+  }
+  const holder = engine.addEntity()
+  Transform.create(holder, { parent: base, position })
+  const text = engine.addEntity()
+  Transform.create(text, { parent: holder, scale: Vector3.create(0.6, 0.6, 0.6) })
+  Billboard.create(text, { billboardMode: BillboardMode.BM_Y })
+  TextShape.create(text, { text: 'z Z Z', fontSize: 4, textColor: Color4.White(), ...LISIBLE_3D })
+  Tween.setMove(text, Vector3.Zero(), Vector3.create(0, 0.3, 0), SLEEP_BOB_MS, EasingFunction.EF_EASESINE)
+  TweenSequence.create(text, { sequence: [], loop: TweenLoop.TL_YOYO })
+  sleepers.set(key, holder)
+}
+export function clearSleep(key: Entity): void { toySleep(key, key, null) }
 
 /*
   A piece that floats: the Secret hangs a hand above its pad and breathes up and down.
@@ -974,17 +1014,17 @@ const caisses = new Map<Entity, Caisse>()
 */
 /**
  * How far a crate's model reaches above its centre, in its own units, by tier: the lid with its
- * planks or straps is 0.53, the Legendary's rounded lid 0.66 and the Mythic's crown 0.75. The
+ * planks or straps is 0.53, the Legendary's rounded lid 0.66, the Mythic's and the Eclipse's crown 0.75. The
  * same table as `TOP` in `tools/model/build-crates.py`, which checks it against every crate it builds.
  */
-const CRATE_TOP = [0.53, 0.53, 0.53, 0.56, 0.66, 0.75]
+const CRATE_TOP = [0.53, 0.53, 0.53, 0.56, 0.66, 0.75, 0.75]
 export function crateTop(crateId: number): number { return CRATE_TOP[crate(crateId).tier] ?? 0.52 }
 
 /** A ribbon round the crate, festive builds only: one shared file per lid (tools/model/build-festive.py). */
 function wrapCrate(racine: Entity, crateId: number): Entity {
   const e = engine.addEntity()
   Transform.create(e, { parent: racine })
-  const lid = [53, 53, 53, 56, 66, 75][crate(crateId).tier] ?? 53
+  const lid = [53, 53, 53, 56, 66, 75, 75][crate(crateId).tier] ?? 53
   GltfContainer.create(e, { src: `${TOY_DIR}ribbon-${lid}.glb`, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
   return e
 }
@@ -1018,7 +1058,7 @@ export function caisse(racine: Entity, crateId: number, chauffe = 0, avecHalo = 
   const chaud = Math.max(0, Math.min(8, Math.round(chauffe * 8)))
   if (k.chaud !== chaud) {
     k.chaud = chaud
-    heatCrate(racine, chaud / 8)
+    heatCrate(racine, crateId, chaud / 8)
   }
 
   /*
@@ -1040,11 +1080,14 @@ export function caisse(racine: Entity, crateId: number, chauffe = 0, avecHalo = 
   }
 }
 
-/** The picture every crate model cites (tools/model/build-crates.py). */
-const CRATE_ATLAS = `${TOY_DIR}crate-atlas.png`
+/** The picture a crate model cites (tools/model/build-crates.py): the shared sheet, or its own past the sheet's sixteen cells. */
+const CRATE_SHEET_CELLS = 16
+function crateAtlas(crateId: number): string {
+  return crateId < CRATE_SHEET_CELLS ? `${TOY_DIR}crate-atlas.png` : `${TOY_DIR}crate-${crateId}-atlas.png`
+}
 
 /** Heats the mounted crate: a growing ember over its own colours, on the model and not on its stand-in. */
-function heatCrate(racine: Entity, chauffe: number): void {
+function heatCrate(racine: Entity, crateId: number, chauffe: number): void {
   const m = montages.get(racine)
   if (m === undefined) return
   if (chauffe <= 0) { GltfNodeModifiers.deleteFrom(m.modele); return }
@@ -1055,7 +1098,7 @@ function heatCrate(racine: Entity, chauffe: number): void {
         material: {
           $case: 'pbr',
           pbr: {
-            texture: Material.Texture.Common({ src: CRATE_ATLAS }),
+            texture: Material.Texture.Common({ src: crateAtlas(crateId) }),
             albedoColor: Color4.White(),
             /*
               La chauffe est ORANGE, jamais blanche.

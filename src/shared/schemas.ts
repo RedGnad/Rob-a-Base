@@ -6,7 +6,7 @@ import {
 /** The Secret's rung: the highest a prestige may ask for as its price. */
 export const SECRET_RARITY = 6
 import { Schemas, engine } from '@dcl/sdk/ecs'
-import { MUTATIONS, crate } from './loot-table'
+import { MUTATIONS, crate, rarityOf, ECLIPSE_RARITY } from './loot-table'
 import { isServer } from '@dcl/sdk/network'
 import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 
@@ -90,6 +90,14 @@ export const Belt = engine.defineComponent('basetycoon::belt', {
  */
 export const STEAL_BASE_MS = 6000
 export const STEAL_PER_RARITY_MS = 2000
+/**
+ * How long taking this piece holds the thief. An Eclipse is 20 s by the rule above, and twice
+ * that for a thief who owns no super base (founder, 23 Dec 2026): they could not have bought it.
+ */
+export function stealMs(code: number, thiefSuperBase: boolean): number {
+  const ms = STEAL_BASE_MS + rarityOf(code) * STEAL_PER_RARITY_MS
+  return rarityOf(code) >= ECLIPSE_RARITY && !thiefSuperBase ? ms * 2 : ms
+}
 /** Leaving this radius mid-theft cancels it. Slightly wider than STEAL_RANGE so a step back is not fatal. */
 /**
  * How far a thief may drift from the item while taking it, in three dimensions.
@@ -1359,7 +1367,14 @@ export const Fusion = engine.defineComponent('basetycoon::fusion', {
   lastCode: Schemas.Int,
   atMs: Schemas.Int64
 })
+/** What a player without a super base reads when they reach for the Eclipse Box. */
+export const ECLIPSE_BOX_REFUSAL = 'only a super base can buy the Eclipse Box'
 export const FUSION_NEEDS = 3
+/**
+ * The highest rung the fuser makes. The Eclipse above it comes from its box alone (founder,
+ * 23 Dec 2026): three Secrets for one would empty the box of its reason.
+ */
+export const FUSION_TOP = SECRET_RARITY
 /*
   What a mutated toy fed to the fuser does to the roll: its mutation's weight rises by this
   much, on top of the crate weights (plain 1000, Gold 220 ... Phantom 1). One mutated input

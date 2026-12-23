@@ -23,7 +23,7 @@ and the rung has to read before the shape does.
 
 One orthographic view, a key light, a fill and a rim, then the outline in the interface's ink.
 
-    python3 tools/model/render-item-thumbs.py            # all 98 variants
+    python3 tools/model/render-item-thumbs.py            # every variant
     python3 tools/model/render-item-thumbs.py 6 1        # one: rarity 6, mutation 1
 """
 import io
@@ -69,7 +69,7 @@ OUTLINE = (11, 16, 28)
 OUTLINE_PX = 4
 # src/shared/loot-table.ts RARITIES: the colour and the glow of each rung, kept in step by hand.
 RARITIES = [('#78818e', 0.00), ('#4ec04e', 0.35), ('#3d8ef0', 0.80), ('#a855f7', 1.30),
-            ('#f5a524', 2.00), ('#ff4d6d', 2.80), ('#ffffff', 4.00)]
+            ('#f5a524', 2.00), ('#ff4d6d', 2.80), ('#ffffff', 4.00), ('#ffd700', 4.50)]
 # src/shared/loot-table.ts MUTATIONS (id 0 = plain: the rarity's own colour).
 MUTATIONS = ['', '#ffd700', '#b9f2ff', '#6e0b14', '#ff9ecd', '#ff5722', '#5b2c8d', '#b6b6be',
              '#7fff00', '#3b0a45', '#ffe9a8', '#ff00ff', '#00e5ff', '#86ffd0']
@@ -347,7 +347,7 @@ def main():
     if len(sys.argv) == 3:
         print(une((int(sys.argv[1]), int(sys.argv[2]))))
         return
-    jobs = [(r, m) for r in range(7) for m in range(len(MUTATIONS))]
+    jobs = [(r, m) for r in range(len(RARITIES)) for m in range(len(MUTATIONS))]
     with ProcessPoolExecutor() as pool:
         for line in pool.map(une, jobs):
             print(line)

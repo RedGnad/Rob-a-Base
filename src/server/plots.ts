@@ -6,7 +6,7 @@ import {
   Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, baseIncomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
-import { itemIncome, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
+import { itemIncome, incomeAt, itemOdds, rarityOf, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
 import { log, flushLog } from './log'
 import { clearJournal } from './records'
 import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '../shared/quests'
@@ -809,7 +809,7 @@ function censusOfTheTop(all: BaseBlob[]): void {
     .sort((a, b) => (b.l.vitrine?.rebirths ?? 0) - (a.l.vitrine?.rebirths ?? 0) || b.floors - a.floors)
     .slice(0, TOP_CENSUS_MAX_LINES)
   for (const { l, floors } of high) {
-    const each = l.items.filter((c) => c !== VIDE).map((c) => itemIncome(c, INCOME_PER_RARITY)).sort((a, b) => b - a)
+    const each = l.items.filter((c) => c !== VIDE).map((c) => incomeAt(c, INCOME_PER_RARITY, l.vitrine?.superBase === true)).sort((a, b) => b - a)
     const total = each.reduce((s, x) => s + x, 0)
     const best6 = each.slice(0, 6).reduce((s, x) => s + x, 0)
     const ratio = best6 > 0 ? (total / best6).toFixed(2) : '-'
@@ -2501,7 +2501,7 @@ export function cashOfflineEarnings(address: string): { gain: number; seconds: n
   if (elapsed < 30_000) return null          // under half a minute: nothing to announce
 
   let perSecond = 0
-  for (const code of p.items) if (code !== VIDE) perSecond += itemIncome(code, INCOME_PER_RARITY)
+  for (const code of p.items) if (code !== VIDE) perSecond += incomeAt(code, INCOME_PER_RARITY, p.superBase === true)
   perSecond *= earnMultiplier(p) * OFFLINE_RATE
   if (perSecond <= 0) return null
 
@@ -2623,7 +2623,7 @@ export function incomePerSecond(address: string): number {
   const b = bases.get(address)
   if (!p || !b) return 0
   let gain = 0
-  for (const code of b.items) if (code !== VIDE) gain += itemIncome(code, INCOME_PER_RARITY)
+  for (const code of b.items) if (code !== VIDE) gain += incomeAt(code, INCOME_PER_RARITY, p.superBase === true)
   return gain * earnMultiplier(p)
 }
 
@@ -2783,7 +2783,7 @@ export function startPlots(): void {
       if (!base) continue
 
       let gain = 0
-      for (const code of base.items) if (code !== VIDE) gain += itemIncome(code, INCOME_PER_RARITY)
+      for (const code of base.items) if (code !== VIDE) gain += incomeAt(code, INCOME_PER_RARITY, profile.superBase === true)
       if (gain === 0) continue
       /*
         Bouger, c'est jouer. Le serveur lit deja la position de tout le monde pour d'autres
@@ -2833,7 +2833,7 @@ export function startPlots(): void {
       const next = prestige >= REBIRTH_MAX ? null : prestigeTier(prestige)
       const b = bases.get(address)
       let income = 0
-      if (b) for (const code of b.items) if (code !== VIDE) income += itemIncome(code, INCOME_PER_RARITY)
+      if (b) for (const code of b.items) if (code !== VIDE) income += incomeAt(code, INCOME_PER_RARITY, p.superBase === true)
       income = income * earnMultiplier(p)
       const lock = b ? (Plot.getOrNull(b.entity)?.lockedUntil ?? 0) : 0
       void room.send('wallet', {
