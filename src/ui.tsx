@@ -1656,6 +1656,24 @@ function Crosshair() {
       {bar(-(gap + len), -th / 2, len, th, 'left')}
       {bar(gap, -th / 2, len, th, 'right')}
       {/*
+        The weapon is firing by itself: four corners close round the sight.
+
+        Red already means locked, whoever the target, so automatic fire needed a sign of its own
+        or a fight would be confusing, the boss's above all (founder, 23 Dec 2026: "lors d'un
+        combat de boss ou d'une fusillade ca peut etre confus"). Corners round a sight are the
+        lock-on frame of shooters; no name is printed, the owner's rule of 6 Sep below.
+      */}
+      {combatView.auto && (() => {
+        const f = gap + len + 7
+        const arm = 9
+        const coins: ReturnType<typeof bar>[] = []
+        ;[[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy], i) => {
+          coins.push(bar(sx < 0 ? -f : f - arm, sy < 0 ? -f : f - th, arm, th, `auto-h${i}`))
+          coins.push(bar(sx < 0 ? -f : f - th, sy < 0 ? -f : f - arm, th, arm, `auto-v${i}`))
+        })
+        return coins
+      })()}
+      {/*
         No name and no range under the reticle.
 
         The lock is already said by the reticle itself, which turns red and tightens with the

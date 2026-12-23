@@ -7,7 +7,8 @@ import { isMobile } from '@dcl/sdk/platform'
 import { Color4, Color3, Vector3, Quaternion } from '@dcl/sdk/math'
 import { replay } from './sfx'
 import { FESTIVE } from '../shared/festive'
-import { SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE } from '../shared/schemas'
+import { SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE, Carried, Prying } from '../shared/schemas'
+import { AutoFire, BOSS_TARGET, Reticle } from '../shared/auto-fire'
 import { gearView } from './gear'
 import { raidView } from './raid'
 import { room } from '../shared/messages'
@@ -65,8 +66,15 @@ export const combatView = {
   /** When this player's own round last saved a piece (rescue.ts): the sight answers it longer and larger. */
   savedAt: 0,
   /** What is in the hand: the HUD button wears this weapon's own picture. */
-  arme: 'shoot' as 'shoot' | 'slap' | 'taser'
+  arme: 'shoot' as 'shoot' | 'slap' | 'taser',
+  /** The weapon is firing by itself at what the reticle holds (phone only, shared/auto-fire.ts): the reticle shows it. */
+  auto: false
 }
+
+/** Which fights the weapon keeps on by itself, on a phone (shared/auto-fire.ts). */
+const autoFire = new AutoFire()
+/** Whom the reticle named when the last round left: a refusal from the server is about them. */
+let dernierVise = ''
 
 type ArmeType = 'shoot' | 'slap' | 'taser'
 type Gun = { racine: Entity; poignee: Entity; parts: Entity[]; type: ArmeType }
@@ -535,6 +543,8 @@ export function setupCombat(): void {
       instead of stacking a twin under it, so holding the trigger keeps ONE line on screen for
       as long as it stays true, which is exactly the behaviour asked for.
     */
+    // A round the server refused on principle: automatic fire leaves that target alone a while.
+    if (d.reason === 'shielded' || d.reason === 'newcomer' || d.reason === 'immune') autoFire.mute(dernierVise, Date.now())
     if (d.reason === 'shielded') {
       alerter(`${String(d.hitName).toUpperCase()} IS SHIELDED AT HOME`, '#ffd166', TOAST.result)
     }
@@ -681,10 +691,7 @@ function gunSystem(dt: number): void {
   // One control, and it toggles rather than being held.
   //
   // Holding costs a thumb, and on a phone the other one is already on the joystick, which
-  // leaves nothing to look around with. Drawing is a state instead, and while the weapon
-  // is out the shot leaves on its own as soon as the reticle locks someone. That is the
-  // fire mode Fortnite recommends to players new to mobile, and a judge here has five
-  // minutes: a second button for the trigger would buy nothing and cost a thumb.
+  // leaves nothing to look around with. Drawing is a state instead.
   /*
     The DRAW is gated on the world being open; the HOLSTER never is.
 
@@ -698,14 +705,12 @@ function gunSystem(dt: number): void {
     degainer(!combatView.aiming)
   }
 
-  // A tap anywhere fires, and nothing fires on its own.
-  //
-  // Of the three fire modes Fortnite ships on mobile, the automatic one is the one it
-  // recommends to newcomers, and it is the wrong one here. That advice assumes everything
-  // on screen is an enemy. This venue is a gathering place built around one belt, so a
-  // drawn weapon on automatic would shoot every neutral who crossed the cone, and a shot
-  // costs the target real coins. Drawing already carries the intent; the tap carries the
-  // shot. The reticle naming its target is the assist, rather than firing for the player.
+  // A tap anywhere fires, at anyone. On a phone the weapon ALSO fires on its own, at a target
+  // the player is plainly fighting: the boss, a carrier, a thief at a shelf, or whoever they
+  // already fired at by hand (founder, 23 Dec 2026; the rule and its sources in
+  // shared/auto-fire.ts). It refused to fire by itself from 25 Aug, because a crowd stands
+  // around the belt and a round costs real coins; that reason still holds for bystanders,
+  // who are never shot without a tap.
   /*
     Two ways to fire, and the big one is the point.
 
@@ -740,7 +745,13 @@ function gunSystem(dt: number): void {
   const gachette = mondeOuvert() && (pressed(InputAction.IA_PRIMARY)
     || (!tactile && !surControle && inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN))
     || tap)
-  if (combatView.aiming && gachette && tirer(now)) {
+  // Asked every frame while the weapon is out, so a fight stays alive while its target holds the reticle.
+  const auto = tactile && combatView.aiming && mondeOuvert() && autoFire.fires(reticule(), now)
+  combatView.auto = auto
+  if (combatView.aiming && (gachette || auto) && tirer(now)) {
+    dernierVise = cbtTargetAddr
+    // A round fired by hand at somebody starts a fight the weapon keeps on by itself.
+    if (gachette && tactile) autoFire.engage(cbtTargetAddr, now)
     // The arm keeps its own, slower beat.
     //
     // The weapon can leave five and a half rounds a second and the clip lasts three
@@ -961,6 +972,9 @@ function degainer(on: boolean): void {
     placerZone(ZONE_EN_JOUE)
   } else {
     enRafale = false
+    // Every fight ends with the weapon put away.
+    autoFire.clear()
+    combatView.auto = false
     // The camera boxes FIRST, the emote last and only where emotes exist.
     //
     // `stopEmote` is not exported by the phone's `~system/RestrictedActions` (godot-explorer
@@ -1032,7 +1046,7 @@ function viser(): void {
     const d = Math.sqrt(dx * dx + dz * dz)
     // The boss locks out to the raid range whatever the weapon: a taser (2.5 m) still aims at it.
     if (d <= RAID_HIT_RANGE && d >= 0.5 && inShotCone(d, (dx * ax + dz * az) / d) && (best === null || d < best.d)) {
-      cbtTargetAddr = 'raid-boss'
+      cbtTargetAddr = BOSS_TARGET
       targetName = 'RAID BOSS'
       combatView.targetName = targetName
       combatView.targetDist = d
@@ -1049,6 +1063,21 @@ function viser(): void {
   combatView.targetName = targetName
   combatView.targetDist = best.d
   cibleAt = best.at
+}
+
+/** What the reticle holds, for automatic fire: the target `viser` named, and whether they carry or pry. */
+function reticule(): Reticle {
+  const target = cbtTargetAddr
+  if (target === '' || target === BOSS_TARGET) return { target, carries: false, prying: false }
+  let carries = false
+  for (const [, c] of engine.getEntitiesWith(Carried)) {
+    if (c.holder.toLowerCase() === target) { carries = true; break }
+  }
+  let prying = false
+  for (const [, p] of engine.getEntitiesWith(Prying)) {
+    if (p.who.toLowerCase() === target) { prying = true; break }
+  }
+  return { target, carries, prying }
 }
 
 /**

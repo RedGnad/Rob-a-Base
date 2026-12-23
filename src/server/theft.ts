@@ -4,8 +4,10 @@ import { Vector3 } from '@dcl/sdk/math'
 import { Storage } from '@dcl/sdk/server'
 import {
   STEAL_RANGE, STEAL_REACH, STEAL_HOLD_REACH, GIFT_RANGE, STEAL_BASE_MS, STEAL_PER_RARITY_MS, RECOVER_RANGE, LOCK_ON_ARRIVAL_MS, LOCK_FREE_MS, SENTRY_KEEP_OUT_MS,
-  LOCK_BONUS_MS, PENALTY_MS, RECOVER_WINDOW_MS, CARRY_GRIP, SENTRY_TIERS, SHOT_MIN_YIELD, prixParCharge, SLOTS_PER_FLOOR, VIDE, occupe
+  LOCK_BONUS_MS, PENALTY_MS, RECOVER_WINDOW_MS, CARRY_GRIP, SENTRY_TIERS, SHOT_MIN_YIELD, prixParCharge, SLOTS_PER_FLOOR, VIDE, occupe,
+  Prying
 } from '../shared/schemas'
+import { syncEntity } from '@dcl/sdk/network'
 
 const BUILD_RANGE = 7
 import { room } from '../shared/messages'
@@ -323,6 +325,29 @@ type EnCours = { victim: string; slot: number; code: number; fin: number; total:
 const enCours = new Map<string, EnCours>()
 /** Whether this player is prying an item off a shelf right now (combat.ts asks before a hit immunity). */
 export function isPrying(address: string): boolean { return enCours.has(address) }
+
+/*
+  Every client sees who is prying: one synced entity per thief, kept equal to `enCours`.
+
+  Reconciled rather than written at each of the places an attempt ends: there are several, and
+  one forgotten would leave a thief marked forever. Called when an attempt opens, so the mark is
+  there at once, and on the theft tick, so it is gone within half a second of the end.
+*/
+const marquesPry = new Map<string, ReturnType<typeof engine.addEntity>>()
+function syncPrying(): void {
+  for (const [who, e] of marquesPry) {
+    if (enCours.has(who)) continue
+    marquesPry.delete(who)
+    engine.removeEntity(e)
+  }
+  for (const who of enCours.keys()) {
+    if (marquesPry.has(who)) continue
+    const e = engine.addEntity()
+    Prying.create(e, { who })
+    syncEntity(e, [Prying.componentId])
+    marquesPry.set(who, e)
+  }
+}
 /** The piece they are prying, or -1. */
 export function pryingCode(address: string): number { return enCours.get(address)?.code ?? -1 }
 
@@ -374,12 +399,14 @@ export function tellRobberyStopped(victim: string, thief: string, how: 0 | 1 | 2
   A handler with no caller is not harmless, it is a place for logic to hide.
 */
 export function startTheft(): void {
-  // RESOLUTION DES VOLS EN COURS. Un seul systeme, cadence a la seconde.
+  // RESOLVING THE THEFTS UNDER WAY. One system, twice a second.
   let acc = 0
   engine.addSystem((dt) => {
     acc += dt
     if (acc < 0.5) return
     acc = 0
+    // The marks of the attempts that ended since the last tick go now (see `syncPrying`).
+    syncPrying()
     const maintenant = Date.now()
     for (const [thief, v] of [...enCours]) {
       const b = baseDe(v.victim)
@@ -614,6 +641,7 @@ export function startTheft(): void {
       const code = c.items[slot]
       const duree = STEAL_BASE_MS + rarityOf(code) * STEAL_PER_RARITY_MS
       enCours.set(thief, { victim: c.address, slot, code, fin: maintenant + duree, total: duree, grip: CARRY_GRIP })
+      syncPrying()
       markContested(c.address, code, maintenant + duree)
       void room.send('thiefPenalty', { ms: duree + 2000 }, { to: [thief] })
       void room.send('stealProgress', {

@@ -211,6 +211,16 @@ export const Carried = engine.defineComponent('basetycoon::carried', {
   repris: Schemas.Boolean
 })
 
+/*
+  Who is prying a piece off a shelf right now, one entity per thief, written by the server.
+
+  Only the server knew it, and the phone's automatic fire needs it: a thief at a shelf is a
+  target the weapon fires at by itself (shared/auto-fire.ts, founder, 23 Dec 2026).
+*/
+export const Prying = engine.defineComponent('basetycoon::prying', {
+  who: Schemas.String
+})
+
 /**
  * How many hits it takes to knock a carried item loose.
  *
