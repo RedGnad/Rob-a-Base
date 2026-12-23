@@ -1,4 +1,4 @@
-import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, toySleep, clearSleep, spawnRays, toyFloat, itemFile, shelfFile, poolTier } from './toy'
+import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, shelfFile, poolTier } from './toy'
 import { buildSuperFx, foldTower } from './super-base'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
@@ -1630,7 +1630,7 @@ function destroyView(v: View): void {
   }
   engine.removeEntity(v.racine)
   // The crown of rays hangs from the base root, keyed by the toy: cleared before the toy goes.
-  for (const o of v.items) { clearRays(o); clearSleep(o); demolir(o) }
+  for (const o of v.items) { clearRays(o); demolir(o) }
 }
 
 /**
@@ -2564,13 +2564,12 @@ export function setupPlots(): void {
           clearPedestal(ent)
           clearLight(ent)
           clearRays(ent)
-          clearSleep(ent)
           continue
         }
 
         // 2b. Occupied: every fact written, from the code and from the base that holds it.
         const code = p.items[k]
-        // An Eclipse outside a super base sleeps: its own put-out file, no light, no crown, nothing moves.
+        // An Eclipse outside a super base sleeps: its own file, in stone, with no light, no crown, and nothing moves.
         const asleep = isAsleep(code, p.superBase === true)
         const r = rarity(rarityOf(code))
         const m = mutation(mutationDe(code))
@@ -2598,7 +2597,6 @@ export function setupPlots(): void {
           // base lointaine garde pour dire qu'il y a du rare dedans: ses pieces, leur taille,
           // leur couleur et leur flottement.
           clearRays(ent)
-          clearSleep(ent)
           remonter(ent, shelfFile(code, p.superBase === true))
           toyFloat(ent, !asleep && rarityOf(code) >= FLOAT_MIN_RARITY ? FLOAT_AMPLITUDE / size : null)
           // No spin at a distance: every tweened piece writes its Transform back into the scene
@@ -2627,7 +2625,6 @@ export function setupPlots(): void {
         // Epic and up wear a crown of rays; a mutation lends it its colour.
         toyRays(ent, v.racine, Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + lift + size + 0.35, d.dz),
           !asleep && rarityOf(code) >= RAYS_MIN_RARITY ? (m.mult > 1 ? m.color : hex) : null)
-        toySleep(ent, v.racine, asleep ? Vector3.create(d.dx, d.dy + JEU + PEDESTAL_THICKNESS + lift + size + 0.45, d.dz) : null)
         // Rare and above, or anything mutated, lights the slab it stands on in its own colour.
         // Rarity drives the light; a trait is earned so it adds; a mutation does not (it is colour).
         const eclat = r.glow + 0.8 * traits

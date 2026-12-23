@@ -1,7 +1,6 @@
 import { isMobile } from '@dcl/sdk/platform'
-import { Animator, Billboard, BillboardMode, TextShape, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
+import { Animator, GltfNodeModifiers, engine, Entity, Transform, GltfContainer, GltfContainerLoadingState, LoadingState, MeshRenderer, Material, PBMaterial_PbrMaterial, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
 import { crate, mutation, rarityOf, mutationDe, valueStep, ECLIPSE_RARITY, isAsleep } from '../shared/loot-table'
-import { LISIBLE_3D } from './texte3d'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { FESTIVE } from '../shared/festive'
 import { FLOOR_HEIGHT } from '../shared/schemas'
@@ -274,7 +273,7 @@ export const FIT: Record<string, { scale: number; dy: number; rotX: number; clip
   'item-5.glb': { scale: 4.002, dy: -0.49, rotX: 0 },  // roi: 0.09 x 0.24 x 0.08 m (noeud applique)
   'item-6.glb': { scale: 1, dy: 0, rotX: 0, clip: 'spin' },  // Secret: planet and ring at authored size, the planet spins on its own tilted axis
   'item-7.glb': { scale: 1, dy: 0, rotX: 0, clip: 'spin' },  // Eclipse: the corona turns about the ball like a wheel (tools/model/build-eclipse.py)
-  [ECLIPSE_ASLEEP_FILE]: { scale: 1, dy: 0, rotX: 0 }        // asleep: rays drawn in, set down on its pad, nothing turns
+  [ECLIPSE_ASLEEP_FILE]: { scale: 1, dy: 0, rotX: 0 }        // asleep: in stone, rays drawn in, set down on its pad, nothing turns
 }
 
 /*
@@ -732,36 +731,6 @@ export function toyRays(key: Entity, base: Entity, position: Vector3, hex: strin
 
 export function clearRays(key: Entity): void { toyRays(key, key, Vector3.Zero(), null) }
 
-/*
-  The "Zzz" over a sleeping Eclipse (founder, 23 Dec 2026: put out with nothing said, it "would
-  look like a texture bug"). Keyed by the toy and parented to the BASE like the crown, so the
-  piece's own scale and tweens leave it alone; the text rides a child that bobs, the holder keeps
-  the place. Near only, and an Eclipse asleep is a stolen one: there are never many.
-*/
-const sleepers = new Map<Entity, Entity>()
-const SLEEP_BOB_MS = 1600
-export function toySleep(key: Entity, base: Entity, position: Vector3 | null): void {
-  const cur = sleepers.get(key)
-  if (position === null) {
-    if (cur !== undefined) { engine.removeEntityWithChildren(cur); sleepers.delete(key) }
-    return
-  }
-  if (cur !== undefined) {
-    const t = Transform.getMutableOrNull(cur)
-    if (t !== null) t.position = position
-    return
-  }
-  const holder = engine.addEntity()
-  Transform.create(holder, { parent: base, position })
-  const text = engine.addEntity()
-  Transform.create(text, { parent: holder, scale: Vector3.create(0.6, 0.6, 0.6) })
-  Billboard.create(text, { billboardMode: BillboardMode.BM_Y })
-  TextShape.create(text, { text: 'z Z Z', fontSize: 4, textColor: Color4.White(), ...LISIBLE_3D })
-  Tween.setMove(text, Vector3.Zero(), Vector3.create(0, 0.3, 0), SLEEP_BOB_MS, EasingFunction.EF_EASESINE)
-  TweenSequence.create(text, { sequence: [], loop: TweenLoop.TL_YOYO })
-  sleepers.set(key, holder)
-}
-export function clearSleep(key: Entity): void { toySleep(key, key, null) }
 
 /*
   A piece that floats: the Secret hangs a hand above its pad and breathes up and down.

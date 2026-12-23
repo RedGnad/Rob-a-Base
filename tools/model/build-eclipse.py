@@ -9,10 +9,11 @@ origin, the rays' tips at half a unit.
 Two files:
   - item-7.glb, awake: the corona is its own node and turns about the ball like a wheel, with the
     Secret's clip mechanism. `build-item-variants.py` bakes its fourteen mutations.
-  - item-7-asleep.glb, what an Eclipse is outside a super base: the rays drawn in to stubs, the
-    ring gone dull bronze, no light, no clip, set down on its pad. One file whatever the mutation. The ball keeps its
-    black so it reads as the same object put out, not as a piece that lost its texture (founder,
-    23 Dec 2026, on a plain grey first draft: "ressemblerait en jeu a juste un bug de texture").
+  - item-7-asleep.glb, what an Eclipse is outside a super base: turned to stone, the rays drawn
+    in to stubs, no light, no clip, set down on its pad. One file whatever the mutation. The
+    stone is painted, mottled and cracked, where the first draft was one flat grey that "would
+    look in game like a texture bug" (founder, 23 Dec 2026, who then asked for stone and nothing
+    more: « juste le mettre en pierre est suffisant »).
 
 Usage: python3 tools/model/build-eclipse.py  ->  assets/toy/item-7.glb, item-7-asleep.glb
 """
@@ -35,10 +36,8 @@ LONG, SHORT = (0.165, 0.052), (0.09, 0.036)     # (length, half width at the foo
 STUB = (0.03, 0.036)
 RAY_DEEP = 0.024                                # half depth at the foot, out of the corona's plane
 
-# The asleep file's two matters, as (base colour, metallic, roughness): the ball's obsidian, the
-# awake file's own, and a dull bronze with no light in it.
-OBSIDIAN = ((0.012, 0.010, 0.018), 0.3, 0.14)
-BRONZE = ((0.16, 0.11, 0.06), 0.6, 0.55)
+# The asleep file's stone: its two greys and its cracks, in the picture's own 0 to 255.
+STONE, STONE_DEEP, STONE_CRACK = (150, 152, 158), (104, 106, 114), (52, 54, 62)
 
 
 def upright(m):
@@ -91,6 +90,18 @@ def write(name, sizes, rest=False):
     return path, (len(ball.idx) + len(crown.idx)) // 3
 
 
+def stone(pm):
+    """Grey rock: two tones in blotches, a fine grain, and a net of thin dark cracks."""
+    edge = variants.voronoi_edge(pm, 71, pm.size / 4.0)
+    def f(i, p):
+        blot = variants.noise3(p, pm.size / 5, 72)
+        grain = variants.mottle(p, pm.size, 73)
+        rock = [(a + (b - a) * blot) * grain for a, b in zip(STONE_DEEP, STONE)]
+        k = variants.clamp((0.035 - edge[i]) / 0.035)
+        return tuple(int(max(0, min(255, c + (t - c) * k))) for c, t in zip(rock, STONE_CRACK))
+    return variants.png(pm, f)
+
+
 def main():
     path, tris = write('item-7.glb', (LONG, SHORT))
     # A turn in nine seconds about the corona's own axis, under the six of the piece's spin.
@@ -98,12 +109,14 @@ def main():
     print(f'item-7.glb  {os.path.getsize(path) / 1024:.1f} Ko  {tris} triangles')
 
     path, tris = write('item-7-asleep.glb', (STUB, STUB), rest=True)
-    js, chunk = variants.read_glb(path)
+    # Painted where the stone is, not along the unwrap, as the mutations are: no seam shows.
+    js, chunk = variants.repack_uvs(*variants.read_glb(path))
+    pm = variants.PositionMap(js, chunk)
     for k in ('textures', 'images', 'samplers', 'extensionsUsed'): js.pop(k, None)
-    # Material 0 dresses the corona, material 1 the ball (the order `write` hands them in).
-    js['materials'] = [{'name': f'eclipse-asleep-{part}', 'doubleSided': False,
-                        'pbrMetallicRoughness': {'baseColorFactor': [*base, 1.0], 'metallicFactor': metal, 'roughnessFactor': rough}}
-                       for part, (base, metal, rough) in (('corona', BRONZE), ('ball', OBSIDIAN))]
+    idx, chunk = variants.embed_texture(js, chunk, stone(pm))
+    js['materials'] = [{'name': 'eclipse-asleep', 'doubleSided': False,
+                        'pbrMetallicRoughness': {'baseColorTexture': {'index': idx}, 'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.9}}
+                       for _ in js['materials']]
     variants.write_glb(path, js, chunk)
     print(f'item-7-asleep.glb  {os.path.getsize(path) / 1024:.1f} Ko  {tris} triangles')
 
