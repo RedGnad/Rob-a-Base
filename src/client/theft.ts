@@ -1,7 +1,7 @@
 import { engine, AudioSource, Transform, timers } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { room, SENTRY_STOP_REASON } from '../shared/messages'
-import { rarity, formatIncome, crate, MUTATIONS, skinDebloque } from '../shared/loot-table'
+import { rarity, formatIncome, crate, MUTATIONS, skinDebloque, incomeAt } from '../shared/loot-table'
 import { skinsUnlockedBetween } from '../shared/skin-progress'
 import { indexView } from './index-ui'
 import { applyThiefPenalty } from './locomotion'
@@ -13,7 +13,8 @@ import { poseView } from './pose'
 import { TOAST } from './theme'
 import { setSfx, replay } from './sfx'
 import { cue } from './ui-kit'
-import { PENDING_CAP_S, OFFLINE_RATE } from '../shared/schemas'
+import { PENDING_CAP_S, OFFLINE_RATE, baseIncomeMultiplier } from '../shared/schemas'
+import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { REVENGE_MS } from '../shared/absence'
 import { spokenDuration } from '../shared/duration'
 import { showTurretHero } from './turret-hero'
@@ -636,3 +637,23 @@ export function armSentry(tier = 0): void { sendOrHold(() => { void room.send('b
 let _adresse = ''
 export function myClientAddress(): string { return _adresse }
 export function setClientAddress(a: string): void { _adresse = a }
+
+/*
+  ONE FIGURE PER PIECE, ALWAYS THE PLAYER'S OWN (founder, 24 Dec 2026: « go »).
+
+  Every income shown on a piece is its rate times THIS player's own multiplier. The top counter
+  said 144M/s while the label of the Eclipse earning it said 545K/s, and he read the piece as
+  weak; the same gap stood at every prestige. A figure seen before a theft is the one earned after
+  it, and the labels of one's own base add up to the counter. No words added (« c'est lours et
+  maladroit de rajouter du texte »): there is one figure, so nothing to tell apart.
+
+  One piece keeps its surprise: an Eclipse is read as it STANDS, awake in a super base and asleep
+  elsewhere (`awake` is the base it stands in). Carried out of a super base it turns to stone and
+  earns less than its label said, and the stone is what tells it (founder, the same day: « selon
+  l'apparence en pierre ca vaut moins ca faisais une surprise sympa visuelle »).
+*/
+export function incomeForMe(code: number, awake: boolean = theftView.superBase): number {
+  return incomeAt(code, PRODUCTION_PER_RARITY, awake) * baseIncomeMultiplier(theftView.prestige, theftView.superBase)
+}
+/** Changes when the figures above do: a prestige, or the fold into a super base. For the caches that hold them. */
+export function incomeForMeKey(): string { return `${theftView.prestige}|${theftView.superBase}` }

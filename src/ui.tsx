@@ -1,4 +1,3 @@
-import { PRODUCTION_PER_RARITY } from './shared/economy'
 import { Color4 } from '@dcl/sdk/math'
 import { engine } from '@dcl/sdk/ecs'
 import { getPlatform, isMobile } from '@dcl/sdk/platform'
@@ -23,7 +22,7 @@ import { toyImage } from './client/toy'
 import { noterEvenement, signalerMenu } from './client/clics'
 import { loadingView } from './client/loading'
 import { setIconePrimaire, setReticuleClient, setMenuIcone, iconeArme } from './client/locomotion'
-import { theftView, lockBase, recover, doPrestige, collectPending, pendingShown, cancelSteal, alertesVisibles, feedLine, setHudVisible } from './client/theft'
+import { theftView, lockBase, recover, doPrestige, collectPending, pendingShown, cancelSteal, alertesVisibles, feedLine, setHudVisible, incomeForMe } from './client/theft'
 import { gearView, placeTrap } from './client/gear'
 import { nextBigText, rushChip, eventView, openRushCard, closeRushCard, rushCardVisible, rushInfo, rushPrize, RUSH_GAIN_MS, prizeEndLabel } from './client/events'
 import { beltView, crateInReach, buyCrate } from './client/belt'
@@ -51,7 +50,6 @@ import { RARITIES, itemName, itemColor, mutation, formatIncome, formatSolde, pri
 import { applyUiProbe, probeStatus } from './client/ui-probe'
 import { shortDuration } from './shared/duration'
 
-const INCOME_UI = PRODUCTION_PER_RARITY
 
 /** Card geometry for the reel, in virtual pixels. */
 /**
@@ -1853,7 +1851,7 @@ const CarteReel = (props: { key?: number; rarete: number; x: number; haut: numbe
           top={Math.round((26 * k) / 2 - 0.4766 * 20 * k)} />
       </UiEntity>
       <Label
-        value={mute ? `${mut.name.toUpperCase()}  x${mut.mult}` : `+${formatIncome(INCOME_UI[props.rarete] ?? 1)}/s`}
+        value={mute ? `${mut.name.toUpperCase()}  x${mut.mult}` : `+${formatIncome(incomeForMe(props.rarete * 100))}/s`}
         fontSize={24} textWrap="nowrap"
         color={mute ? Color4.fromHexString(lisible(mut.color) + 'ff') : C.money}
         uiTransform={{ width: '100%', height: 30 * k, margin: { top: 6 * k } }} textAlign="middle-center" />
@@ -2085,8 +2083,8 @@ function CrateReveal(): ReactEcs.JSX.Element {
           <UiEntity uiTransform={{ height: 40, opacity: clamp01(lignePop) }}>
             <Label
               value={mut.mult > 1
-                ? `${mut.name.toUpperCase()}  x${mut.mult}  \u00b7  +${formatIncome((INCOME_UI[rarete] ?? 1) * mut.mult)}/s`
-                : `+${formatIncome(INCOME_UI[rarete] ?? 1)}/s`}
+                ? `${mut.name.toUpperCase()}  x${mut.mult}  \u00b7  +${formatIncome(incomeForMe(rarete * 100 + boxView.resultatMutation))}/s`
+                : `+${formatIncome(incomeForMe(rarete * 100))}/s`}
               fontSize={TYPE.body} textWrap="nowrap" textAlign="middle-center" color={C.money}
               uiTransform={{ height: 40 }} />
           </UiEntity>

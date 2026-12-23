@@ -1,8 +1,7 @@
 import { engine } from '@dcl/sdk/ecs'
 import { Plot, SLOTS_PER_FLOOR, MAX_FLOORS, SENTRY_TIERS, prixParCharge, occupe, VIDE } from '../shared/schemas'
-import { rarity, formatIncome, incomeAt } from '../shared/loot-table'
-import { PRODUCTION_PER_RARITY } from '../shared/economy'
-import { theftView, myClientAddress } from './theft'
+import { rarity, formatIncome } from '../shared/loot-table'
+import { theftView, myClientAddress, incomeForMe } from './theft'
 import { tutoView } from './tutorial'
 import { TUTORIAL_STEPS } from '../shared/tutorial'
 
@@ -55,7 +54,7 @@ export function topEarners(n: number): Earner[] {
     const me = myClientAddress()
     for (const [, p] of engine.getEntitiesWith(Plot)) {
       if (p.ownerId.toLowerCase() !== me) continue
-      for (const code of p.items) if (code !== VIDE) earners.push({ code, income: incomeAt(code, PRODUCTION_PER_RARITY, p.superBase === true) })
+      for (const code of p.items) if (code !== VIDE) earners.push({ code, income: incomeForMe(code) })
       break
     }
     earners.sort((a, b) => b.income - a.income)

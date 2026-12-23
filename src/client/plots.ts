@@ -7,13 +7,12 @@ import { replay } from './sfx'
 import {
   Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
-import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, itemIncome, incomeAt, isAsleep, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
+import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, isAsleep, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
 import { emettreGain } from './gains'
 import { syncPotSlots, potCoinHeight, potCoinLanded, potCoinCount } from './pot-coins'
 import { pileCoinCount } from './piles'
 
-const INCOME_UI = PRODUCTION_PER_RARITY
 /** The elevator's local spot in a base (its +x, -z corner); shared by the model and the ride. */
 const ASC_X = BASE_SIDE / 2 - 1.1
 const ASC_Z = -BASE_SIDE / 2 + 1.1
@@ -76,7 +75,7 @@ function goUpOneFloor(v: View): void {
     Vector3.create(t.position.x + el.dx, y + 1.0, t.position.z + el.dz)
   )
 }
-import { steal, myClientAddress, alerter, lockBase, theftView, unqueue } from './theft'
+import { steal, myClientAddress, alerter, lockBase, theftView, unqueue, incomeForMe, incomeForMeKey } from './theft'
 import { boltBetween } from './combat'
 import { zapBurst } from './vfx'
 import { sentryLight } from './lights'
@@ -1973,7 +1972,7 @@ function setupPrixSocles(): void {
       const e = prixEtiquettes[k]
       const slot = etage * SLOTS_PER_FLOOR + k
       const code = proche === null ? VIDE : (proche.p.items[slot] ?? VIDE)
-      const cle = proche === null || code === VIDE ? '' : `${proche.id}|${slot}|${code}`
+      const cle = proche === null || code === VIDE ? '' : `${proche.id}|${slot}|${code}|${incomeForMeKey()}`
       if (cle === prixVu[k]) continue
       prixVu[k] = cle
       const t = Transform.getMutableOrNull(e)
@@ -1989,7 +1988,8 @@ function setupPrixSocles(): void {
         // Le nom PUIS le taux, parce que le nom porte le trait (`+2`) qui n'a aucun signe
         // visuel et qui vaut a lui seul plus qu'une marche de rarete.
         const sb = proche!.p.superBase === true
-        ts.text = `${nomDuCode(code)}\n${isAsleep(code, sb) ? 'ASLEEP · ' : ''}+${formatIncome(incomeAt(code, INCOME_UI, sb))}/s`
+        // The figure is the viewer's own (`incomeForMe`); the word says how the piece stands here.
+        ts.text = `${nomDuCode(code)}\n${isAsleep(code, sb) ? 'ASLEEP · ' : ''}+${formatIncome(incomeForMe(code, sb))}/s`
         // La teinte de l'objet sur son propre prix: c'est ce qui met la couleur et le montant
         // cote a cote, donc ce qui APPREND au joueur que la couleur ne dit pas le rendement.
         ts.textColor = Color4.fromHexString(lisible(itemColor(rarityOf(code), mutationDe(code))) + 'ff')
@@ -2214,7 +2214,8 @@ export function setupPlots(): void {
       // identity is the change test; the scalars make a short string. The 250-character join
       // per base per frame this replaces was a third of the scene tick at sixteen bases (5 Sep).
       // `monBase` is in it: the player's address can arrive after the first pass, and the lift is the owner's alone.
-      const sig = `${p.ownerId}|${p.ownerName}|${p.ownerPresent}|${p.floors}|${p.given}|${p.received}|${p.rebirths}|${p.skin}|${monBase}`
+      // And the viewer's own multiplier: the figures written on a base are the viewer's (`incomeForMe`).
+      const sig = `${p.ownerId}|${p.ownerName}|${p.ownerPresent}|${p.floors}|${p.given}|${p.received}|${p.rebirths}|${p.skin}|${monBase}|${incomeForMeKey()}`
       const structurel = sig !== v.signature || v.sigItems !== p.items || v.sigSentries !== p.sentryFloors
       /*
         Ne prendre le mutable QUE si la valeur a change.
@@ -2348,7 +2349,7 @@ export function setupPlots(): void {
         const tg = structurel ? TextShape.getMutableOrNull(v.gain) : null
         if (tg !== null) {
           let perSecond = 0
-          for (const code of p.items) if (code !== VIDE) perSecond += incomeAt(code, PRODUCTION_PER_RARITY, p.superBase === true)
+          for (const code of p.items) if (code !== VIDE) perSecond += incomeForMe(code, p.superBase === true)
           tg.text = perSecond > 0 ? `+${formatIncome(perSecond)}/s` : ''
         }
       }
@@ -2523,7 +2524,7 @@ export function setupPlots(): void {
         const code = p.items[k]
         const label = code === undefined || code === VIDE
           ? verb
-          : `${verb} ${nomDuCode(code)} · ${formatIncome(incomeAt(code, INCOME_UI, p.superBase === true))}/s${isAsleep(code, p.superBase === true) ? ' · asleep' : ''}`
+          : `${verb} ${nomDuCode(code)} · ${formatIncome(incomeForMe(code, p.superBase === true))}/s${isAsleep(code, p.superBase === true) ? ' · asleep' : ''}`
         PointerEvents.createOrReplace(v.items[k], {
           pointerEvents: [
             { eventType: PointerEventType.PET_DOWN, eventInfo: { showFeedback: false, button: InputAction.IA_POINTER, hoverText: label } }
