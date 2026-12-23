@@ -1376,7 +1376,7 @@ export function etatPrevisible(address: string): RangementResultat {
 /** The index counts what a thing IS, rarity and mutation; a trait is what happened to it. */
 function noteSeen(address: string, code: number): void {
   const prof = profiles.get(address)
-  if (prof !== undefined && rarityOf(code) >= ECLIPSE_RARITY) firstEclipse(address, prof)
+  if (prof !== undefined && rarityOf(code) >= ECLIPSE_RARITY) firstEclipse(address, prof, code)
   const seen = code % 1000
   if (prof === undefined || (prof.vus ?? []).includes(seen)) return
   prof.vus = [...(prof.vus ?? []), seen]
@@ -1388,11 +1388,16 @@ function noteSeen(address: string, code: number): void {
  * done (shared/tutorial.ts): ten minutes of what the base earns, paid once, with the steps' own
  * celebration. Outside a super base nothing is owed yet: the fold closes the step unpaid for an
  * owner who already held one (`foldIntoSuperBase`), as a lock found alone skips the lock step.
+ *
+ * The arriving Eclipse is counted in what the base earns: this runs before the piece lands, and
+ * a player who fused it has just taken six Secrets off the shelves, often all the base held. The
+ * step paid 0 that way on its first run (journal, 23 Dec 2026 23:19:33 UTC).
  */
-function firstEclipse(address: string, p: Profil): void {
+function firstEclipse(address: string, p: Profil, code: number): void {
   if (p.superBase !== true || p.eclipseStep === true) return
   p.eclipseStep = true
-  const reward = Math.floor(incomePerSecond(address) * ECLIPSE_STEP_INCOME_S)
+  const arriving = incomeAt(code, INCOME_PER_RARITY, true) * earnMultiplier(p)
+  const reward = Math.floor((incomePerSecond(address) + arriving) * ECLIPSE_STEP_INCOME_S)
   if (reward > 0) crediter(address, reward)
   dirtyProfiles.add(address)
   void room.send('stepReward', { step: ECLIPSE_STEP, coins: reward, balance: Math.floor(p.coins) }, { to: [address] })
