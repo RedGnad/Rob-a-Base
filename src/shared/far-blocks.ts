@@ -67,14 +67,16 @@ export function signDraws(ownerName: string, rebirths: number): number {
 
 /*
   A super base's light (src/client/super-base.ts), all primitives, each its own draw: far, its
-  four crystals, four pillars and the rune circle; near, also its two gold rings, seven shards
-  and the two planes of its lightning (drawn a few frames at a time, counted as if always).
+  four crystals, four pillars and the rune circle; near, also its gold rings (one over the roof
+  and one round every second floor, two on a single floor), seven shards and the two planes of
+  its lightning (drawn a few frames at a time, counted as if always).
   The triangles are an upper bound: a cylinder is counted at 200, a box at 12, a plane at 4.
 */
 export const SUPER_FAR_DRAWS = 9
-export const SUPER_NEAR_DRAWS = 11
+/** What a near super base's light adds to its far light: the rings, seven shards, two planes of lightning. */
+export function superNearDraws(floors: number): number { return (floors <= 1 ? 2 : 1 + Math.ceil((floors - 1) / 2)) + 9 }
 export const SUPER_FAR_TRIANGLES = 900
-export const SUPER_NEAR_TRIANGLES = 108
+export function superNearTriangles(floors: number): number { return 12 * 7 + 4 * (superNearDraws(floors) - 7) }
 
 /** Everything a far base draws: one call per part, per piece on its shelves, per sign model, and a super base's light. */
 export function farBaseDraws(floors: number, pieces: number, sign: number, superBase = false): number {

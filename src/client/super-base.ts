@@ -1,6 +1,6 @@
 import { engine, Entity, Transform, MeshRenderer, Material, Tween, PBMaterial_PbrMaterial, GltfContainer, EasingFunction } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { FLOOR_HEIGHT, BASE_SIDE } from '../shared/schemas'
+import { FLOOR_HEIGHT } from '../shared/schemas'
 import { mutation } from '../shared/loot-table'
 import { puff } from './impact'
 
@@ -11,7 +11,11 @@ import { puff } from './impact'
 
   - A crystal floating over each corner tower, turning slowly.
   - From each crystal a pillar of light rising into the sky, narrowing as it climbs.
-  - Two golden rings and seven shards turning round the storeys, above head height.
+  - Golden rings and seven shards turning round the floors, above head height: a ring over the
+    roof and one round every second floor under it, so the floors in the middle of a tall super
+    base carry light too (founder, 23 Dec 2026: « ceux qui seront en bas et au millieu setont
+    juste avec les mems briques »). They turn outside the corner towers: at 10.4 m the ring cut
+    through them as soon as a base had two floors (« il rentre dans la base la non ? »).
   - A rune circle on the ground round the plinth, with a kerb of light.
 
   - Lightning between two neighbouring crystals, now and then (founder, 23 Dec 2026, on a close
@@ -36,6 +40,21 @@ const SKY_Y = 46
 const SKY_OVER_ROOF = 26
 const CORNER = 7.1
 const SHARDS = 7
+/*
+  The corner towers reach 7.58 m from the axis on both sides, 10.72 m at the corner itself. A ring
+  tilted by 12 degrees comes 2 % nearer the axis where it dips, so 11.8 m leaves 0.8 m of air.
+*/
+const RING_RADIUS = 11.8
+const RING_LOOKS: ReadonlyArray<readonly [number, number, number]> = [[-12, 8, -5], [9, -6, 7]]
+
+/** Where a super base's rings turn: over the roof, then round every second floor going down (one floor: as validated, a second ring at 5.5 m). */
+export function ringHeights(floors: number): number[] {
+  const roof = floors * FLOOR_HEIGHT + 0.64
+  const out = [roof + 2.2]
+  if (floors <= 1) out.push(5.5)
+  for (let k = floors - 1; k >= 1; k -= 2) out.push(k * FLOOR_HEIGHT - 2)
+  return out
+}
 
 /*
   The lightning. One plane and its twin at a right angle, so it shows from the street and from
@@ -218,10 +237,12 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
 
   if (!far) {
     boltRig(holder, crystalY, hex)
-    // Two golden rings, each tilted its own way, at the heights and widths of the validated render.
+    // The golden rings, tilted one way then the other and turning against each other.
     const gold = skin > 0 ? hex : GOLD
-    const mid = Math.max(5.5, roof * 0.55)
-    for (const [y, r, tilt, roll, spin] of [[mid, 10.4, 9, -6, 7], [roof + 2.2, 9.8, -12, 8, -5]]) {
+    const heights = ringHeights(floors)
+    for (let i = 0; i < heights.length; i++) {
+      const y = heights[i], r = RING_RADIUS
+      const [tilt, roll, spin] = RING_LOOKS[i % 2]
       const tilted = engine.addEntity()
       Transform.create(tilted, { parent: holder, position: Vector3.create(0, y, 0), rotation: Quaternion.fromEulerDegrees(tilt, 0, roll) })
       const turning = engine.addEntity()
@@ -246,7 +267,8 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
     Tween.setRotateContinuous(ring, Quaternion.fromEulerDegrees(0, 90, 0), 9)
     for (let k = 0; k < SHARDS; k++) {
       const a = (2 * Math.PI * k) / SHARDS + 0.4
-      const r = BASE_SIDE / 2 + 3.2 + 0.4 * Math.sin(k * 2.1)
+      // Outside the corner towers, like the rings.
+      const r = RING_RADIUS - 0.2 + 0.4 * Math.sin(k * 2.1)
       const y = 4.2 + ((k * 0.37) % 1) * Math.max(1, roof - 0.7)
       crystal(ring, Vector3.create(r * Math.cos(a), y, r * Math.sin(a)), 0.3, 1.2, hex, 0)
     }

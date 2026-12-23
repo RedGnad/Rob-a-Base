@@ -89,7 +89,7 @@ import { clicMonde } from './monde'
 import { pickUp } from './carry'
 import { HUE, TOAST, lisible } from './theme'
 import { isMobile } from '@dcl/sdk/platform'
-import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES, SUPER_FAR_DRAWS, SUPER_NEAR_DRAWS, SUPER_FAR_TRIANGLES, SUPER_NEAR_TRIANGLES } from '../shared/far-blocks'
+import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES, SUPER_FAR_DRAWS, superNearDraws, SUPER_FAR_TRIANGLES, superNearTriangles } from '../shared/far-blocks'
 
 type Floor = {
   /** Ce qui est dessine: quatre maillages fusionnes, un materiau chacun. */
@@ -391,7 +391,7 @@ function baseCost(
   const enseigne = p.ownerName === '' ? 0 : 1 + glyphCount3D(signSegments(p))
   // Far, the storeys are joined blocks; near, each storey is its own four models (the top one draws no climb).
   // A super base's light: one material and one draw per primitive (super-base.ts).
-  const sf = p.superBase ? SUPER_FAR_DRAWS : 0, sn = p.superBase ? SUPER_NEAR_DRAWS : 0
+  const sf = p.superBase ? SUPER_FAR_DRAWS : 0, sn = p.superBase ? superNearDraws(etages) : 0
   const loin: Cost = { mats: 2 + sf, draws: FAR_BASE_FIXED_DRAWS + farStoreyDraws(etages) + pieces + enseigne + sf, tris: farBaseTriangles(etages, rarities) + (p.superBase ? SUPER_FAR_TRIANGLES : 0) }
   if (!pres) return loin
   const single = singleStoreyDraws(etages) - 1 - farStoreyDraws(etages)
@@ -412,7 +412,7 @@ function baseCost(
   }
   return {
     mats: loin.mats + extras + rays + sn, draws: loin.draws + single + extras + heads + rays + pieces + lit + stepped + sn,
-    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps) + (p.superBase ? SUPER_NEAR_TRIANGLES : 0)
+    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps) + (p.superBase ? superNearTriangles(etages) : 0)
   }
 }
 

@@ -6,8 +6,9 @@ colour (the material tints it, src/client/super-base.ts):
 - super-runes.png, the rune circle a super base stands in (founder, 23 Dec 2026, look validated), drawn flat on the
 ground around the plinth: two rings, sixteen ticks between them, a rune in each gap, and a kerb
 of light round the plinth. The plane it is drawn on is 20 m across.
-- super-orbit.png, a golden orbit ring: one thin circle on the rim of its plane, tilted round
-  the storeys (the validated render's two rings, 23 Dec 2026).
+- super-orbit.png, a golden orbit ring on the rim of its plane, tilted round the floors, with
+  three bright heads so its turning shows.
+- super-bolt.png, the lightning between the corner crystals, four shapes.
 
     python3 tools/model/build-super-runes.py
 """
@@ -68,21 +69,32 @@ out.save(OUT, optimize=True)
 print(OUT, os.path.getsize(OUT), 'bytes')
 
 
-# The orbit ring: a thin circle at the plane's rim, its glow on both sides.
+# The orbit ring (founder, 23 Dec 2026, on a picture of it finer with bright points: « l'anneau est bien et tu peux
+# meme le faire plus visible ou epais »). A line at the plane's rim that swells three times round into a bright head:
+# a ring that is the same all the way round turns without anyone seeing it turn. The plane is 25 m across, so a
+# pixel is 2.5 cm: the line is 0.3 m thick, 0.6 m at a head.
 ORBIT = os.path.join(os.path.dirname(OUT), 'super-orbit.png')
-O = 256
+O = 1024
 big = Image.new('L', (O * S, O * S), 0)
 od = ImageDraw.Draw(big)
-oc, r, w = O * S / 2, O * S / 2 * 0.94, O * S * 0.012
-od.ellipse((oc - r - w, oc - r - w, oc + r + w, oc + r + w), fill=255)
-od.ellipse((oc - r + w, oc - r + w, oc + r - w, oc + r - w), fill=0)
+oc, r = O * S / 2, O * S / 2 * 0.94
+STEPS, HEADS = 2400, 3
+for k in range(STEPS):
+    a = 2 * math.pi * k / STEPS
+    phase = (k / STEPS * HEADS) % 1.0
+    w = (12.0 + 12.0 * phase ** 3) * S
+    x, y = oc + r * math.cos(a), oc + r * math.sin(a)
+    od.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=int(185 + 70 * phase ** 2))
+for j in range(HEADS):
+    a = 2 * math.pi * (j + 0.995) / HEADS
+    x, y = oc + r * math.cos(a), oc + r * math.sin(a)
+    od.ellipse((x - 17 * S, y - 17 * S, x + 17 * S, y + 17 * S), fill=255)
 ring = big.resize((O, O), Image.LANCZOS)
-halo = ring.filter(ImageFilter.GaussianBlur(2.5)).point(lambda v: int(v * 0.6))
+halo = ring.filter(ImageFilter.GaussianBlur(7)).point(lambda v: int(v * 0.6))
 orbit = Image.new('RGBA', (O, O), (255, 255, 255, 0))
 orbit.putalpha(ImageChops.lighter(ring, halo))
 orbit.save(ORBIT, optimize=True)
 print(ORBIT, os.path.getsize(ORBIT), 'bytes')
-
 
 # The lightning between the corner crystals (founder, 23 Dec 2026: « je valide cet effet electrique »): four shapes,
 # one per row, each a jagged line from one short edge of its cell to the other with two short offshoots. A cell is
