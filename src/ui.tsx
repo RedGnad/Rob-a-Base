@@ -226,9 +226,6 @@ const Centre = (props: { top?: number; bottom?: number; decalage?: boolean; chil
   )
 }
 
-/** The strip at the right edge of a dialog body where the client draws its scrollbar. */
-const SCROLLBAR_COVER_W = 26
-
 /**
  * The right-hand corner, as a stack with air between its tenants.
  *
@@ -603,14 +600,18 @@ const MenuWindow = () => {
       </UiEntity>
 
       {/*
-        The body scrolls natively, and the client's scrollbar is covered.
+        The body scrolls natively, and the client's scrollbar shows.
 
         A first answer replaced scrolling with pages of our own; the owner preferred the
-        native drag on a phone and was right (3 Sep). The bar itself is not ours to style
-        or hide in this SDK (no such property in 7.26.1), but it is drawn inside the
-        body's box at its right edge, and a plate of ours laid over that strip, later in the
-        tree, sits on top of it. What tells the player there is more is the fade along the
-        bottom edge, the affordance the platforms use once a bar is gone.
+        native drag on a phone and was right (3 Sep). The bar was then covered by a plate of
+        ours, and a fade along the bottom edge was left to say there was more. It did not say
+        it: in the playtest of 22 Dec 2026 players took a long time to find out the shop
+        scrolled at all. The shop's first screen ended on the DEFEND title, dimmed by the
+        fade, and a title at the bottom of a window reads as its last line. Nielsen Norman
+        Group calls it the illusion of completeness (Kim Flaherty, 2016): content must be seen
+        to go on past the edge, and a clean gap reads as the end. So the bar is no longer
+        covered, the fade is gone, and the shop is laid out so that its first screen cuts
+        through a row (see `HAUTEUR_SHOP`). The other tabs share the bar.
       */}
       <UiEntity uiTransform={{ width: '100%', height: corps }}>
         <UiEntity
@@ -624,37 +625,6 @@ const MenuWindow = () => {
           <IndexContent />
           <TravelContent />
         </UiEntity>
-        {deborde && (
-          <UiEntity
-            uiTransform={{
-              /*
-                Drawn over the client's scrollbar, and TRANSPARENT to the thumb.
-
-                It used to block pointer events, and it sits twenty-six pixels wide against the
-                right edge of the scrolling body while a row's action button ends ten pixels
-                from that same edge: the right sixteen pixels of every BUY, SET and WIELD in
-                the menu were dead, so a press that landed there did nothing at all, no sound,
-                no plate pushed in (owner, 5 Sep: "j'appuie clairement et parfois rien"). A
-                cover hides a scrollbar; it has no reason to eat the press underneath it.
-              */
-              width: SCROLLBAR_COVER_W, height: corps, positionType: 'absolute',
-              position: { top: 0, right: 0 }, pointerFilter: 'none'
-            }}
-            uiBackground={{ color: Color4.fromHexString('#1b3054ff') }} />
-        )}
-        {deborde && (
-          <UiEntity
-            uiTransform={{
-              width: '100%', height: 56, positionType: 'absolute', position: { bottom: 0, left: 0 }
-            }}
-            uiBackground={{
-              texture: { src: 'assets/ui/fade-right.png' }, textureMode: 'stretch',
-              // The strip is dark at u = 1. Corners go bottom-left, top-left, top-right,
-              // bottom-right (docs.decentraland.org, ui_background), so the dark end lands
-              // on the bottom edge and the fade rises from it.
-              uvs: [1, 0, 0, 0, 0, 1, 1, 1]
-            }} />
-        )}
       </UiEntity>
     </UiEntity>
   )

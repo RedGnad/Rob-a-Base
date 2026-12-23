@@ -63,7 +63,7 @@ function prixTourelle(tier: number): number {
   only where it reports LIVE state the player cannot see from here, which is the armed floor.
 */
 const Famille = (props: { titre: string; note?: string }) => (
-  <UiEntity uiTransform={{ width: '100%', height: TITRE_FAMILLE, flexDirection: 'row', alignItems: 'center', margin: { top: 10, bottom: 6 } }}>
+  <UiEntity uiTransform={{ width: '100%', height: TITRE_FAMILLE, flexDirection: 'row', alignItems: 'center' }}>
     {/* Fixed widths, because a Label given none resolves to nothing in this layout engine. */}
     <Label value={props.titre} fontSize={TYPE.label} color={Color4.fromHexString('#ffd166ff')}
       uiTransform={{ width: 220, height: TITRE_FAMILLE }} textAlign="middle-left" textWrap="nowrap" />
@@ -155,8 +155,18 @@ const ECHELLE = [...GEARS].sort((a, b) => a.prestige - b.prestige || a.id - b.id
 
 function mmss(s: number): string { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 
-/** Four family headers, the fixed rows, the gear ladder and the charm. The window scrolls past the dialog cap. */
-export const HAUTEUR_SHOP = 4 * (TITRE_FAMILLE + 16) + (7 + GEARS.length) * (RANG + 14 + ENTRE - 6)
+/**
+ * Four family headers, the fixed rows, the gear ladder and the charm. The window scrolls past the dialog cap.
+ *
+ * The first screen must END THROUGH A ROW, never on a line or a gap (playtest, 22 Dec 2026: players
+ * took a long time to see the shop scrolled). The dialog body is 474 high. With 16 px of air
+ * around each family title, the first screen stopped on the DEFEND title, which reads as the
+ * last line of a list. Without that air the titles still stand apart (gold, and a row's own
+ * 12 px under the row above), and the first ARM row comes up 36 px into view: the top of its
+ * plate, of its picture, of its name and of its button, cut at the edge. Adding a row or a
+ * family above it moves that cut: check the first screen again.
+ */
+export const HAUTEUR_SHOP = 4 * TITRE_FAMILLE + (7 + GEARS.length) * (RANG + 14 + ENTRE - 6)
 
 export const ShopContent = () => {
   if (!shopView.open) return null
