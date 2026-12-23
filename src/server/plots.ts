@@ -622,6 +622,25 @@ function foldIntoSuperBase(p: Profil, b: Base | undefined): number | null {
 }
 
 /**
+ * Traps and mines left above what the base still stands at go back to their owner's pocket. The
+ * fold kept them where they stood, on floors that were gone: five plates hung in the sky beside the
+ * founder's super base (his screenshot, 23 Dec 2026). What stands on the roof stays. Called at the
+ * fold, and on every arrival in a super base so the ones already folded are put right once.
+ * Gear 0 is the trap's plate, gear 7 the mine (server/gear.ts).
+ */
+function pocketGearAbove(address: string): void {
+  const b = bases.get(address)
+  if (!b || !profiles.has(address) || b.mines.length === 0) return
+  const roof = openFloors(b.floorsBought) * FLOOR_HEIGHT + 1
+  const high = b.mines.filter((m) => m.y > roof)
+  if (high.length === 0) return
+  b.mines = b.mines.filter((m) => m.y <= roof)
+  for (const m of high) addGear(address, m.plate === true ? 0 : 7)
+  dirtyBases.add(address)
+  log(`${b.name}: ${high.length} trap(s) or mine(s) above the roof went back to the pocket`)
+}
+
+/**
  * A super base back to the tower it was, a full twelve storeys at prestige 10, for an admin order
  * only (admin.ts): the evolution can then be played again with the real prestige. Its pieces, coins,
  * sentries and skin stay as they are. False when there is no such profile or it is no super base.
@@ -1188,6 +1207,7 @@ export async function welcome(address: string): Promise<void> {
     // The days away are worn on the departure they belong to, before it is overwritten, and told on the return screen.
     wearTurrets(existing, Date.now(), existing.lastSeen, true)
     existing.lastSeen = Date.now()
+    if (existing.superBase === true) pocketGearAbove(address)
     dirtyBases.add(address)
     publish(existing)
     log(`${name} found their base at ${existing.x},${existing.z}`)
@@ -2224,6 +2244,7 @@ export function tenterRebirth(address: string): { ok: boolean; reason?: string; 
   const b = bases.get(address)
   const evolved = p.rebirths >= SUPER_BASE_PRESTIGE ? foldIntoSuperBase(p, b) : null
   if (b) { b.items = [...p.items]; dirtyBases.add(address); publish(b) }
+  if (b && p.superBase === true) pocketGearAbove(address)
   if (evolved !== null && b) {
     // Everyone present sees it: the tower goes up in light storey by storey, and the news goes round.
     void room.send('superBaseRisen', { name: b.name, owner: address, from: evolved, to: openFloors(p.floorsBought ?? 0) })
