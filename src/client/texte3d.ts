@@ -179,8 +179,9 @@ export function place3DText(parent: Entity, segments: Segment3D[], estompe: bool
   atlas cell, and a model file is counted once however many copies stand. The sign can then stand
   on every base at every distance, and never appears on the way in.
 
-  Same layout as `place3DText`, letter for letter. Only the faces the sign uses exist as files:
-  every glyph in the name face, the digits in the money face, the prestige star. Anything else
+  Same layout as `place3DText`, letter for letter. Only the faces the signs use exist as files:
+  every glyph in the name face, every glyph of the money face lit (the convoy label) and its digits
+  greyed (the prestige level), the prestige star. Anything else
   falls back to the plane, so a new use shows up as a material in the budget, not as a hole.
 */
 const GLYPH_DIR = 'assets/glyphs/'
@@ -189,7 +190,9 @@ const GLYPH_IMAGE: Record<string, string> = { 'ui-prestige.png': 'prestige' }
 function glyphFile(role: keyof typeof FONT_FILES, ch: string, estompe: boolean): string | null {
   const idx = ATLAS.glyphs.indexOf(ch)
   if (idx < 0 || ch === ' ') return null
-  if (role !== 'name' && !(role === 'money' && ch >= '0' && ch <= '9')) return null
+  // Files exist for the name face in both looks, the money face lit, and its digits greyed too
+  // (tools/model/build-glyphs.py).
+  if (role !== 'name' && !(role === 'money' && (!estompe || (ch >= '0' && ch <= '9')))) return null
   return `${GLYPH_DIR}${role}${estompe ? '-dim' : ''}-${String(idx).padStart(2, '0')}.glb`
 }
 

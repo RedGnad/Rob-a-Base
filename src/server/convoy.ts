@@ -8,7 +8,7 @@ import {
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
-  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests
+  positionOf, displayName, addCrate, cratesOf, pay, crediter, baseDe, advanceQuest, pushQuests, presents
 } from './plots'
 import { crate } from '../shared/loot-table'
 import { bankToCover } from './collect'
@@ -23,6 +23,8 @@ type State = {
   /** What the holder really paid, and gets back when outbid: less than `pricePaid` for a newcomer's first box. */
   refund: number
   owner: string
+  /** Everyone who held it, the first buyer included: told who got it when it lands, if more than one. */
+  bidders: Set<string>
   depart: { x: number; z: number }
   cible: { x: number; z: number }
   debutMs: number
@@ -69,6 +71,7 @@ export function startConvoy(buyer: string, crateTier: number, price: number, fro
     pricePaid: price,
     refund: paid,
     owner: buyer,
+    bidders: new Set([buyer]),
     depart: { x: from.x, z: from.z },
     cible: { x: b.x, z: b.z },
     debutMs: Date.now(),
@@ -136,6 +139,7 @@ export function runConvoys(): void {
     e.depart = { x: ici.x, z: ici.z }
     e.cible = { x: nb.x, z: nb.z }
     e.owner = a
+    e.bidders.add(a)
     e.pricePaid = price
     e.refund = price
     e.debutMs = Date.now()
@@ -173,6 +177,11 @@ export function runConvoys(): void {
       addCrate(e.owner, e.crateTier)
       void room.send('inventory', { crates: cratesOf(e.owner) }, { to: [e.owner] })
       void room.send('convoyArrived', { crateTier: e.crateTier }, { to: [e.owner] })
+      // A tester could not tell who got a crate they had bid on (founder, 23 Dec 2026): it simply
+      // vanished at someone's base. The other bidders still here are told, and nobody else.
+      const here = e.bidders.size > 1 ? presents() : null
+      const losers = here === null ? [] : [...e.bidders].filter((x) => x !== e.owner && here.has(x))
+      if (losers.length > 0) void room.send('convoyWon', { byName: displayName(e.owner), crateTier: e.crateTier }, { to: losers })
       log(`convoy ${id}: delivered to ${displayName(e.owner)}`)
       Convoy.deleteFrom(e.entity)
       engine.removeEntity(e.entity)

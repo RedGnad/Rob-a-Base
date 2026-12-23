@@ -102,6 +102,7 @@ export const MESSAGES = {
   outbidWon: Schemas.Map({ fromName: Schemas.String, price: Schemas.Int64, crateTier: Schemas.Int }),
   outbidFeed: Schemas.Map({ byName: Schemas.String, fromName: Schemas.String, price: Schemas.Int64 }),
   convoyArrived: Schemas.Map({ crateTier: Schemas.Int }),
+  convoyWon: Schemas.Map({ byName: Schemas.String, crateTier: Schemas.Int }),
 
   buySentry: Schemas.Map({ tier: Schemas.Int }),
   sentryBought: Schemas.Map({ charges: Schemas.Int, cost: Schemas.Int64, floor: Schemas.Int }),

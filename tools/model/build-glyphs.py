@@ -15,8 +15,8 @@ bleed as `texte3d.ts`, and lit the same way: alpha test at 0.5, emissive 0.35, a
 absent owner (albedo 0.62 0.66 0.74, emissive 0.12) baked into a "-dim" twin. Double sided, like
 the plane, so the back shows the mirrored letter the plate hides.
 
-Writes assets/glyphs/: name-NN.glb and name-dim-NN.glb for every atlas cell, money-NN.glb and
-money-dim-NN.glb for the digits (the prestige level), prestige.glb, prestige-dim.glb, sign.glb,
+Writes assets/glyphs/: name-NN.glb and name-dim-NN.glb for every atlas cell, money-NN.glb for
+every cell (the convoy label) and money-dim-NN.glb for the digits (the prestige level), prestige.glb, prestige-dim.glb, sign.glb,
 and the atlases they cite, copied next to them so each is loaded once for all its letters.
 """
 import json, os, re, shutil, struct
@@ -90,11 +90,15 @@ def main():
         v1 = 1 - row / rows - BLEED
         v0 = 1 - (row + 1) / rows + BLEED
         prim = quad(u0, v0, u1, v1)
-        roles = ['name'] + (['money'] if ch.isdigit() else [])
-        for role in roles:
+        # The name face and the money digits come in both looks, for the facade sign. The money
+        # face's other glyphs come lit only: the convoy label spells words in gold (OUTBID, TO
+        # TAKE IT) and is never greyed.
+        for role, dim in (('name', True), ('money', ch.isdigit())):
             write(f'{role}-{idx:02d}.glb', prim, files[role], LIT)
-            write(f'{role}-dim-{idx:02d}.glb', prim, files[role], DIM)
-            count += 2
+            count += 1
+            if dim:
+                write(f'{role}-dim-{idx:02d}.glb', prim, files[role], DIM)
+                count += 1
     whole = quad(0.0, 0.0, 1.0, 1.0)
     write('prestige.glb', whole, 'ui-prestige.png', LIT)
     write('prestige-dim.glb', whole, 'ui-prestige.png', DIM)

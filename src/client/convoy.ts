@@ -1,9 +1,9 @@
 import { caisse, demolir } from './toy'
 import {
-  engine, Transform, MeshCollider, TextShape, Billboard, BillboardMode, Entity,
+  engine, Transform, MeshCollider, Billboard, BillboardMode, Entity,
   PointerEvents, PointerEventType, InputAction, inputSystem, ColliderLayer
 } from '@dcl/sdk/ecs'
-import { Color4, Vector3 } from '@dcl/sdk/math'
+import { Vector3 } from '@dcl/sdk/math'
 import { Convoy, CONVOY_OUTBID, convoyPosition } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { floatAmount } from './juice'
@@ -12,9 +12,29 @@ import { alerter, myClientAddress } from './theft'
 import { TOAST } from './theme'
 import { crateArrives } from './crate-arrival'
 import { clicMonde } from './monde'
-import { LISIBLE_3D } from './texte3d'
+import { place3DTextShared } from './texte3d'
 
-type View = { body: Entity; label: Entity; texte: string }
+type View = { body: Entity; label: Entity; texte: string; lignes: Entity | null }
+
+/*
+  The label says where the crate goes, in the game's own lettering (founder, 23 Dec 2026).
+
+  A tester could not tell where a convoy was going, who held the bid, or who got it in the end.
+  The label named the holder in the platform font, white then the crate's colour over a crate
+  crossing the plaza, which the founder found hard to read already. "TO <holder>" answers both
+  the first two at once, since a crate always walks to whoever holds it, and the price to take
+  it sits under it in gold, the colour money has everywhere in the HUD. The crate's name left
+  the label: its colour and its model already say it.
+
+  Letter sizes in metres of atlas cell, capitals filling 62 % of it. The holder's capitals stand
+  about 0.22 m, twice the platform text this replaces (about 0.12 m, measured against a Basic Box
+  on the belt capture); a facade sign's 0.78 would make the line three times as wide as a small
+  crate. One place to change them after a look in game.
+*/
+const LABEL_HEAD = 0.36
+const LABEL_PRICE = 0.28
+/** The air between the two lines, between their cells. */
+const LABEL_GAP = 0.04
 const views = new Map<number, View>()
 /*
   The last TWO values received per convoy, with the local time each arrived.
@@ -40,6 +60,11 @@ export function setupConvoy(): void {
     // The refund comes back in view, as the price left (server `pay`).
     floatAmount(d.rembourse, false)
   })
+  // Only for those who bid on a disputed crate and did not get it (server convoy.ts): a convoy
+  // nobody fought over ends as it always did, without a word to anyone else.
+  room.onMessage('convoyWon', (d) => {
+    alerter(`${d.byName.toUpperCase()} GOT THE ${crate(d.crateTier).name.toUpperCase()}`, '#ffd166', TOAST.result)
+  })
   room.onMessage('convoyArrived', (d) => {
     // Seen and heard: a player at the far end of the field does not see the crate land
     // (owner, 5 Sep: "il n'y a pas de feedback quand un crate est livre"). It now comes on
@@ -55,7 +80,6 @@ export function setupConvoy(): void {
       vivants.add(c.convoyId)
       let v = views.get(c.convoyId)
       const b = crate(c.crateTier)
-      const color = Color4.fromHexString(b.color + 'ff')
 
       if (v === undefined) {
         const body = engine.addEntity()
@@ -77,18 +101,11 @@ export function setupConvoy(): void {
         // is a tap. The belt's parked crates keep their solid, they do not move.
         MeshCollider.setBox(body, ColliderLayer.CL_POINTER)
         caisse(body, c.crateTier)
+        // The lines turn with the camera, as BUILD HERE does (slots.ts).
         const label = engine.addEntity()
-        Transform.create(label, { position: Vector3.create(0, -5, 0), scale: Vector3.create(0.5, 0.5, 0.5) })
+        Transform.create(label, { position: Vector3.create(0, -5, 0) })
         Billboard.create(label, { billboardMode: BillboardMode.BM_Y })
-        /*
-          Cette etiquette n'avait AUCUN contour, et c'est l'une des deux du jeu dans ce cas.
-
-          Du blanc, puis la couleur de la caisse, poses nus au-dessus d'une caisse qui traverse
-          la place: sur le ciel clair ou sur la rue pale, il ne restait rien a lire. Le
-          proprietaire l'a signalee nommement (7 Sep). Elle prend le traitement commun.
-        */
-        TextShape.create(label, { text: '', fontSize: 3, textColor: Color4.White(), ...LISIBLE_3D })
-        v = { body, label, texte: '' }
+        v = { body, label, texte: '', lignes: null }
         views.set(c.convoyId, v)
       }
 
@@ -117,21 +134,25 @@ export function setupConvoy(): void {
       const tc = Transform.getMutableOrNull(v.body)
       // Carried half a metre off the ground whatever its size, the label riding above it.
       if (tc !== null) tc.position = Vector3.create(x, 0.5 + b.size / 2, z)
+      // The price line's centre where the old label's middle stood, the holder above it.
       const te = Transform.getMutableOrNull(v.label)
       if (te !== null) te.position = Vector3.create(x, 0.5 + b.size + 0.6, z)
 
       const mine = c.owner.toLowerCase() === myClientAddress()
       const price = Math.ceil(c.pricePaid * CONVOY_OUTBID)
-      const voulu = mine
-        ? `${b.name}\nyours - ${formatIncome(price)} to take it`
-        : `${b.name}\n${c.holderName} - OUTBID ${formatIncome(price)}`
+      const head = mine ? 'TO YOU' : `TO ${c.holderName.slice(0, 14)}`
+      const sub = mine ? `${formatIncome(price)} TO TAKE IT` : `OUTBID ${formatIncome(price)}`
+      const voulu = `${head}\n${sub}`
       if (voulu !== v.texte) {
         v.texte = voulu
-        const ts = TextShape.getMutableOrNull(v.label)
-        if (ts !== null) {
-          ts.text = voulu
-          ts.textColor = mine ? Color4.fromHexString('#8fe08fff') : color
-        }
+        // With its letters: removing the root alone left every letter orphaned in the scene.
+        if (v.lignes !== null) engine.removeEntityWithChildren(v.lignes)
+        const lignes = engine.addEntity()
+        Transform.create(lignes, { parent: v.label })
+        const haut = place3DTextShared(lignes, [{ texte: head, role: 'name', taille: LABEL_HEAD }], false)
+        Transform.getMutable(haut).position = Vector3.create(0, (LABEL_HEAD + LABEL_PRICE) / 2 + LABEL_GAP, 0)
+        place3DTextShared(lignes, [{ texte: sub, role: 'money', taille: LABEL_PRICE }], false)
+        v.lignes = lignes
         PointerEvents.createOrReplace(v.body, {
           pointerEvents: [
             { eventType: PointerEventType.PET_DOWN, eventInfo: { showFeedback: false, button: InputAction.IA_POINTER, hoverText: mine ? 'Yours' : `Outbid  ${price}` } }
@@ -148,7 +169,7 @@ export function setupConvoy(): void {
     for (const [id, v] of [...views]) {
       if (vivants.has(id)) continue
       demolir(v.body)
-      engine.removeEntity(v.label)
+      engine.removeEntityWithChildren(v.label)
       views.delete(id)
       horloges.delete(id)
     }
