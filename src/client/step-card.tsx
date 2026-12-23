@@ -4,6 +4,7 @@ import { Glyphs, glyphWidth } from './glyphs'
 import { Btn, cue } from './ui-kit'
 import { active, zoneRenderer, BAND } from './layout'
 import { room } from '../shared/messages'
+import { fusionNeeds } from '../shared/schemas'
 import { formatIncome, RARITIES } from '../shared/loot-table'
 import { TUTORIAL_STEPS, TutorialStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
 import { tutoView, STEP_TEXTS, placingFirstBase } from './tutorial'
@@ -112,7 +113,7 @@ function fuseCard(): Card {
   const to = RARITIES[fuserOffer.from + 1]
   return {
     title: 'Fuse 3 of a kind',
-    line: from !== undefined && to !== undefined ? `Your 3 ${from.name}s become 1 ${to.name} at the fuser.` : 'Three of a kind become one better at the fuser.'
+    line: from !== undefined && to !== undefined ? `Your ${fusionNeeds(from.id)} ${from.name}s become 1 ${to.name} at the fuser.` : 'Three of a kind become one better at the fuser.'
   }
 }
 

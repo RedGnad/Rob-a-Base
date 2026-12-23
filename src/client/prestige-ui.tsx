@@ -85,12 +85,15 @@ function opensAt(level: number): Array<{ name: string; what: string }> {
   WHAT THE SUPER BASE PRESTIGES GIVE, IN A PICTURE (founder, 23 Dec 2026: « le panneau du
   prestige 11 ... ne parle meme pas de la base ameliorée ... Avec une petite image et tout ce
   serait super sympa », mock-up approved: « ok go »). The prestige that folds the tower shows the
-  super base it becomes; every one after it shows the storey it gives back.
+  super base it becomes; every one after it says the storey it gives back, in words alone: the
+  picture is the base the player does not have yet, and on the way to prestige 12 it showed a
+  one-storey super base to somebody standing in one (founder, 23 Dec 2026).
 */
 const SUPER_W = 470
+const STOREY_W = 320
 const SUPER_PIC = 152
 const SUPER_EDGE = Color4.fromHexString('#c4aaffff')
-type SuperCard = { title: string; notes: Array<{ text: string; color: Color4 }> }
+type SuperCard = { title: string; picture: boolean; width: number; notes: Array<{ text: string; color: Color4 }> }
 
 function superCardAt(level: number, folded: boolean, storeys: number): SuperCard | null {
   if (level < SUPER_BASE_PRESTIGE) return null
@@ -98,6 +101,8 @@ function superCardAt(level: number, folded: boolean, storeys: number): SuperCard
   if (!folded) {
     return {
       title: 'SUPER BASE',
+      picture: true,
+      width: SUPER_W,
       notes: [
         { text: 'your tower evolves', color: C.name },
         { text: `its pieces earn \u00d7${SUPER_ITEM_MULT}`, color: C.money },
@@ -107,6 +112,8 @@ function superCardAt(level: number, folded: boolean, storeys: number): SuperCard
   }
   return {
     title: `STOREY ${after}`,
+    picture: false,
+    width: STOREY_W,
     notes: [
       { text: 'comes back to your super base', color: C.name },
       { text: `its pieces still earn \u00d7${SUPER_ITEM_MULT}`, color: C.money },
@@ -116,11 +123,13 @@ function superCardAt(level: number, folded: boolean, storeys: number): SuperCard
 }
 
 const SuperBaseCard = (props: { card: SuperCard }) => {
-  const textW = SUPER_W - (14 + SUPER_PIC + 16) - 12
+  const textW = props.card.picture ? SUPER_W - (14 + SUPER_PIC + 16) - 12 : STOREY_W - 24
   return (
-    <UiEntity uiTransform={{ width: SUPER_W, height: HERO_H, flexDirection: 'row', alignItems: 'center', margin: { left: GAP } }} uiBackground={SKIN.card}>
-      <UiEntity uiTransform={{ width: SUPER_PIC, height: SUPER_PIC, margin: { left: 14, right: 16 }, borderWidth: 2, borderColor: SUPER_EDGE, borderRadius: 10 }}
-        uiBackground={{ texture: { src: 'assets/ui/super-base-card.jpg' }, textureMode: 'stretch' }} />
+    <UiEntity uiTransform={{ width: props.card.width, height: HERO_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', margin: { left: GAP } }} uiBackground={SKIN.card}>
+      {props.card.picture && (
+        <UiEntity uiTransform={{ width: SUPER_PIC, height: SUPER_PIC, margin: { left: 14, right: 16 }, borderWidth: 2, borderColor: SUPER_EDGE, borderRadius: 10 }}
+          uiBackground={{ texture: { src: 'assets/ui/super-base-card.jpg' }, textureMode: 'stretch' }} />
+      )}
       <UiEntity uiTransform={{ width: textW, height: HERO_H, flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
         <Line value={props.card.title} size={40} role="money" box={textW} />
         {props.card.notes.map((n, i) => (
@@ -249,7 +258,7 @@ export const PrestigePanel = () => {
 
   const superCard = superCardAt(level, theftView.superBase, myFloors())
   const opens = superCard !== null ? [] : opensAt(level)
-  const multW = INNER_W - opens.length * (OPEN_W + GAP) - (superCard !== null ? SUPER_W + GAP : 0)
+  const multW = INNER_W - opens.length * (OPEN_W + GAP) - (superCard !== null ? superCard.width + GAP : 0)
   // The tower folds at the prestige that makes the super base: its storeys do not stay as they are.
   const folds = superCard !== null && !theftView.superBase
   const stays = folds ? 'sentries, boxes and gear stay too' : 'floors, sentries, boxes and gear stay too'

@@ -1371,10 +1371,24 @@ export const Fusion = engine.defineComponent('basetycoon::fusion', {
 export const ECLIPSE_BOX_REFUSAL = 'only a super base can buy the Eclipse Box'
 export const FUSION_NEEDS = 3
 /**
- * The highest rung the fuser makes. The Eclipse above it comes from its box alone (founder,
- * 23 Dec 2026): three Secrets for one would empty the box of its reason.
+ * The highest rung the fuser makes for a player without a super base. Three Secrets for one
+ * Eclipse would empty the Eclipse Box of its reason.
  */
 export const FUSION_TOP = SECRET_RARITY
+/**
+ * Six Secrets make one Eclipse, for the owner of a super base only (founder, 23 Dec 2026: a
+ * super base is back to six shelves, and its prestige could not be reached on Secrets alone).
+ * Six because the trade is room, not income: six plain Secrets earn 495,924 a second and one
+ * plain Eclipse 545,531, so the fusion frees five shelves of six and the box stays the
+ * shortcut, six Secrets in one purchase.
+ */
+export const ECLIPSE_FUSION_NEEDS = 6
+/** The first rarity the fuser does not take, for this player. */
+export function fusionTop(superBase: boolean): number { return superBase ? ECLIPSE_RARITY : FUSION_TOP }
+/** How many pieces of this rarity one fusion takes. */
+export function fusionNeeds(rarity: number): number { return rarity >= SECRET_RARITY ? ECLIPSE_FUSION_NEEDS : FUSION_NEEDS }
+/** What a player reads when Secrets are offered to the fuser without a super base. */
+export const ECLIPSE_FUSION_REFUSAL = 'only a super base can fuse Secrets into an Eclipse'
 /*
   What a mutated toy fed to the fuser does to the roll: its mutation's weight rises by this
   much, on top of the crate weights (plain 1000, Gold 220 ... Phantom 1). One mutated input

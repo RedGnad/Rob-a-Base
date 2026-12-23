@@ -1,6 +1,6 @@
 import { engine, Transform, MeshRenderer, MeshCollider, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Entity, ColliderLayer, Tween, TweenSequence, EasingFunction, GltfContainer, AudioSource, timers } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { Fusion, FUSION_POS, FUSION_NEEDS, FUSION_ECHELLE, FUSION_RANGE, CENTER } from '../shared/schemas'
+import { Fusion, FUSION_POS, FUSION_NEEDS, FUSION_ECHELLE, FUSION_RANGE, CENTER, fusionNeeds } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { RARITIES, rarityOf, mutationDe, itemName, itemColor, rarity } from '../shared/loot-table'
 import { plasticDe, plastic, vif, TOY, remonter, demonter, spinLoop, itemFile } from './toy'
@@ -104,8 +104,18 @@ const PORTHOLE_Y = 0.85
 const PORTHOLE_DISC = 0.56
 const PIECE_SCALE = 0.42
 const CHIMNEY_TOP = Vector3.create(0, 3.34, 0.42)
-/** The gauge's marks, in degrees on the dial seen from the front: empty, one third, two thirds, full. */
-function needleDeg(fed: number): number { return 225 - 90 * Math.max(0, Math.min(FUSION_NEEDS, fed)) * (3 / FUSION_NEEDS) }
+/** The gauge, in degrees on the dial seen from the front, for a share of what the fusion needs: empty at 0, full at 1. */
+function needleDeg(share: number): number { return 225 - 270 * Math.max(0, Math.min(1, share)) }
+/**
+ * How far the pieces this player has fed go towards their fusion, 0 to 1. Three of a kind fill
+ * the dial a third each; the six Secrets of an Eclipse fill it a sixth each.
+ */
+function fedShare(): number {
+  const n = fuserView.codes.length
+  return n === 0 ? 0 : Math.min(1, n / fusionNeeds(rarityOf(fuserView.codes[0])))
+}
+/** The funnels that hold a ball for that share: one as soon as a piece is in, all three when the fusion is one piece away or done. */
+function funnelsFull(share: number): number { return Math.ceil(share * FUSION_NEEDS - 1e-9) }
 
 /*
   The machine turns its front, porthole and gauge to the walk, ten metres up towards the arrival: a
@@ -226,18 +236,19 @@ export function setupFuser(): void {
   let near = false
   let wokeAt = -WAKE_REST_MS
   const wake = (): void => {
-    const fed = fuserView.codes.length
+    const share = fedShare()
+    const fed = funnelsFull(share)
     replay(voice)
     steamBreath(machinePoint(CHIMNEY_TOP))
     // The needle kicks one mark up and falls back to what has really been fed.
-    const rest = Quaternion.fromEulerDegrees(0, 0, needleDeg(fed))
-    const kick = Quaternion.fromEulerDegrees(0, 0, needleDeg(fed) - 70)
+    const rest = Quaternion.fromEulerDegrees(0, 0, needleDeg(share))
+    const kick = Quaternion.fromEulerDegrees(0, 0, needleDeg(share) - 70)
     Tween.createOrReplace(needle, { mode: Tween.Mode.Rotate({ start: rest, end: kick }), duration: 240, easingFunction: EasingFunction.EF_EASEOUTBACK })
     TweenSequence.createOrReplace(needle, { sequence: [{ mode: Tween.Mode.Rotate({ start: kick, end: rest }), duration: 800, easingFunction: EasingFunction.EF_EASEQUAD }] })
     // A funnel that already holds a piece keeps its ball: only the empty ones light, in turn.
     for (let i = fed; i < balls.length; i++) {
       timers.setTimeout(() => {
-        if (i < fuserView.codes.length) return
+        if (i < funnelsFull(fedShare())) return
         const lit = Vector3.create(FUNNEL_BALL, FUNNEL_BALL, FUNNEL_BALL)
         Material.setPbrMaterial(balls[i], plasticDe(Color4.fromHexString(WAKE_LAMP + 'ff'), WAKE_GLOW))
         Tween.createOrReplace(balls[i], { mode: Tween.Mode.Scale({ start: Vector3.Zero(), end: lit }), duration: 180, easingFunction: EasingFunction.EF_EASEOUTBACK })
@@ -348,8 +359,10 @@ export function setupFuser(): void {
     if (key === drawn) return
     drawn = key
 
+    const share = fedShare()
+    const funnels = funnelsFull(share)
     for (let i = 0; i < balls.length; i++) {
-      const full = i < mine
+      const full = i < funnels
       // The wake's light gives way: a tween left running would shrink a ball just fed.
       if (Tween.has(balls[i])) { Tween.deleteFrom(balls[i]); TweenSequence.deleteFrom(balls[i]) }
       const t = Transform.getMutable(balls[i])
@@ -358,12 +371,12 @@ export function setupFuser(): void {
     }
     if (mine > 0) remonter(piece, itemFile(myLast))
     else demonter(piece)
-    if (mine !== needleAt) {
+    if (share !== needleAt) {
       const from = needleDeg(needleAt)
-      needleAt = mine
+      needleAt = share
       TweenSequence.deleteFrom(needle)
       Tween.createOrReplace(needle, {
-        mode: Tween.Mode.Rotate({ start: Quaternion.fromEulerDegrees(0, 0, from), end: Quaternion.fromEulerDegrees(0, 0, needleDeg(mine)) }),
+        mode: Tween.Mode.Rotate({ start: Quaternion.fromEulerDegrees(0, 0, from), end: Quaternion.fromEulerDegrees(0, 0, needleDeg(share)) }),
         duration: 450,
         easingFunction: EasingFunction.EF_EASEOUTBACK
       })

@@ -8,7 +8,7 @@ import { Btn, Defilant } from './ui-kit'
 import { PieceDisc } from './piece'
 import { toyImage } from './toy'
 import { active } from './layout'
-import { Plot, FUSION_NEEDS, FUSION_TOP, VIDE, poidsDesMutations, LUCK_MULT, incomeMultiplier } from '../shared/schemas'
+import { Plot, FUSION_NEEDS, ECLIPSE_FUSION_NEEDS, fusionTop, fusionNeeds, VIDE, poidsDesMutations, LUCK_MULT, baseIncomeMultiplier } from '../shared/schemas'
 import { RARITIES, MUTATIONS, rarityOf, mutationDe, traitsDe, itemIncome, nomDuCode, formatIncome, expectedMutationMult } from '../shared/loot-table'
 import { fusionCost } from '../shared/economy'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
@@ -45,6 +45,8 @@ export function closeFuser(): void { fuserPanelView.open = false }
 
   A row shows the fusion before it says it: the pieces that go in, each on its rarity's disc
   (client/piece.tsx), then the piece of the next rung. An empty disc is a piece still missing.
+  The six Secrets of an Eclipse stand in two rows of three smaller discs, in the same width and
+  the same height as three: the row says six at a glance and no column moves.
 */
 const CARD_W = 940
 const PAD = 22
@@ -55,6 +57,8 @@ const CARD_MARGIN = 20
 const DISC_IN = 48
 const DISC_OUT = 56
 const DISC_GAP = 6
+const DISC_SIX = 26
+const DISC_SIX_GAP = 4
 const ARROW_W = 28
 const PICTURES_W = FUSION_NEEDS * DISC_IN + (FUSION_NEEDS - 1) * DISC_GAP + ARROW_W + DISC_OUT
 const PICTURES_GAP = 14
@@ -81,7 +85,7 @@ function taken(m: { hopper: number[]; shelf: number[] }, r: number): number[] {
   const inside = m.hopper.filter((c) => rarityOf(c) === r)
   const onShelf = m.shelf.filter((c) => rarityOf(c) === r)
     .sort((x, y) => itemIncome(x, PRODUCTION_PER_RARITY) - itemIncome(y, PRODUCTION_PER_RARITY))
-  return [...inside, ...onShelf].slice(0, FUSION_NEEDS)
+  return [...inside, ...onShelf].slice(0, fusionNeeds(r))
 }
 
 /**
@@ -112,14 +116,14 @@ function chances(fedIn: number[]): string {
     .join(', ')
 }
 
-/** What fusing three of rarity `r` would cost this player now: the server's own formula. */
+/** What fusing rarity `r` would cost this player now: the server's own formula, with the multiplier the server uses (a super base's twelve included). */
 function priceOf(m: { hopper: number[]; shelf: number[] }, r: number): number {
   const fedIn = taken(m, r)
   const fed = fedIn.map(mutationDe).filter((mu) => mu > 0)
   const outWeights = poidsDesMutations(0, -1, theftView.luckSec > 0 ? LUCK_MULT : 1, fed)
   let incomeIn = 0
   for (const c of fedIn) incomeIn += itemIncome(c, PRODUCTION_PER_RARITY)
-  return fusionCost(r, incomeIn, expectedMutationMult(outWeights), incomeMultiplier(theftView.prestige))
+  return fusionCost(r, incomeIn, expectedMutationMult(outWeights), baseIncomeMultiplier(theftView.prestige, theftView.superBase))
 }
 
 /*
@@ -144,9 +148,9 @@ export function fuserInvites(): boolean { return fuserOffer.from >= 0 && fuserOf
 export function refreshFuserOffer(): void {
   const m = mine()
   let best = -1
-  for (const r of RARITIES.slice(0, FUSION_TOP)) {
+  for (const r of RARITIES.slice(0, fusionTop(theftView.superBase))) {
     const total = m.hopper.filter((c) => rarityOf(c) === r.id).length + m.shelf.filter((c) => rarityOf(c) === r.id).length
-    if (total < FUSION_NEEDS || r.id <= best) continue
+    if (total < fusionNeeds(r.id) || r.id <= best) continue
     if (theftView.coins < priceOf(m, r.id)) continue
     best = r.id
   }
@@ -157,7 +161,8 @@ export function refreshFuserOffer(): void {
 export const FusionPanel = () => {
   if (!fuserPanelView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
   const m = mine()
-  const fusable = RARITIES.slice(0, FUSION_TOP)
+  // The Secret's row, six of them for an Eclipse, is the super base owner's alone (shared/schemas.ts, `fusionTop`).
+  const fusable = RARITIES.slice(0, fusionTop(theftView.superBase))
   /*
     The card is as tall as its rows, and never taller than the screen. Six rows of 84 with the
     title, the two rules and BACK come to 790, on a phone canvas of 720: the rows give way first,
@@ -172,6 +177,7 @@ export const FusionPanel = () => {
   const buttonH = Math.min(TAP.menu, rowH - 6)
   const slots: number[] = []
   for (let i = 0; i < FUSION_NEEDS; i++) slots.push(i)
+  const INPUTS_W = FUSION_NEEDS * DISC_IN + (FUSION_NEEDS - 1) * DISC_GAP
   return (
     <UiEntity
       uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
@@ -184,7 +190,9 @@ export const FusionPanel = () => {
           <Glyphs value="FUSER" size={TYPE.title} role="name" align="center" box={CARD_W - 2 * PAD} />
         </UiEntity>
         <Label
-          value={`${FUSION_NEEDS} toys of one rarity fuse into one of the next, cheapest first`}
+          value={theftView.superBase
+            ? `${FUSION_NEEDS} of one rarity fuse into one of the next  \u00b7  ${ECLIPSE_FUSION_NEEDS} Secrets make an Eclipse`
+            : `${FUSION_NEEDS} toys of one rarity fuse into one of the next, cheapest first`}
           fontSize={TYPE.caption} color={C.dim}
           uiTransform={{ width: '100%', height: CAPTION_H }} textAlign="middle-center" textWrap="nowrap" />
         <Label
@@ -214,7 +222,8 @@ export const FusionPanel = () => {
           const fedIn = taken(m, r.id)
           const price = priceOf(m, r.id)
           const canPay = theftView.coins >= price
-          const enough = total >= FUSION_NEEDS
+          const needs = fusionNeeds(r.id)
+          const enough = total >= needs
           const next = r.id + 1
           return (
             <UiEntity key={r.id} uiTransform={{ width: '100%', height: rowH, flexDirection: 'row', alignItems: 'center' }}>
@@ -224,10 +233,21 @@ export const FusionPanel = () => {
                 line beside. A Secret this player has never held stays the mystery piece (toy.ts).
               */}
               <UiEntity uiTransform={{ width: PICTURES_W, height: DISC_OUT, flexDirection: 'row', alignItems: 'center', margin: { right: PICTURES_GAP } }}>
-                {slots.map((i) => (
+                {needs === FUSION_NEEDS ? slots.map((i) => (
                   <PieceDisc key={`in-${i}`} code={fedIn[i] ?? r.id * 100} size={DISC_IN}
                     right={i < FUSION_NEEDS - 1 ? DISC_GAP : 0} empty={fedIn[i] === undefined} />
-                ))}
+                )) : (
+                  <UiEntity uiTransform={{ width: INPUTS_W, height: DISC_OUT, flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between' }}>
+                    {[0, 1].map((line) => (
+                      <UiEntity key={`line-${line}`} uiTransform={{ height: DISC_SIX, flexDirection: 'row' }}>
+                        {slots.map((i) => (
+                          <PieceDisc key={`in-${line}-${i}`} code={fedIn[line * FUSION_NEEDS + i] ?? r.id * 100} size={DISC_SIX}
+                            right={i < FUSION_NEEDS - 1 ? DISC_SIX_GAP : 0} empty={fedIn[line * FUSION_NEEDS + i] === undefined} />
+                        ))}
+                      </UiEntity>
+                    ))}
+                  </UiEntity>
+                )}
                 <Label value=">" fontSize={TYPE.body} color={C.dim}
                   uiTransform={{ width: ARROW_W, height: DISC_OUT }} textAlign="middle-center" />
                 <PieceDisc code={next * 100} size={DISC_OUT} picture={toyImage(next, 0, theftView.bestRarity >= next)} />
@@ -244,11 +264,11 @@ export const FusionPanel = () => {
                 )}
               </UiEntity>
               <UiEntity uiTransform={{ width: BUTTON_COL, height: buttonH, justifyContent: 'flex-end' }}>
-                <Btn label={!enough ? `${FUSION_NEEDS} NEEDED` : `FUSE  ${formatIncome(price)}`}
+                <Btn label={!enough ? `${needs} NEEDED` : `FUSE  ${formatIncome(price)}`}
                   width={BUTTON_COL - 10} height={buttonH} primary={enough && canPay}
                   onClick={() => {
                     // A press that cannot act says why: a silent button is pressed again (owner, 4 Sep).
-                    if (!enough) { alerter(`NEED ${FUSION_NEEDS} ${r.name.toUpperCase()}S  ·  you have ${total}`, '#ffd166', TOAST.result); return }
+                    if (!enough) { alerter(`NEED ${needs} ${r.name.toUpperCase()}S  ·  you have ${total}`, '#ffd166', TOAST.result); return }
                     if (!canPay) { alerter(`NOT ENOUGH COINS  ·  ${formatIncome(Math.ceil(price - theftView.coins))} MORE`, '#ffd166', TOAST.result); return }
                     sendOrHold(() => { void room.send('fuseFromBase', { rarity: r.id }) })
                     closeFuser()
