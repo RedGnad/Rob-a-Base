@@ -13,6 +13,8 @@ import { fuserFront } from './fusion'
 import { fuserInvites } from './fusion-ui'
 import { fuseStepGuiding } from './step-card'
 import { hudGoal } from './goal'
+import { isMobile } from '@dcl/sdk/platform'
+import { FORCE_MOBILE_LAYOUT } from './theme'
 
 /**
  * The step beacon: where to go, said without a word.
@@ -20,9 +22,10 @@ import { hudGoal } from './goal'
  * The organisers' recap of the Show & Tell asks for "visual guidance instead of text-heavy
  * tutorials", and their live sessions showed why: a player with a paragraph on screen still
  * says "I don't know what to do". The panel says why, the central button says what to
- * press; this is the missing third voice, WHERE. One gold column of light and a bobbing
- * chevron over the current step's target: the crate to smash, the belt to buy from, the
- * neighbour to rob, the square your base can take, your own base when coins wait there.
+ * press; this is the missing third voice, WHERE. A gold ring breathing on the ground at the
+ * current step's target: the crate to smash, the belt to buy from, the neighbour to rob, the
+ * square your base can take, your own base when coins wait there. The bobbing chevron that
+ * stood over it is kept for a rush's first moments only (`chevronShown`).
  *
  * Two entities, emissive plastic, no light, no collider, no alpha: the phone budget's idea
  * of free. Hidden by scale, parked underground, like every other transient in the scene.
@@ -119,15 +122,19 @@ function cible(): Vector3 | null {
 }
 
 /*
-  The chevron steps aside while the player stands on the square they can build on.
+  The chevron is the rush's, and no longer the steps' (founder, 23 Dec 2026, from a tester).
 
-  There, the green marker, the large jumping BUILD HERE (slots.ts) and the ring at the feet already
-  say "here", and a chevron on the same spot only crowded the text and the player's name tag
-  (capture, 18 Nov 2026). It comes back over the nearest free square as soon as the player stands
-  on a refused one, which is when "where" is the question.
+  During a step the head arrow says which way and the hand on the button says what to press; a
+  cone bobbing over the target was a third voice saying the same thing, and it confused (« vu
+  qu'on a deja la fleche et le doigt sur le bouton il devient confus »). The ring on the ground
+  stays: it marks the arrival and puts nothing over anybody's head. Past the steps, a rush's first
+  moments keep the chevron over the belt: no arrow leads there, and it is the one mark seen from
+  across the plaza.
 */
 function chevronShown(): boolean {
-  return !(placingFirstBase() && slotView.active && slotView.valid)
+  if (currentStep() !== null) return false
+  const rush = rushAgeS()
+  return rush >= 0 && rush < RUSH_BEACON_S
 }
 
 /*
@@ -165,6 +172,17 @@ const FRONT_OUT = 48
 const POSE_SPEED = 9
 /** One outline, extruded, one material (tools/model/build-arrow.py). */
 const ARROW = 'assets/Models/head-arrow.glb'
+/*
+  On a phone the arrow lies on the ground at every step (founder, 23 Dec 2026, from a tester: « sur
+  mobile, il semblerais que la fleche depasse de l'ecran par le haut »). The phone's camera stands
+  three metres behind the player on a pivot at 1.71 m, with a sixty-degree field
+  (decentraland/godot-explorer, branch 1.x, player.tscn and camera_rig_helpers.gd, read the same
+  day): at the player, the picture ends between 3.2 and 3.4 m up, so an arrow at 3.25 m is cut and
+  there is no room left between the name tag and the edge. The ground is always in the picture.
+  There it wears a navy rim (tools/model/build-arrow.py): white had no edge on the snow nor on a
+  refused square's pale red. The computer keeps the arrow over the head.
+*/
+const GROUND_ARROW = 'assets/Models/ground-arrow.glb'
 /** The same arrow on the ground, for a player with loot over their head. */
 const GROUND_ARROW_Y = 0.35
 const GROUND_ARROW_AHEAD = 1.7
@@ -203,6 +221,7 @@ function setupHeadArrow(): void {
   let facing = true
   let pose = 0
   let heading = 0
+  let rimmed = false
   let held: { x: number; z: number } | null = null
   let holdLeft = 0
   engine.addSystem((dt) => {
@@ -248,7 +267,12 @@ function setupHeadArrow(): void {
       With stolen goods the loot stands where the arrow does (carry.ts, `raiseTrophy`), and higher
       up it would leave the screen: the arrow goes to the ground, a stride ahead on the way home.
     */
-    const loaded = carryView.code >= 0 && carryView.vole
+    const phone = isMobile() || FORCE_MOBILE_LAYOUT
+    if (phone !== rimmed) {
+      rimmed = phone
+      GltfContainer.getMutable(arrow).src = phone ? GROUND_ARROW : ARROW
+    }
+    const loaded = phone || (carryView.code >= 0 && carryView.vole)
     const ahead = loaded ? GROUND_ARROW_AHEAD : 0
     const rad = yaw * Math.PI / 180
     t.position = Vector3.create(

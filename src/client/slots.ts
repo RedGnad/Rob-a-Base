@@ -1,5 +1,7 @@
 import { TOY, plasticDe } from './toy'
 import { place3DText, LISIBLE_3D } from './texte3d'
+import { isMobile } from '@dcl/sdk/platform'
+import { FORCE_MOBILE_LAYOUT } from './theme'
 import {
   engine, Transform, MeshRenderer, Material, TextShape, Billboard, BillboardMode, Entity,
   PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, TweenLoop, EasingFunction, timers
@@ -64,6 +66,8 @@ export function togglePlacing(): void {
   played by the client, so nothing is written per frame.
 */
 const BUILD_HERE_SIZE = 0.84
+/** Where the marker's text rides on a phone: over the name tag, under the picture's top edge. */
+const PHONE_TEXT_Y = 2.85
 const WAVE_PERIOD_MS = 1200
 const STRIKE_BEFORE_END_MS = 180
 const WAVE_STEP_MS = 60
@@ -375,7 +379,10 @@ export function setupSlots(): void {
       // over the head at the very spot where the player stands, and above the gold arrow that
       // points the way from a refused square (captures, 18 Nov 2026). On a refused square the
       // arrow hangs at 3.25 m since 20 Nov, clear of the name tag, so the text goes to 4.05 m.
-      te.position = Vector3.create(x, slotView.valid ? 3.6 : 4.05, z)
+      // A phone's picture ends between 3.2 and 3.4 m above the feet (guidage.ts, `GROUND_ARROW`), and its
+      // arrow lies on the ground: both texts come down to the room that leaves over the name tag.
+      const phone = isMobile() || FORCE_MOBILE_LAYOUT
+      te.position = Vector3.create(x, phone ? PHONE_TEXT_Y : slotView.valid ? 3.6 : 4.05, z)
       te.scale = muet ? Vector3.Zero() : Vector3.create(0.7, 0.7, 0.7)
     }
     /*
