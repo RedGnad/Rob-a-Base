@@ -101,6 +101,7 @@ import { carryView, placeDown, swapDown, dropCarried, vendre } from './client/ca
 import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, protectedOwner, shelfSale } from './client/plots'
 import { hudGoal, goalText, goalPct } from './client/goal'
 import { combatView, holster } from './client/combat'
+import { TurretHero, turretHeroLive } from './client/turret-hero'
 
 export function setupUi() {
   /*
@@ -2391,6 +2392,9 @@ const uiComponent = () => {
         </UiEntity>
       </UiEntity>
     ))}
+
+    {/* A turret's stop, as a moment of its own (client/turret-hero.tsx). */}
+    {hud() && turretHeroLive() && <TurretHero />}
 
     <Prechauffe />
     

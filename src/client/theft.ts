@@ -16,6 +16,7 @@ import { cue } from './ui-kit'
 import { PENDING_CAP_S, OFFLINE_RATE } from '../shared/schemas'
 import { REVENGE_MS } from '../shared/absence'
 import { spokenDuration } from '../shared/duration'
+import { showTurretHero } from './turret-hero'
 
 export const theftView = {
   alertes: [] as Array<{ id: number; t: string; c: string; ne: number; until: number; keep: boolean }>,
@@ -335,12 +336,12 @@ export function setupTheft(): void {
     if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS  ·  closed ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
     else alerter(`DEFENDED  ·  closed to you ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
     /*
-      What the try did to the turret, on top (the newest plate stands first). Testers found the
-      turrets invincible: a thief read "STEAL FAILED" and a loss, never that each try spends one of
-      its shots, so a turret of nineteen looked like a wall. The count says it runs out; the group
-      raid stays for players to find (founder, 23 Dec 2026: « Turret stopped you, 18 shots left »).
+      What the try did to the turret. Testers found the turrets invincible: a thief read "STEAL
+      FAILED" and a loss, never that each try spends one of its shots, so a turret of nineteen
+      looked like a wall. It was a capsule (« Turret stopped you, 18 shots left »), hardly noticed;
+      it is now a moment of its own in the middle of the screen (turret-hero.tsx, founder, 23 Dec 2026).
     */
-    alerter(`TURRET STOPPED YOU  ·  ${d.left} shot${d.left === 1 ? '' : 's'} left`, '#ff6b6b', TOAST.warning)
+    showTurretHero(d.left + 1, d.left)
   })
   room.onMessage('sentryTriggered', (d) => {
     // Facts about your own base, kept behind a screen: a thief stopped stays stopped, and
