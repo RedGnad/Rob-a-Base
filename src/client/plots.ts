@@ -946,6 +946,29 @@ function expulser(base: Vector3, floors: number, toast = 'SEALED  ·  you were p
   }
 }
 
+/*
+  A tower that folds takes its upper storeys away from under whoever stands in them.
+
+  The founder stood at the top of his tower when he bought the super base and found himself
+  outside the map (23 Dec 2026, 18:01 to 18:03 UTC: « j'etais dans ma base, en haut et j'ai
+  achete la superbase et ca m'a teleporte hors des limites du jeu »). The fold dropped him some
+  forty metres with his camera taken by the cutscene, and the fall was the only thing in the
+  fold that could carry a body: a glider opened on the way down travels at six metres a second
+  for as long as the descent lasts, and the safety net cannot fetch anyone back once they are
+  outside the parcels, because the engine moves a player only from inside the scene.
+  So before the storeys go, whoever stands in one of them is set down at the door, on the
+  ground: the owner under the cutscene, which hides the move, and any visitor too.
+*/
+function setDownBeforeFold(base: Vector3, keptFloors: number): void {
+  const me = Transform.getOrNull(engine.PlayerEntity)
+  if (me === null) return
+  const reach = BASE_SIDE / 2 + 2
+  const inTower = Math.abs(me.position.x - base.x) <= reach && Math.abs(me.position.z - base.z) <= reach
+  if (!inTower || me.position.y <= keptFloors * FLOOR_HEIGHT - 0.5) return
+  const o = orientToBase(base.z, 0, BASE_SIDE / 2 + 2.5)
+  moveTo('fold', Vector3.create(base.x + o.dx, 0.3, base.z + o.dz), Vector3.create(base.x, 2, base.z))
+}
+
 /** Put the player out at the door of this owner's base, if they stand inside it (a trap's or a sentry's catch). An empty toast says nothing. */
 export function expelFromBaseOf(ownerId: string, toast: string): void {
   const id = ownerId.toLowerCase()
@@ -2122,6 +2145,7 @@ export function setupPlots(): void {
       */
       if (v !== undefined && p.superBase && p.floors < v.floors.length) {
         const root = Transform.get(v.racine)
+        setDownBeforeFold(Vector3.create(t.position.x, 0, t.position.z), Math.max(1, p.floors))
         foldTower({ position: root.position, rotation: root.rotation }, Math.max(1, p.floors), v.floors.length, modelesDe({ ownerId: p.ownerId, skin: p.skin }), p.skin)
         destroyView(v)
         views.delete(id)

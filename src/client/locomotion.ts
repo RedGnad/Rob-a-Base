@@ -23,6 +23,8 @@ export const SAUT_NORMAL = 1.15
 export const THIEF_JUMP_SHARE = 0.6
 const FREEZE_SHARE = 0.055
 const FREEZE_JUMP = 0.2
+/** The client's gliding speed when the scene leaves it alone (player-avatar skill, client defaults). */
+const GLIDE_NORMAL = 6
 
 /**
  * One place decides how fast the player moves.
@@ -67,7 +69,13 @@ function appliquer(): void {
     jumpHeight: saut,
     // A slowed thief who can still double-jump over a wall was not slowed.
     runJumpHeight: saut,
-    doubleJumpHeight: saut
+    doubleJumpHeight: saut,
+    /*
+      A freeze holds the glider too (23 Dec 2026). The client glides at six metres a second by
+      default, and a frozen player who opened it in mid-air, as the super base's cutscene left
+      its owner falling, kept that speed while walking and running were held.
+    */
+    glidingSpeed: frozen ? GLIDE_NORMAL * FREEZE_SHARE : undefined
   })
 }
 
