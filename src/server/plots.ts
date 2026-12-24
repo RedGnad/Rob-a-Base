@@ -13,7 +13,7 @@ import { QUESTS, QUEST_CRATE, QUEST_BONUS_CRATE, questsFor, QuestType } from '..
 import { hasSomethingToRecover } from './theft'
 import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE, SUPER_BASE_PRESTIGE, superStoreys, addCoins } from '../shared/economy'
-import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, wearDue, wearFloors } from '../shared/absence'
+import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, repairNeed, wearDue, wearFloors } from '../shared/absence'
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES, SUPER_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil } from './bans'
 import { isArriving } from './arrivals'
@@ -1157,7 +1157,7 @@ export async function welcome(address: string): Promise<void> {
     const b = createBase(address, name, blob?.items ?? items, Date.now(), x, z, blob?.vitrine ? movedShopfront(blob.vitrine, blob, { x, z }) : VITRINE_VIDE)
     if (b !== null) {
       if (blob !== null && blob.lockedUntil > Date.now()) setLock(address, blob.lockedUntil)
-      if (blob !== null) wearTurrets(b, Date.now(), blob.lastSeen, true)
+      if (blob !== null) wearTurrets(b, Date.now(), blob.lastSeen)
       dirtyBases.add(address)
       log(`base de ${name} reposee en ${x},${z}${deplacee ? ` (the recorded ${profile.x},${profile.z} was taken)` : ''}${blob ? '' : ' (no stored record, from the profile)'}`)
     }
@@ -1205,7 +1205,7 @@ export async function welcome(address: string): Promise<void> {
     existing.name = name
     profile.items = [...existing.items]
     // The days away are worn on the departure they belong to, before it is overwritten, and told on the return screen.
-    wearTurrets(existing, Date.now(), existing.lastSeen, true)
+    wearTurrets(existing, Date.now(), existing.lastSeen)
     existing.lastSeen = Date.now()
     if (existing.superBase === true) pocketGearAbove(address)
     dirtyBases.add(address)
@@ -1903,12 +1903,44 @@ export function useSentryCharge(address: string, etage: number): number {
 }
 
 /**
- * The turrets' daily wear (shared/absence.ts, `wearDue`): one charge a day on each guarded storey,
- * stopped while they are off. `seen` is the departure the days belong to: on an arrival, the one
- * about to be overwritten. `arriving` keeps the news for the return screen instead of a toast.
+ * What REPAIR ALL would do for this base now, and its price: the missing charges of every storey
+ * that still holds one (shared/absence.ts, `repairNeed`), each at the price of one charge of the
+ * tier the base fires with.
  */
-export function wearTurrets(b: Base, now: number, seen: number, arriving: boolean): void {
-  const r = wearDue(b.wornAt, now, seen + ABANDONED_MS)
+export function repairQuote(address: string): { charges: number; floors: number; cost: number } {
+  const b = bases.get(address)
+  if (b === undefined) return { charges: 0, floors: 0, cost: 0 }
+  const need = repairNeed(b.sentryFloors, openFloors(b.floorsBought), SENTRY_MAX_CHARGES)
+  return { ...need, cost: need.charges * prixParCharge(incomePerItem(address), b.sentryTier) }
+}
+
+export function repairSentriesFor(address: string): { ok: boolean; reason?: string; charges?: number; floors?: number; cost?: number } {
+  const p = profiles.get(address)
+  if (!p) return { ok: false, reason: 'unknown profile' }
+  const b = bases.get(address)
+  if (b === undefined) return { ok: false, reason: 'place your base first' }
+  const q = repairQuote(address)
+  if (q.charges === 0) return { ok: false, reason: b.sentryFloors.some((c) => c > 0) ? 'every defended floor is full' : 'no floor is defended yet' }
+  if (p.coins < q.cost) return { ok: false, reason: `you need ${Math.ceil(q.cost - p.coins)} more coins` }
+  p.coins -= q.cost
+  showSpent(address, q.cost)
+  dirtyProfiles.add(address)
+  const open = openFloors(b.floorsBought)
+  b.sentryFloors = b.sentryFloors.map((c, e) => (e < open && c > 0 ? SENTRY_MAX_CHARGES : c))
+  b.sentries = totalCharges(b.sentryFloors)
+  dirtyBases.add(address)
+  publish(b)
+  log(`${displayName(address)} repaired ${q.charges} charge(s) on ${q.floors} floor(s) (${q.cost}), now [${b.sentryFloors.join(',')}]`)
+  return { ok: true, ...q }
+}
+
+/**
+ * The turrets' wear (shared/absence.ts, `wearDue`): one charge on each guarded storey for every
+ * full day its owner has been away, until the turrets go off. `left` is the departure the days
+ * belong to: on an arrival, the one about to be overwritten. The news waits for the return screen.
+ */
+export function wearTurrets(b: Base, now: number, left: number): void {
+  const r = wearDue(b.wornAt, now, left)
   if (r.wornAt === b.wornAt && r.days === 0) return
   b.wornAt = r.wornAt
   dirtyBases.add(b.address)
@@ -1918,9 +1950,8 @@ export function wearTurrets(b: Base, now: number, seen: number, arriving: boolea
   b.sentryFloors = w.floors
   b.sentries = totalCharges(w.floors)
   publish(b)
-  log(`${b.name}'s turrets wore ${r.days} day(s): -${w.lost} charge(s), now [${w.floors.join(',')}]`)
-  if (!arriving && presents().has(b.address)) void room.send('turretWear', { lost: w.lost }, { to: [b.address] })
-  else storeAlert(b.address, { type: 'worn', byName: '', lost: w.lost })
+  log(`${b.name}'s turrets wore ${r.days} day(s) away: -${w.lost} charge(s), now [${w.floors.join(',')}]`)
+  storeAlert(b.address, { type: 'worn', byName: '', lost: w.lost })
 }
 
 /** Charges left on that storey, which is what the owner and the thief both need to read. */
@@ -2892,6 +2923,7 @@ export function startPlots(): void {
       if (b) for (const code of b.items) if (code !== VIDE) income += incomeAt(code, INCOME_PER_RARITY, p.superBase === true)
       income = income * earnMultiplier(p)
       const lock = b ? (Plot.getOrNull(b.entity)?.lockedUntil ?? 0) : 0
+      const repair = repairQuote(address)
       void room.send('wallet', {
         income,
         basePosee: b !== undefined,
@@ -2938,6 +2970,9 @@ export function startPlots(): void {
         fusedOnce: p.fusedOnce === true,
         sentries: p.sentries ?? 0,
         sentryPrice: sentryPrice(address),
+        repairCharges: repair.charges,
+        repairFloors: repair.floors,
+        repairPrice: repair.cost,
         presents: ici.size,
         prime: crowdBonus(ici.size)
       }, { to: [address] })
@@ -2955,8 +2990,10 @@ export function startPlots(): void {
   timers.setInterval(() => {
     for (const a of presents()) if (profiles.has(a)) dirtyProfiles.add(a)
     foldEmptyBases(EMPTY_FOLD_MS)
+    // Wear is for the days away: an owner who is here loses nothing (founder, 24 Dec 2026).
     const now = Date.now()
-    for (const b of [...bases.values()]) wearTurrets(b, now, b.lastSeen, false)
+    const here = presents()
+    for (const b of [...bases.values()]) if (!here.has(b.address)) wearTurrets(b, now, b.lastSeen)
   }, 60_000)
   timers.setInterval(() => {
     const ici = presents()

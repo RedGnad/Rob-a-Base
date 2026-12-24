@@ -1,53 +1,81 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ABANDONED_MS, DAY_MS, wearDue, wearFloors } from '../../src/shared/absence.ts'
+import { ABANDONED_MS, DAY_MS, repairNeed, wearDue, wearFloors } from '../../src/shared/absence.ts'
 
-// Turret wear (founder, 23 Dec 2026): one charge a day on each guarded storey, stopped while the turrets are off.
-const T0 = Date.UTC(2026, 11, 23, 2, 0)
+// What a storey holds (`SENTRY_MAX_CHARGES`, src/shared/schemas.ts, which a plain node test cannot load).
+const SENTRY_MAX_CHARGES = 20
+
+// Turret wear (founder, 24 Dec 2026): one charge on each guarded storey for every full day its owner is away.
+const LEFT = Date.UTC(2026, 11, 23, 2, 0)
 const H = 3600_000
 
-test('the clock starts on the first look, with nothing taken', () => {
-  assert.deepEqual(wearDue(0, T0, Infinity), { days: 0, wornAt: T0 })
-})
-
-test('one day takes one charge from each guarded storey, and keeps the hours past it', () => {
-  const r = wearDue(T0, T0 + DAY_MS + 5 * H, Infinity)
+test('a full day away takes one charge from each guarded storey, and keeps the hours past it', () => {
+  const r = wearDue(0, LEFT + DAY_MS + 5 * H, LEFT)
   assert.equal(r.days, 1)
-  assert.equal(r.wornAt, T0 + DAY_MS)
+  assert.equal(r.wornAt, LEFT + DAY_MS)
   assert.deepEqual(wearFloors([16, 19, 0, 1], r.days), { floors: [15, 18, 0, 0], lost: 3 })
 })
 
-test('under a day takes nothing, and the next look does not count it twice', () => {
-  assert.deepEqual(wearDue(T0, T0 + DAY_MS - 1, Infinity), { days: 0, wornAt: T0 })
-  const first = wearDue(T0, T0 + DAY_MS, Infinity)
-  assert.equal(wearDue(first.wornAt, T0 + DAY_MS + 60_000, Infinity).days, 0)
+test('under a day away takes nothing, and the next look does not count a day twice', () => {
+  assert.equal(wearDue(0, LEFT + DAY_MS - 1, LEFT).days, 0)
+  const first = wearDue(0, LEFT + DAY_MS, LEFT)
+  assert.equal(first.days, 1)
+  assert.equal(wearDue(first.wornAt, LEFT + DAY_MS + 60_000, LEFT).days, 0)
 })
 
-test('a server asleep three days catches them up once', () => {
-  const r = wearDue(T0, T0 + 3 * DAY_MS + H, Infinity)
-  assert.equal(r.days, 3)
-  assert.deepEqual(wearFloors([20, 2], r.days), { floors: [17, 0], lost: 5 })
+test('a look every minute and a server asleep three days give the same total', () => {
+  const asleep = wearDue(0, LEFT + 3 * DAY_MS + H, LEFT)
+  assert.equal(asleep.days, 3)
+  assert.deepEqual(wearFloors([20, 2], asleep.days), { floors: [17, 0], lost: 5 })
+  let wornAt = 0, days = 0
+  for (let t = LEFT; t <= LEFT + 3 * DAY_MS + H; t += 60_000) {
+    const r = wearDue(wornAt, t, LEFT)
+    wornAt = r.wornAt; days += r.days
+  }
+  assert.equal(days, 3)
 })
 
 test('a week away costs one charge a day until the turrets go off, then nothing more goes', () => {
-  const left = T0 + 2 * H
-  const off = left + ABANDONED_MS
-  const r = wearDue(T0, T0 + 30 * DAY_MS, off)
-  // Seven days to the hour hold seven turns of the day: the seventh comes two hours before the turrets go off.
-  assert.equal(r.days, 7)
+  const r = wearDue(0, LEFT + 30 * DAY_MS, LEFT)
+  assert.equal(r.days, ABANDONED_MS / DAY_MS)
   assert.deepEqual(wearFloors([20, 5], r.days), { floors: [13, 0], lost: 12 })
-  // While off the clock is held at the present: the owner back a month later starts a fresh day.
-  assert.equal(r.wornAt, T0 + 30 * DAY_MS)
-  assert.equal(wearDue(r.wornAt, T0 + 30 * DAY_MS + H, Infinity).days, 0)
+  assert.equal(wearDue(r.wornAt, LEFT + 60 * DAY_MS, LEFT).days, 0)
 })
 
-test('an owner back every day still loses one a day: the daily action is the recharge', () => {
-  let wornAt = T0, lost = 0, floors = [20]
-  for (let d = 1; d <= 7; d++) {
-    // Here an hour a day, away the rest: the departure is a day old at most, far from the week.
-    const r = wearDue(wornAt, T0 + d * DAY_MS + 30 * 60_000, T0 + (d - 1) * DAY_MS + H + ABANDONED_MS)
-    const w = wearFloors(floors, r.days)
-    wornAt = r.wornAt; floors = w.floors; lost += w.lost
+test('an owner back every day never loses a charge', () => {
+  let wornAt = 0, lost = 0
+  for (let d = 0; d < 7; d++) {
+    // Leaves at 03:00 each day and is back 23 hours later: no absence reaches a full day.
+    const left = LEFT + d * DAY_MS + H
+    const r = wearDue(wornAt, left + 23 * H, left)
+    wornAt = r.wornAt; lost += r.days
   }
-  assert.equal(lost, 7)
+  assert.equal(lost, 0)
+})
+
+test('the days are counted from the departure, not from a clock left by the earlier rule', () => {
+  // The 23 Dec rule left `wornAt` stamps older than the last departure: time spent here is not absence.
+  const staleClock = LEFT - 20 * H
+  assert.equal(wearDue(staleClock, LEFT + 10 * H, LEFT).days, 0)
+  assert.equal(wearDue(staleClock, LEFT + DAY_MS, LEFT).days, 1)
+})
+
+test('two absences do not add up: a return starts the count again', () => {
+  const first = wearDue(0, LEFT + 20 * H, LEFT)
+  const leftAgain = LEFT + 21 * H
+  assert.equal(first.days + wearDue(first.wornAt, leftAgain + 20 * H, leftAgain).days, 0)
+})
+
+// REPAIR ALL (founder, 24 Dec 2026): every open storey that still holds a charge goes back to full.
+test('repair counts the missing charges of the storeys that still hold one', () => {
+  assert.deepEqual(repairNeed([19, 17, 0, SENTRY_MAX_CHARGES, 11], 5, SENTRY_MAX_CHARGES), { charges: 1 + 3 + 9, floors: 3 })
+})
+
+test('repair leaves a storey at zero alone, and a full base has nothing to repair', () => {
+  assert.deepEqual(repairNeed([0, 0], 2, SENTRY_MAX_CHARGES), { charges: 0, floors: 0 })
+  assert.deepEqual(repairNeed([SENTRY_MAX_CHARGES, SENTRY_MAX_CHARGES], 2, SENTRY_MAX_CHARGES), { charges: 0, floors: 0 })
+})
+
+test('repair stops at the storeys the base has open', () => {
+  assert.deepEqual(repairNeed([19, 19, 19], 1, SENTRY_MAX_CHARGES), { charges: 1, floors: 1 })
 })

@@ -33,6 +33,10 @@ export const theftView = {
   prime: 0,
   sentries: 0,
   sentryPrice: 0,
+  /** REPAIR ALL, as the server would do it now: the charges missing, on how many floors, for how much. */
+  repairCharges: 0,
+  repairFloors: 0,
+  repairPrice: 0,
   /** Silos owned, the price of the next one, and the offline cap they buy, in seconds of production. */
   silos: 0,
   siloPrice: 0,
@@ -356,10 +360,13 @@ export function setupTheft(): void {
     alerter(`SENTRY STOPPED ${d.byName.toUpperCase()}  ·  ${d.left} left`, '#4dd2ff', TOAST.warning, true)
     if (d.taken > 0) alerter(`THEY DROPPED ${formatIncome(d.taken)}  ·  go get it`, '#4dd2ff', TOAST.warning, true)
   })
-  // The day's wear on the owner's turrets, said while they are here; away, it waits for the return screen.
-  room.onMessage('turretWear', (d) => {
-    // One line, headline in capitals and detail in lowercase, the toasts' rule (ui.tsx): it fits at 12 charges on both canvases.
-    alerter(`TURRETS -${d.lost} CHARGE${d.lost === 1 ? '' : 'S'}  ·  recharge each floor`, '#4dd2ff', TOAST.warning, true)
+  room.onMessage('sentriesRepaired', (d) => {
+    cue('till.wav', 0.7)
+    // The quote is spent: the row shows MAX at once instead of waiting for the next wallet tick.
+    theftView.repairCharges = 0
+    theftView.repairFloors = 0
+    theftView.repairPrice = 0
+    alerter(`TURRETS REPAIRED  ·  +${d.charges} charge${d.charges === 1 ? '' : 's'}`, '#4dd2ff', TOAST.result)
   })
   room.onMessage('sentryBought', (d) => {
     cue('till.wav', 0.7)
@@ -414,6 +421,9 @@ export function setupTheft(): void {
     theftView.fusedOnce = theftView.fusedOnce || d.fusedOnce === true
     theftView.sentries = d.sentries
     theftView.sentryPrice = d.sentryPrice
+    theftView.repairCharges = d.repairCharges
+    theftView.repairFloors = d.repairFloors
+    theftView.repairPrice = d.repairPrice
     theftView.silos = d.silos
     theftView.siloPrice = d.siloPrice
     theftView.offlineCapS = d.offlineCapS
@@ -633,6 +643,7 @@ export function doPrestige(): void { sendOrHold(() => { void room.send('rebirth'
 export function buyFloorFor(): void { sendOrHold(() => { void room.send('buyFloor', {}) }) }
 export function buySilo(): void { sendOrHold(() => { void room.send('buySilo', {}) }) }
 export function armSentry(tier = 0): void { sendOrHold(() => { void room.send('buySentry', { tier }) }) }
+export function repairSentries(): void { sendOrHold(() => { void room.send('repairSentries', {}) }) }
 
 let _adresse = ''
 export function myClientAddress(): string { return _adresse }

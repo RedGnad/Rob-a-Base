@@ -10,7 +10,7 @@ import { gearView, acheterGear, buyLuckCharm, wield, togglePlacing as basculerPo
 import { carryView } from './carry'
 import { view } from './setup'
 import { maDefense } from './plots'
-import { theftView, buyFloorFor, buySilo, armSentry, alerter } from './theft'
+import { theftView, buyFloorFor, buySilo, armSentry, repairSentries, alerter } from './theft'
 import { openPrestige } from './prestige-ui'
 import { closeMenu } from './menu'
 
@@ -175,7 +175,7 @@ function mmss(s: number): string { return `${Math.floor(s / 60)}:${String(s % 60
  * plate, of its picture, of its name and of its button, cut at the edge. Adding a row or a
  * family above it moves that cut: check the first screen again.
  */
-export const HAUTEUR_SHOP = 4 * TITRE_FAMILLE + (7 + GEARS.length) * (RANG + 14 + ENTRE - 6)
+export const HAUTEUR_SHOP = 4 * TITRE_FAMILLE + (8 + GEARS.length) * (RANG + 14 + ENTRE - 6)
 
 export const ShopContent = () => {
   if (!shopView.open) return null
@@ -268,6 +268,22 @@ export const ShopContent = () => {
             onClick={() => { armSentry(i); closeMenu() }} />
         )
       })}
+      {/*
+        Upkeep, under the three tiers and from anywhere (founder, 24 Dec 2026). The tiers choose a
+        floor and stay next to the line that names it; this row fills every floor that still holds
+        a charge, and its price is the server's own quote. It sits BELOW the tiers so the first
+        screen keeps its cut (see `HAUTEUR_SHOP`).
+      */}
+      <Rang key="repair"
+        titre="REPAIR ALL"
+        icone="ui-shield.png"
+        detail={theftView.repairCharges > 0
+          ? `+${theftView.repairCharges} charge${theftView.repairCharges === 1 ? '' : 's'}  ·  ${theftView.repairFloors} floor${theftView.repairFloors === 1 ? '' : 's'} back to full`
+          : theftView.sentries > 0 ? 'every defended floor is full' : 'refills the floors you defend'}
+        bouton={theftView.repairCharges > 0 ? 'REPAIR' : theftView.sentries > 0 ? 'MAX' : 'REPAIR'} prix={theftView.repairPrice}
+        possible={theftView.repairCharges > 0 && argent >= theftView.repairPrice}
+        refus={theftView.repairCharges > 0 ? `need ${formatIncome(theftView.repairPrice)} coins` : theftView.sentries > 0 ? 'every defended floor is full' : 'arm a floor first'}
+        onClick={() => { repairSentries(); closeMenu() }} />
 
       {/*
         Gear: the family prestige unlocks. Locked rows stay visible, dimmed, with the prestige

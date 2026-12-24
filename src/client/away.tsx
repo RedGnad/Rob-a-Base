@@ -284,7 +284,7 @@ function lineText(l: AwayLine): string {
   if (l.kind === 3) return `${l.name} left you a ${nomDuCode(l.code)}`
   if (l.kind === 4) return `${l.name} took your ${nomDuCode(l.code)}: their revenge`
   if (l.kind === 5) return `No room for your ${nomDuCode(l.code)}: sold for ${formatIncome(prixDeRevente(l.code))}`
-  if (l.kind === 6) return `Your turrets lost ${l.code} charge${l.code === 1 ? '' : 's'}, one a day each. Recharge them floor by floor`
+  if (l.kind === 6) return `Your turrets lost ${l.code} charge${l.code === 1 ? '' : 's'}: one a floor for each day away`
   return `${l.name} took your ${nomDuCode(l.code)}`
 }
 

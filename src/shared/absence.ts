@@ -91,24 +91,24 @@ export function revengeOpen(stolenAt: number, until: number | undefined, now: nu
 }
 
 /*
-  Turret wear (founder, 23 Dec 2026: « chaque 24h 1 charge s'enleve », one charge « par defense »).
-  Every day each guarded storey gives up one charge, owner here or away, so a defence is something
-  a player keeps up by coming back: a simple daily action, and a regular player is the one it
-  serves. It stops while the turrets are off, past a week away, when the charges stay bought for
-  the owner's return (17 Dec 2026).
+  Turret wear (founder, 24 Dec 2026: « 1 charge s'enleve toute les 24h d'absence »). While its
+  owner is away, each guarded storey gives up one charge for every full day of that absence. An
+  owner who is here loses nothing, and one who comes back within the day never does: a regular
+  player keeps the defence they paid for. It stops when the turrets go off, a week after the
+  departure, and the charges left stay bought for the return (17 Dec 2026).
 
-  `wornAt` is the moment the wear has been counted up to; 0 means not started, and the clock starts
-  then. `offFrom` is when the turrets go or went off: the owner's departure plus a week. Time spent
-  off does not count, so the clock is held at the present while they are off and a return starts a
-  fresh day. The server may sleep for days: the days are counted from the stamps, not by a timer, so
-  waking up catches them up once.
+  The rule first built on 23 Dec took a charge a day from every base, owner here or away. That was
+  a misreading of « chaque 24h 1 charge s'enleve », corrected by the founder the next day.
+
+  `left` is the departure the days belong to. `wornAt` is the moment the wear has been counted up
+  to, so a look every minute and a server asleep for days give the same total: the days are counted
+  from the stamps, not by a timer. A `wornAt` older than the departure, or 0, starts at the departure.
 */
-export function wearDue(wornAt: number, now: number, offFrom: number): { days: number; wornAt: number } {
-  if (!(wornAt > 0)) return { days: 0, wornAt: now }
-  const end = Math.min(now, offFrom)
-  const days = end > wornAt ? Math.floor((end - wornAt) / DAY_MS) : 0
-  const counted = wornAt + days * DAY_MS
-  return { days, wornAt: now >= offFrom ? Math.max(counted, now) : counted }
+export function wearDue(wornAt: number, now: number, left: number): { days: number; wornAt: number } {
+  const from = Math.max(wornAt > 0 ? wornAt : 0, left)
+  const end = Math.min(now, left + ABANDONED_MS)
+  const days = end > from ? Math.floor((end - from) / DAY_MS) : 0
+  return { days, wornAt: from + days * DAY_MS }
 }
 
 /** Each guarded storey loses `days` charges, never below zero. `lost` is the total taken. */
@@ -120,4 +120,21 @@ export function wearFloors(floors: number[], days: number): { floors: number[]; 
     return left
   })
   return { floors: out, lost }
+}
+
+/*
+  REPAIR ALL (founder, 24 Dec 2026): every open storey that still holds a charge goes back to full,
+  in one purchase and from anywhere, and each missing charge is paid as one charge. Arming a storey
+  asks to stand on it and sells a whole tier, which is right for choosing where to defend and wrong
+  for upkeep: after a day away a twelve-storey base asked for twelve climbs and paid three charges
+  for each one lost. A storey at zero is not repaired: defending it again is that same choice.
+  `full` is what a storey holds (`SENTRY_MAX_CHARGES`).
+*/
+export function repairNeed(floors: readonly number[], open: number, full: number): { charges: number; floors: number } {
+  let charges = 0, count = 0
+  for (let e = 0; e < Math.min(open, floors.length); e++) {
+    const c = floors[e]
+    if (c > 0 && c < full) { charges += full - c; count += 1 }
+  }
+  return { charges, floors: count }
 }

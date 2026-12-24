@@ -13,7 +13,7 @@ const BUILD_RANGE = 7
 import { room, SENTRY_STOP_REASON } from '../shared/messages'
 import { noter } from './records'
 import {
-advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, setSuperWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
+advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, repairSentriesFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSfxOff, setWelcomed, setSuperWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
 } from './plots'
 import { dropAt } from './coins'
 import { stepDone, pushTutorial } from './onboarding'
@@ -751,6 +751,14 @@ export function startTheft(): void {
     const r = buySentryFor(a, Number.isInteger(d?.tier) ? d.tier : 0)
     if (!r.ok) { refus(a, 'sentry', r.reason ?? 'refused'); return }
     void room.send('sentryBought', { charges: r.charges ?? 0, cost: r.cost ?? 0, floor: (r.floor ?? 0) + 1 }, { to: [a] })
+  })
+
+  room.onMessage('repairSentries', (_d, ctx) => {
+    const a = ctx?.from?.toLowerCase()
+    if (!a) return
+    const r = repairSentriesFor(a)
+    if (!r.ok) { refus(a, 'sentry', r.reason ?? 'refused'); return }
+    void room.send('sentriesRepaired', { charges: r.charges ?? 0, floors: r.floors ?? 0, cost: r.cost ?? 0 }, { to: [a] })
   })
 
 
