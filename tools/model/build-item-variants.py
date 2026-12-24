@@ -605,6 +605,32 @@ def bake(js, rarity, mutation, bin_chunk, pm):
     out['materials'] = mats
     return out, bin_chunk
 
+# A mutated Eclipse keeps its eclipse: the corona wears the matter, the ball is that matter's
+# night side, dark and glossy. Dressed whole in one matter the piece lost the one contrast the
+# plain piece lives on, and with a black ball on every mutation « le skin gold a l'air pareil
+# que l'original » (founder, 24 Dec 2026, who then validated this on the picture of both: « je
+# valide les couleurs des mutations »). As (red, green, blue) factors on the matter's own colour.
+ECLIPSE_NIGHT = (0.22, 0.22, 0.24)
+ECLIPSE_NIGHT_ROUGHNESS = 0.16
+# A light drawn as a pattern (cracks, stars, veins, circuits) still shows on the ball. One that
+# floods the whole surface is turned down to a hint, or the ball would shine as it did before.
+ECLIPSE_FLOODS = {7, 8, 10, 11}  # Yin Yang, Radioactive, Divine, Rainbow
+ECLIPSE_LIGHT_KEPT, ECLIPSE_FLOOD_KEPT = 0.85, 0.12
+
+def eclipse_night(out, mutation):
+    """Darken the ball (material 1, as in ECLIPSE_PLAIN) of a baked, mutated Eclipse, in place."""
+    assert len(out['materials']) == len(ECLIPSE_PLAIN), 'corona and ball expected'
+    ball = json.loads(json.dumps(out['materials'][1]))
+    pbr = ball['pbrMetallicRoughness']
+    base = pbr.get('baseColorFactor', [1.0, 1.0, 1.0, 1.0])
+    pbr['baseColorFactor'] = [base[0] * ECLIPSE_NIGHT[0], base[1] * ECLIPSE_NIGHT[1], base[2] * ECLIPSE_NIGHT[2], base[3]]
+    pbr['roughnessFactor'] = ECLIPSE_NIGHT_ROUGHNESS
+    if 'emissiveFactor' in ball:
+        kept = ECLIPSE_FLOOD_KEPT if mutation in ECLIPSE_FLOODS else ECLIPSE_LIGHT_KEPT
+        ball['emissiveFactor'] = [c * kept for c in ball['emissiveFactor']]
+    ball['name'] = f'piece-7-{mutation}-night'
+    out['materials'][1] = ball
+
 def bake_fancy(js, rarity, mutation, bin_chunk, pm):
     f = FANCY[mutation]
     glow = RARITIES[rarity][1]
@@ -644,6 +670,7 @@ def une_rarete(args):
     for m in range(len(MUTATIONS)):
         if mutations_seules and m not in mutations_seules: continue
         out, chunk = bake(js, r, m, bin_chunk, pm)
+        if r == 7 and m > 0: eclipse_night(out, m)
         write_glb(os.path.join(TOY, f'item-{r}-{m}.glb'), out, chunk)
         made += 1
     return made
