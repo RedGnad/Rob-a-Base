@@ -108,8 +108,9 @@ def main():
     # autour de la boule ? », then of the lean first built: « je veux une rotation pas un
     # balancement »). The corona turns on itself, a turn in nine seconds about its own axis, and
     # goes round the ball, a turn in twelve about the level axis that lies in its plane; the
-    # piece's own spin (six seconds, the client's) is about the vertical, the third. Thirty-six
-    # seconds hold four turns of one and three of the other, so the clip closes on itself.
+    # piece's own spin (the client's, 4.8 seconds a turn, 4 when mutated) is about the vertical,
+    # the third. Thirty-six seconds hold four turns of one and three of the other, so the clip
+    # closes on itself.
     secret.animate(path, period=36.0, axis=(0.0, 0.0, 1.0), names=('ball', 'corona'), turns=4, tumble=((1.0, 0.0, 0.0), 3))
     print(f'item-7.glb  {os.path.getsize(path) / 1024:.1f} Ko  {tris} triangles')
 
