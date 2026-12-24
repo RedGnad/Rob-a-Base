@@ -1261,7 +1261,7 @@ function potSlotsDeBase(v: View, p: { items: readonly number[] }): void {
   potSlotsAt = now
   const rt = Transform.getOrNull(v.racine)
   if (rt === null) return
-  const slots: Array<{ key: number; x: number; y: number; z: number; rarity: number }> = []
+  const slots: Array<{ key: number; x: number; y: number; z: number; floorY: number; rarity: number }> = []
   for (let k = 0; k < p.items.length; k++) {
     const code = p.items[k]
     if (code === undefined || code === VIDE) continue
@@ -1269,7 +1269,7 @@ function potSlotsDeBase(v: View, p: { items: readonly number[] }): void {
     const socle = ent === undefined ? null : Transform.getOrNull(ent)
     if (socle === null || socle.scale.x <= 0) continue
     const o = orientToBase(rt.position.z, socle.position.x, socle.position.z)
-    slots.push({ key: k, x: rt.position.x + o.dx, y: socle.position.y + socle.scale.y * 0.5, z: rt.position.z + o.dz, rarity: rarityOf(code) })
+    slots.push({ key: k, x: rt.position.x + o.dx, y: socle.position.y + socle.scale.y * 0.5, z: rt.position.z + o.dz, floorY: rt.position.y + slotPosition(k).dy, rarity: rarityOf(code) })
   }
   syncPotSlots(slots)
 }

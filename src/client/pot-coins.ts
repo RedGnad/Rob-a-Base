@@ -55,8 +55,17 @@ const BUMP_MS = 240
 const FAR_M = 35
 const POP_MS = 160
 const TOUCH_RADIUS_M = 1.3
-/** From the chest: the coin over a tall Secret on the ground floor still counts, the one a storey up does not. */
-const TOUCH_HEIGHT_M = 2.2
+/*
+  A coin is touched from the floor its piece stands on, whatever the height it hangs at. The test
+  used to be a distance from the chest to the coin, 2.2 m, set before the gold steps of 1 Dec 2026
+  lifted the pieces: a coin now hangs 3.40 m over the slab above a plain Secret or Eclipse and
+  3.38 m above a Gold Mythic, out of that reach by a hand, so walking through the biggest earners
+  banked nothing (founder, 24 Dec 2026: « quand je passe sur l'eclipse ca recupere pas les
+  coins »). Feet from a little under the slab (a step of the ramp) to a jump over it; the storey
+  above and the one below are four metres away and stay out.
+*/
+const TOUCH_BELOW_FLOOR_M = 0.6
+const TOUCH_ABOVE_FLOOR_M = 2.8
 const TOUCH_COOLDOWN_MS = 1500
 const TINK_EVERY_MS = 2000
 const TINK_RANGE_M = 14
@@ -65,6 +74,8 @@ type Flight = { start: number; x: number; y: number; z: number; far: boolean }
 type Waiting = {
   e: Entity
   x: number; y: number; z: number
+  /** The top of the slab its piece stands on, in world metres. */
+  floorY: number
   rarity: number
   /** A rising coin has landed in it since the last collect: it shows. */
   landed: boolean
@@ -101,7 +112,7 @@ function potStep(): number {
  * The occupied pedestals of your base, in world coordinates at the top of their piece, keyed by
  * slot. Called by plots.ts a few times a second; slots that are gone lose their coin.
  */
-export function syncPotSlots(slots: Array<{ key: number; x: number; y: number; z: number; rarity: number }>): void {
+export function syncPotSlots(slots: Array<{ key: number; x: number; y: number; z: number; floorY: number; rarity: number }>): void {
   lastSync = Date.now()
   const seen = new Set<number>()
   for (const s of slots) {
@@ -111,10 +122,10 @@ export function syncPotSlots(slots: Array<{ key: number; x: number; y: number; z
       const e = engine.addEntity()
       Transform.create(e, { position: Vector3.create(s.x, s.y + POT_COIN_LIFT, s.z), scale: Vector3.Zero() })
       GltfContainer.create(e, { src: COIN, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-      w = { e, x: s.x, y: s.y + POT_COIN_LIFT, z: s.z, rarity: s.rarity, landed: false, bornAt: 0, bumpAt: 0, phase: Math.random() * Math.PI * 2, flight: null }
+      w = { e, x: s.x, y: s.y + POT_COIN_LIFT, z: s.z, floorY: s.floorY, rarity: s.rarity, landed: false, bornAt: 0, bumpAt: 0, phase: Math.random() * Math.PI * 2, flight: null }
       waiting.set(s.key, w)
     }
-    w.x = s.x; w.y = s.y + POT_COIN_LIFT; w.z = s.z; w.rarity = s.rarity
+    w.x = s.x; w.y = s.y + POT_COIN_LIFT; w.z = s.z; w.floorY = s.floorY; w.rarity = s.rarity
   }
   for (const [key, w] of waiting) {
     if (seen.has(key)) continue
@@ -236,7 +247,7 @@ export function setupPotCoins(): void {
       t.position = Vector3.create(w.x, w.y + BOB_M * Math.sin(now / 200 + w.phase), w.z)
       t.rotation = spin(now, SPIN_TURNS_PER_S, w.phase)
       if (me !== null && Math.hypot(me.position.x - w.x, me.position.z - w.z) < TOUCH_RADIUS_M &&
-          Math.abs(w.y - (me.position.y + 1.1)) < TOUCH_HEIGHT_M) touched = true
+          me.position.y > w.floorY - TOUCH_BELOW_FLOOR_M && me.position.y < w.floorY + TOUCH_ABOVE_FLOOR_M) touched = true
     }
     // Walking into a coin collects, like the button: the coins leave at once, the server banks.
     if (touched && pot > 0 && now - lastTouch > TOUCH_COOLDOWN_MS) {
