@@ -79,3 +79,9 @@ test('repair leaves a storey at zero alone, and a full base has nothing to repai
 test('repair stops at the storeys the base has open', () => {
   assert.deepEqual(repairNeed([19, 19, 19], 1, SENTRY_MAX_CHARGES), { charges: 1, floors: 1 })
 })
+
+test('a super base that armed its own tier repairs to forty', () => {
+  // `SUPER_SENTRY_MAX_CHARGES`, src/shared/schemas.ts: what a storey holds once the BASTION is armed.
+  assert.deepEqual(repairNeed([33], 1, 40), { charges: 7, floors: 1 })
+  assert.deepEqual(repairNeed([40, 20, 0], 3, 40), { charges: 20, floors: 1 })
+})

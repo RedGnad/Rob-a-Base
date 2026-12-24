@@ -11,19 +11,19 @@ export const MESSAGES = {
   collect: Schemas.Map({}),
   // Walking into a coin that waits over one of your pieces (client/pot-coins.ts): banks the pot, like the button.
   collectTouch: Schemas.Map({}),
-  collected: Schemas.Map({ gain: Schemas.Int64 }),
+  collected: Schemas.Map({ gain: Schemas.Double }),
   // What a purchase took from the balance, to the buyer only (server `pay`, client/theft.ts).
-  spent: Schemas.Map({ amount: Schemas.Int64 }),
+  spent: Schemas.Map({ amount: Schemas.Double }),
 
   stealItem: Schemas.Map({ ownerId: Schemas.String, slot: Schemas.Int }),
-  wallet: Schemas.Map({ floorNeedsPrestige: Schemas.Int, prestigeEats: Schemas.Int64, spared: Schemas.Int64, offlineGain: Schemas.Int64, offlineSec: Schemas.Int, offlineAt: Schemas.Int64, offlineCapped: Schemas.Boolean, welcomed: Schemas.Boolean, superWelcomed: Schemas.Boolean, eclipseDone: Schemas.Boolean, fusedOnce: Schemas.Boolean, luckSec: Schemas.Int, luckPrice: Schemas.Int64, coins: Schemas.Int64, nextPrestige: Schemas.Int64, prestige: Schemas.Int, minRarity: Schemas.Int, bestRarity: Schemas.Int, multiplier: Schemas.Int, superBase: Schemas.Boolean, income: Schemas.Float, basePosee: Schemas.Boolean, lockSec: Schemas.Int, canRecover: Schemas.Boolean, floorPrice: Schemas.Int64, rechargeSec: Schemas.Int, pending: Schemas.Int64, tutoEtape: Schemas.Int, sentries: Schemas.Int, sentryPrice: Schemas.Int64, repairCharges: Schemas.Int, repairFloors: Schemas.Int, repairPrice: Schemas.Int64, silos: Schemas.Int, siloPrice: Schemas.Int64, offlineCapS: Schemas.Int, presents: Schemas.Int, prime: Schemas.Float }),
+  wallet: Schemas.Map({ floorNeedsPrestige: Schemas.Int, prestigeEats: Schemas.Double, spared: Schemas.Double, offlineGain: Schemas.Double, offlineSec: Schemas.Int, offlineAt: Schemas.Int64, offlineCapped: Schemas.Boolean, welcomed: Schemas.Boolean, superWelcomed: Schemas.Boolean, eclipseDone: Schemas.Boolean, fusedOnce: Schemas.Boolean, luckSec: Schemas.Int, luckPrice: Schemas.Double, coins: Schemas.Double, nextPrestige: Schemas.Double, prestige: Schemas.Int, minRarity: Schemas.Int, bestRarity: Schemas.Int, multiplier: Schemas.Int, superBase: Schemas.Boolean, income: Schemas.Double, basePosee: Schemas.Boolean, lockSec: Schemas.Int, canRecover: Schemas.Boolean, floorPrice: Schemas.Double, rechargeSec: Schemas.Int, pending: Schemas.Double, tutoEtape: Schemas.Int, sentryTier: Schemas.Int, sentries: Schemas.Int, sentryPrice: Schemas.Double, repairCharges: Schemas.Int, repairFloors: Schemas.Int, repairPrice: Schemas.Double, silos: Schemas.Int, siloPrice: Schemas.Double, offlineCapS: Schemas.Int, presents: Schemas.Int, prime: Schemas.Float }),
 
   claimSlot: Schemas.Map({ x: Schemas.Float, z: Schemas.Float }),
   basePositions: Schemas.Map({ xs: Schemas.Array(Schemas.Float), zs: Schemas.Array(Schemas.Float) }),
 
   buyBelt: Schemas.Map({ articleId: Schemas.Int }),
   beltAlert: Schemas.Map({ crateTier: Schemas.Int }),
-  bought: Schemas.Map({ byName: Schemas.String, crateTier: Schemas.Int, price: Schemas.Int64 }),
+  bought: Schemas.Map({ byName: Schemas.String, crateTier: Schemas.Int, price: Schemas.Double }),
   /** A tower folded into a super base: everyone present sees it go up in light (server/plots.ts, `foldIntoSuperBase`). */
   superBaseRisen: Schemas.Map({ name: Schemas.String, owner: Schemas.String, from: Schemas.Int, to: Schemas.Int }),
 
@@ -54,7 +54,7 @@ export const MESSAGES = {
   // `firstBox`: this account's one Basic Box at 800 is still to be bought (shared/tutorial.ts).
   tutorial: Schemas.Map({ etape: Schemas.Int, total: Schemas.Int, firstBox: Schemas.Boolean }),
   // A step done and what it paid (shared/tutorial.ts, STEP_REWARDS); `balance` is the purse after it, so the counter needs no wallet tick to agree.
-  stepReward: Schemas.Map({ step: Schemas.String, coins: Schemas.Int64, balance: Schemas.Int64 }),
+  stepReward: Schemas.Map({ step: Schemas.String, coins: Schemas.Double, balance: Schemas.Double }),
   timeGift: Schemas.Map({ crate: Schemas.Int, minutes: Schemas.Int }),
 
   /** client -> server: cancel the steal I started. */
@@ -90,31 +90,31 @@ export const MESSAGES = {
   /** client -> server: I swung at this point. Same shape as a shot, resolved with an arm's reach. */
   slap: Schemas.Map({ x: Schemas.Float, y: Schemas.Float, z: Schemas.Float }),
   /** server -> shooter: what the shot did. */
-  shotResult: Schemas.Map({ hitName: Schemas.String, dropped: Schemas.Int, reason: Schemas.String, loot: Schemas.Int64 }),
+  shotResult: Schemas.Map({ hitName: Schemas.String, dropped: Schemas.Int, reason: Schemas.String, loot: Schemas.Double }),
   // To everyone: this player is immune to hits for `ms` (a burst of hits just ended), and a round was just stopped by it.
   immune: Schemas.Map({ id: Schemas.String, ms: Schemas.Int }),
   shotBlocked: Schemas.Map({ id: Schemas.String }),
   /** server -> the target: they were hit and lost coins on the spot. */
-  wasShot: Schemas.Map({ byName: Schemas.String, lost: Schemas.Int64 }),
+  wasShot: Schemas.Map({ byName: Schemas.String, lost: Schemas.Double }),
   // To everyone: the coins fly to `by` from the pile at (x, z), and only `by` hears the amount.
-  pickedUp: Schemas.Map({ amount: Schemas.Int64, by: Schemas.String, x: Schemas.Float, z: Schemas.Float }),
+  pickedUp: Schemas.Map({ amount: Schemas.Double, by: Schemas.String, x: Schemas.Float, z: Schemas.Float }),
   // From the player a pile or a piece fell from: the floor under it, measured by their client.
   floorUnder: Schemas.Map({ kind: Schemas.Int, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float, floor: Schemas.Float }),
 
   outbid: Schemas.Map({ convoyId: Schemas.Int }),
-  outbidLost: Schemas.Map({ byName: Schemas.String, rembourse: Schemas.Int64, crateTier: Schemas.Int }),
-  outbidWon: Schemas.Map({ fromName: Schemas.String, price: Schemas.Int64, crateTier: Schemas.Int }),
-  outbidFeed: Schemas.Map({ byName: Schemas.String, fromName: Schemas.String, price: Schemas.Int64 }),
+  outbidLost: Schemas.Map({ byName: Schemas.String, rembourse: Schemas.Double, crateTier: Schemas.Int }),
+  outbidWon: Schemas.Map({ fromName: Schemas.String, price: Schemas.Double, crateTier: Schemas.Int }),
+  outbidFeed: Schemas.Map({ byName: Schemas.String, fromName: Schemas.String, price: Schemas.Double }),
   convoyArrived: Schemas.Map({ crateTier: Schemas.Int }),
   convoyWon: Schemas.Map({ byName: Schemas.String, crateTier: Schemas.Int }),
 
   buySentry: Schemas.Map({ tier: Schemas.Int }),
-  sentryBought: Schemas.Map({ charges: Schemas.Int, cost: Schemas.Int64, floor: Schemas.Int }),
-  sentryBlocked: Schemas.Map({ ownerId: Schemas.String, ownerName: Schemas.String, left: Schemas.Int, lockSec: Schemas.Int, lost: Schemas.Int64, floor: Schemas.Int }),
-  sentryTriggered: Schemas.Map({ byName: Schemas.String, left: Schemas.Int, taken: Schemas.Int64 }),
+  sentryBought: Schemas.Map({ charges: Schemas.Int, cost: Schemas.Double, floor: Schemas.Int }),
+  sentryBlocked: Schemas.Map({ ownerId: Schemas.String, ownerName: Schemas.String, left: Schemas.Int, lockSec: Schemas.Int, lost: Schemas.Double, floor: Schemas.Int }),
+  sentryTriggered: Schemas.Map({ byName: Schemas.String, left: Schemas.Int, taken: Schemas.Double }),
   // REPAIR ALL: every storey that still holds a charge goes back to full (shared/absence.ts, `repairNeed`).
   repairSentries: Schemas.Map({}),
-  sentriesRepaired: Schemas.Map({ charges: Schemas.Int, floors: Schemas.Int, cost: Schemas.Int64 }),
+  sentriesRepaired: Schemas.Map({ charges: Schemas.Int, floors: Schemas.Int, cost: Schemas.Double }),
   /** To everyone: which base's sentry fired, on which storey, at whom (their position), so every client draws the shot. */
   sentryShot: Schemas.Map({ ownerId: Schemas.String, floor: Schemas.Int, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float }),
 
@@ -137,7 +137,7 @@ export const MESSAGES = {
   /* Gear: buy one into your pocket, put one down where you stand. */
   buyGear: Schemas.Map({ gear: Schemas.Int }),
   placeGear: Schemas.Map({ gear: Schemas.Int }),
-  gearBought: Schemas.Map({ gear: Schemas.Int, held: Schemas.Int, cost: Schemas.Int64 }),
+  gearBought: Schemas.Map({ gear: Schemas.Int, held: Schemas.Int, cost: Schemas.Double }),
   gearPlaced: Schemas.Map({ gear: Schemas.Int, held: Schemas.Int }),
   /** server -> the one who stepped on it. */
   trapped: Schemas.Map({ ownerName: Schemas.String, gelMs: Schemas.Int, mine: Schemas.Boolean, ownerId: Schemas.String, banMs: Schemas.Int }),
@@ -150,14 +150,14 @@ export const MESSAGES = {
   taser: Schemas.Map({ x: Schemas.Float, y: Schemas.Float, z: Schemas.Float }),
   tased: Schemas.Map({ byName: Schemas.String, gelMs: Schemas.Int }),
   buyLuck: Schemas.Map({}),
-  luckBought: Schemas.Map({ cost: Schemas.Int64, sec: Schemas.Int }),
+  luckBought: Schemas.Map({ cost: Schemas.Double, sec: Schemas.Int }),
   feedFusion: Schemas.Map({}),
   /** Fuse three of a rarity straight off the player's shelves, hopper first. */
   fuseFromBase: Schemas.Map({ rarity: Schemas.Int }),
   /** Empty the player's hopper back onto their shelves. */
   takeBackFusion: Schemas.Map({}),
   /** The raid boss's swipe on you: what fell on the floor (0 when the purse was empty). */
-  raidSwipe: Schemas.Map({ lost: Schemas.Int64 }),
+  raidSwipe: Schemas.Map({ lost: Schemas.Double }),
   /** server -> everyone: the boss rears up where it stands and slams in `ms`; the client draws the disc filling. */
   raidWindup: Schemas.Map({ x: Schemas.Float, z: Schemas.Float, ms: Schemas.Int, rage: Schemas.Boolean }),
   /** server -> each player who dealt a tenth or more (and the top dealer): their crate and their whole-percent share of the life. */
@@ -190,10 +190,10 @@ export const MESSAGES = {
   dailyReward: Schemas.Map({ log: Schemas.Int, crate: Schemas.Int }),
   questReward: Schemas.Map({ crate: Schemas.Int }),
 
-  offlineEarnings: Schemas.Map({ gain: Schemas.Int64, seconds: Schemas.Int, capped: Schemas.Boolean }),
+  offlineEarnings: Schemas.Map({ gain: Schemas.Double, seconds: Schemas.Int, capped: Schemas.Boolean }),
 
   buyFloor: Schemas.Map({}),
-  floorBought: Schemas.Map({ floors: Schemas.Int, cost: Schemas.Int64 }),
+  floorBought: Schemas.Map({ floors: Schemas.Int, cost: Schemas.Double }),
 
   /** The offline cap, bought one silo at a time (see `siloCost` in shared/economy.ts). */
   /** TEMPORARY, for the V1 playtest: a client's frame rate over the last minute (src/client/frame-rate.ts). */
@@ -205,9 +205,9 @@ export const MESSAGES = {
   }),
 
   buySilo: Schemas.Map({}),
-  siloBought: Schemas.Map({ silos: Schemas.Int, cost: Schemas.Int64, capS: Schemas.Int }),
+  siloBought: Schemas.Map({ silos: Schemas.Int, cost: Schemas.Double, capS: Schemas.Int }),
 
-  sold: Schemas.Map({ gain: Schemas.Int64, rarity: Schemas.Int }),
+  sold: Schemas.Map({ gain: Schemas.Double, rarity: Schemas.Int }),
 
   activateLock: Schemas.Map({}),
   /** client -> server: the player's own display name, as the client resolved it. */

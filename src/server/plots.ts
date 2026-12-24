@@ -3,7 +3,7 @@ import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import { Storage } from '@dcl/sdk/server'
 import {
-  Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, baseIncomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, SENTRY_MAX_CHARGES, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
+  Plot, MIN_BASE_GAP, onStreet, freeSpotNear, PLOT_MAX_ITEMS, openFloors, openSlots, rebirthCost, REBIRTH_MAX, luckCost, prestigeTier, incomeMultiplier, baseIncomeMultiplier, snapToGrid, invalidReason, SCENE_SIDE, floorPrice, MAX_FLOORS, LOCK_COOLDOWN_MS, OFFLINE_RATE, OFFLINE_CAP_MS, offlineCapProductionS, siloCost, SILO_MAX, AFK_PRODUCTION_MS, AFK_MOVE_M, PENDING_CAP_S, DAILY_REWARDS, SENTRY_TIERS, sentryCap, SUPER_SENTRY_TIER, SENTRY_MIN_PRICE, crowdBonus, slotPosition, SAME_STOREY, PLOT_SPOTS, firstFreeSpot, nearestSpot, prixParCharge, FLOOR_HEIGHT, PLACE_RANGE, SLOTS_PER_FLOOR, GEARS, VIDE, occupe, BASE_SIDE, orientToBase, floorPrestigeRequired
 } from '../shared/schemas'
 import { INCOME_PER_RARITY } from './loot'
 import { itemIncome, incomeAt, itemOdds, rarityOf, ECLIPSE_RARITY, prixDeRevente, rarity, traitsDe, TRAITS_MAX, encoder, mutationDe, skinDebloque, SKIN_NEEDS, RARITIES, MUTATIONS, mutation, prestigeKept } from '../shared/loot-table'
@@ -1865,11 +1865,15 @@ export function buySentryFor(address: string, tier = 0): { ok: boolean; reason?:
   const etage = homeFloor(address)
   if (etage < 0) return { ok: false, reason: 'stand inside your base, on the floor you want to defend' }
 
-  const t = SENTRY_TIERS[Math.max(0, Math.min(tier, SENTRY_TIERS.length - 1))]
+  const index = Math.max(0, Math.min(tier, SENTRY_TIERS.length - 1))
+  const t = SENTRY_TIERS[index]
+  if (index >= SUPER_SENTRY_TIER && !b.superBase) return { ok: false, reason: `the ${t.name} needs a super base` }
+  // The storey's ceiling follows the best tier the base will have armed once this one is bought.
+  const cap = sentryCap(Math.max(b.sentryTier, index))
   const liste = [...b.sentryFloors]
   while (liste.length <= etage) liste.push(0)
   const avant = liste[etage]
-  if (avant >= SENTRY_MAX_CHARGES) return { ok: false, reason: `floor ${etage + 1} is already fully defended` }
+  if (avant >= cap) return { ok: false, reason: `floor ${etage + 1} is already fully defended` }
   const cost = sentryPrice(address, tier)
   if (p.coins < cost) return { ok: false, reason: `you need ${Math.ceil(cost - p.coins)} more coins` }
   p.coins -= cost
@@ -1878,10 +1882,10 @@ export function buySentryFor(address: string, tier = 0): { ok: boolean; reason?:
   // Charges add up rather than replace, so a second purchase is never a downgrade. The tier
   // follows the same rule: what fires is the best thing you ever armed, so buying a GUARD
   // after a BATTERY tops up the charges without quietly weakening what they do.
-  liste[etage] = Math.min(SENTRY_MAX_CHARGES, avant + t.charges)
+  liste[etage] = Math.min(cap, avant + t.charges)
   b.sentryFloors = liste
   b.sentries = totalCharges(liste)
-  b.sentryTier = Math.max(b.sentryTier, SENTRY_TIERS.indexOf(t))
+  b.sentryTier = Math.max(b.sentryTier, index)
   dirtyBases.add(address)
   publish(b)
   log(`${displayName(address)} armed a ${t.name} on floor ${etage + 1} (${cost}, ${avant} -> ${liste[etage]} charges there)`)
@@ -1910,7 +1914,7 @@ export function useSentryCharge(address: string, etage: number): number {
 export function repairQuote(address: string): { charges: number; floors: number; cost: number } {
   const b = bases.get(address)
   if (b === undefined) return { charges: 0, floors: 0, cost: 0 }
-  const need = repairNeed(b.sentryFloors, openFloors(b.floorsBought), SENTRY_MAX_CHARGES)
+  const need = repairNeed(b.sentryFloors, openFloors(b.floorsBought), sentryCap(b.sentryTier))
   return { ...need, cost: need.charges * prixParCharge(incomePerItem(address), b.sentryTier) }
 }
 
@@ -1926,7 +1930,8 @@ export function repairSentriesFor(address: string): { ok: boolean; reason?: stri
   showSpent(address, q.cost)
   dirtyProfiles.add(address)
   const open = openFloors(b.floorsBought)
-  b.sentryFloors = b.sentryFloors.map((c, e) => (e < open && c > 0 ? SENTRY_MAX_CHARGES : c))
+  const full = sentryCap(b.sentryTier)
+  b.sentryFloors = b.sentryFloors.map((c, e) => (e < open && c > 0 ? Math.max(c, full) : c))
   b.sentries = totalCharges(b.sentryFloors)
   dirtyBases.add(address)
   publish(b)
@@ -2968,6 +2973,7 @@ export function startPlots(): void {
         superWelcomed: (p.superWelcome ?? 0) >= SUPER_WELCOME_VERSION,
         eclipseDone: p.eclipseStep === true,
         fusedOnce: p.fusedOnce === true,
+        sentryTier: bases.get(address)?.sentryTier ?? 0,
         sentries: p.sentries ?? 0,
         sentryPrice: sentryPrice(address),
         repairCharges: repair.charges,

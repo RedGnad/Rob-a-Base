@@ -60,7 +60,7 @@ export const Loot = engine.defineComponent('basetycoon::loot', {
 export const Belt = engine.defineComponent('basetycoon::belt', {
   articleId: Schemas.Int,
   crateTier: Schemas.Int,
-  price: Schemas.Int64,
+  price: Schemas.Double,
   progres: Schemas.Float,
   buyerName: Schemas.String
 })
@@ -340,7 +340,7 @@ export const CARRY_OWN_SHARE = 0.85
 export const CARRY_TIMEOUT_MS = 90_000
 
 export const DroppedCoins = engine.defineComponent('basetycoon::dropped', {
-  amount: Schemas.Int64,
+  amount: Schemas.Double,
   droppedBy: Schemas.String,
   untilMs: Schemas.Int64
 })
@@ -607,8 +607,8 @@ export const RUSH_TRAIT_CHANCE = 0.2
 export const Records = engine.defineComponent('basetycoon::records', {
   // `id` is the owner's address, and it is here so the board can show a FACE. The platform
   // renders any player's avatar as a texture from their address alone; a name cannot.
-  earners: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, value: Schemas.Float })),
-  thieves: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, value: Schemas.Float })),
+  earners: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, value: Schemas.Double })),
+  thieves: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, value: Schemas.Double })),
   journal: Schemas.Array(Schemas.Map({ t: Schemas.Int64, kind: Schemas.String, a: Schemas.String, b: Schemas.String, code: Schemas.Int }))
 })
 /**
@@ -700,12 +700,28 @@ export const TRAP_TRIGGER_RANGE = 1.1
 export const SENTRY_TIERS = [
   { name: 'GUARD', charges: 3, itemSecondsPerCharge: 480, tithe: 0, retour: 0 },
   { name: 'TURRET', charges: 8, itemSecondsPerCharge: 400, tithe: 0.15, retour: 2 },
-  { name: 'BATTERY', charges: 20, itemSecondsPerCharge: 330, tithe: 0.30, retour: 4 }
+  { name: 'BATTERY', charges: 20, itemSecondsPerCharge: 330, tithe: 0.30, retour: 4 },
+  /*
+    The super base's own defence (founder, 24 Dec 2026: « est ce qu'on ne devrait pas debloquer une
+    defense pour les super bases par exemple une tourelle qui a 40 charges ? », then « je pensais
+    plus a une plus grosse defense qu'a une plus gros punition non ? Ou les deux », and « oui pour
+    les tourelles de superbase » on both in one tier). The fold leaves one storey where twelve
+    stood, each piece earning twelve times: the storey holds twice the charges, at the BATTERY's
+    price a charge, and a thief it stops drops half their coins. The name is the dev's.
+  */
+  { name: 'BASTION', charges: 40, itemSecondsPerCharge: 330, tithe: 0.50, retour: 4 }
 ] as const
+/** The first tier only a super base can arm. */
+export const SUPER_SENTRY_TIER = 3
 
-/** The ceiling a base can hold, whichever tiers were bought to get there. */
-/** Per STOREY now, not per base: each floor can hold a full battery of its own. */
-export const SENTRY_MAX_CHARGES = SENTRY_TIERS[SENTRY_TIERS.length - 1].charges
+/** What a storey holds, whichever tiers were bought to get there: each floor a full battery of its own. */
+export const SENTRY_MAX_CHARGES = 20
+/** What a storey holds once its base has armed the super base's tier. */
+export const SUPER_SENTRY_MAX_CHARGES = 40
+/** The ceiling of a storey, for the best tier its base ever armed. */
+export function sentryCap(tier: number): number {
+  return tier >= SUPER_SENTRY_TIER ? SUPER_SENTRY_MAX_CHARGES : SENTRY_MAX_CHARGES
+}
 
 /** One charge, priced off what ONE item on the shelf produces. Both sides call this. */
 export function prixParCharge(incomePerItem: number, tier: number): number {
@@ -756,7 +772,7 @@ export const CONVOY_RANGE = 6
 export const Convoy = engine.defineComponent('basetycoon::convoy', {
   convoyId: Schemas.Int,
   crateTier: Schemas.Int,
-  pricePaid: Schemas.Int64,
+  pricePaid: Schemas.Double,
   owner: Schemas.String,
   holderName: Schemas.String,
   progres: Schemas.Float,

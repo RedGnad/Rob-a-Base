@@ -41,7 +41,8 @@ test('the second storey comes in a tenth of the time and each rung takes longer 
 test('the last rung is 22 and every price fits the coin counter', () => {
   assert.equal(MAX_PRESTIGE, 22)
   assert.ok(prestigeCost(22) < COINS_CAP)
-  assert.ok(COINS_CAP < 2 ** 63 - 1)
+  // Amounts travel as doubles: the cap leaves room for the product of two amounts under Infinity.
+  assert.ok(COINS_CAP > 2 ** 63 && Number.isFinite(COINS_CAP * 1e6))
   assert.ok(Math.abs(prestigeCost(22) - 8.63e18) < 0.01e18)
 })
 

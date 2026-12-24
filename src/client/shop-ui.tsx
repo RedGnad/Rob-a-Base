@@ -4,7 +4,7 @@ import { TYPE, C, TAP, SKIN, RAD, TOAST } from './theme'
 import { Btn, SURF } from './ui-kit'
 import { formatIncome } from '../shared/loot-table'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
-import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, REBIRTH_MAX, prixParCharge, GEARS, gearPrice, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
+import { SENTRY_TIERS, SUPER_SENTRY_TIER, sentryCap, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, REBIRTH_MAX, prixParCharge, GEARS, gearPrice, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
 import { spokenDuration } from '../shared/duration'
 import { gearView, acheterGear, buyLuckCharm, wield, togglePlacing as basculerPosePiege, canPlace, estPosable, tirerLaCape } from './gear'
 import { carryView } from './carry'
@@ -176,7 +176,9 @@ function mmss(s: number): string { return `${Math.floor(s / 60)}:${String(s % 60
  * plate, of its picture, of its name and of its button, cut at the edge. Adding a row or a
  * family above it moves that cut: check the first screen again.
  */
-export const HAUTEUR_SHOP = 4 * TITRE_FAMILLE + (8 + GEARS.length) * (RANG + 14 + ENTRE - 6)
+const HAUTEUR_SHOP = 4 * TITRE_FAMILLE + (8 + GEARS.length) * (RANG + 14 + ENTRE - 6)
+/** A super base's owner reads one row more: its own turret tier, under the three everybody has. */
+export function shopHeight(): number { return HAUTEUR_SHOP + (theftView.superBase ? RANG + 14 + ENTRE - 6 : 0) }
 
 export const ShopContent = () => {
   if (!shopView.open) return null
@@ -189,7 +191,7 @@ export const ShopContent = () => {
   const ici = maDefense()
 
   return (
-    <UiEntity uiTransform={{ width: '100%', height: HAUTEUR_SHOP, flexDirection: 'column' }}>
+    <UiEntity uiTransform={{ width: '100%', height: shopHeight(), flexDirection: 'column' }}>
 
       {/*
         Prestige first. It was the fifth and last family, below a scroll, so a player who
@@ -254,8 +256,10 @@ export const ShopContent = () => {
         titre="DEFEND"
         note={ici === null ? 'stand on the floor to defend' : `floor ${ici.etage + 1}  ·  ${ici.charges} charges`} />
       {SENTRY_TIERS.map((t, i) => {
+        // The super base's tier is its owner's row: nobody else can arm it, so nobody else reads it.
+        if (i >= SUPER_SENTRY_TIER && !theftView.superBase) return null
         const prix = prixTourelle(i)
-        const plein = ici !== null && ici.charges >= SENTRY_MAX_CHARGES
+        const plein = ici !== null && ici.charges >= sentryCap(Math.max(theftView.sentryTier, i))
         return (
           <Rang key={t.name}
             titre={t.name}
@@ -270,7 +274,7 @@ export const ShopContent = () => {
         )
       })}
       {/*
-        Upkeep, under the three tiers and from anywhere (founder, 24 Dec 2026). The tiers choose a
+        Upkeep, under the tiers and from anywhere (founder, 24 Dec 2026). The tiers choose a
         floor and stay next to the line that names it; this row fills every floor that still holds
         a charge, and its price is the server's own quote. It sits BELOW the tiers so the first
         screen keeps its cut (see `HAUTEUR_SHOP`).

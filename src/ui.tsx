@@ -35,7 +35,7 @@ import { revealToyView } from './client/reveal-toy'
 import { arrivalView, tickArrival, arrivalBump, arrivalJustLanded, cratesInFlight, ARRIVAL_HOLD_MS, ARRIVAL_FLY_MS, ARRIVAL_FALLBACK_MS } from './client/crate-arrival'
 
 import { IndexContent, indexView, HAUTEUR_INDEX } from './client/index-ui'
-import { ShopContent, shopView, HAUTEUR_SHOP } from './client/shop-ui'
+import { ShopContent, shopView, shopHeight } from './client/shop-ui'
 import { QuestsContent, questsToClaim, questsView, HAUTEUR_GOALS, claimLandingBump, questChip } from './client/quests-ui'
 import { TravelContent, hauteurTravel } from './client/travel-ui'
 import { menuView, activeTab, basculerMenu, chooseTab, closeMenu } from './client/menu'
@@ -527,7 +527,7 @@ const MenuWindow = () => {
 
   const besoin = questsView.open ? HAUTEUR_GOALS
     : indexView.open ? HAUTEUR_INDEX
-    : shopView.open ? HAUTEUR_SHOP
+    : shopView.open ? shopHeight()
     : hauteurTravel()
   /*
     One window, whatever the tab. It used to shrink to each tab's declared height, so

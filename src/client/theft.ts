@@ -32,6 +32,8 @@ export const theftView = {
   presents: 1,
   prime: 0,
   sentries: 0,
+  /** The best turret tier this base ever armed: it sets what a storey holds. */
+  sentryTier: 0,
   sentryPrice: 0,
   /** REPAIR ALL, as the server would do it now: the charges missing, on how many floors, for how much. */
   repairCharges: 0,
@@ -420,6 +422,7 @@ export function setupTheft(): void {
     decideWelcome(d.welcomed === true)
     theftView.fusedOnce = theftView.fusedOnce || d.fusedOnce === true
     theftView.sentries = d.sentries
+    theftView.sentryTier = d.sentryTier
     theftView.sentryPrice = d.sentryPrice
     theftView.repairCharges = d.repairCharges
     theftView.repairFloors = d.repairFloors

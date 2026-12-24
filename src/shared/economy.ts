@@ -258,13 +258,23 @@ export const FLOOR_PRESTIGE_GATE = 2
   that and each rung takes about a third longer than the one before, to 1.9 times at the
   twelfth: 1.5 days, 2, 2.7, 3.7 ... 29, and 109 days in all against 168. Two things follow:
   12 costs 40.3 T, less than the 201.6 T of 11, the one place the price goes down; and 22
-  costs 8.63 Qi, under `COINS_CAP`, which is why the last step is 1.9 and not 2.
+  costs 8.63 Qi: the last step is 1.9 and not 2 because coins stopped at 9 Qi when it was set.
 */
 export const SUPER_BASE_PRESTIGE = 11
 /** The pieces standing in a super base earn this many times what they earn in a tower. */
 export const SUPER_ITEM_MULT = 12
-/** Where coins stop: under the Int64 ceiling (2^63 - 1, 9.22 Qi), with room for one more payout. */
-export const COINS_CAP = 9e18
+/**
+ * Where coins stop. It was 9e18, under what a 64-bit whole number holds (9.22 Qi), because every
+ * amount travelled as `Schemas.Int64`; the founder asked for a ladder with no ceiling, for what
+ * may come after the super base (25 Dec 2026: « Comment on pourrait faire pour avoir une
+ * progression infini ? Peut-etre qu'ensuite on fera une ultrabase »). Amounts travel as
+ * `Schemas.Double` now, which holds 1.8e308. The cap stays well under that so no sum or product
+ * of two amounts can reach Infinity, which a save would write as `null`.
+ *
+ * A double keeps fifteen exact digits: past 9 Qa a purse no longer counts single coins, which
+ * no screen shows at that size.
+ */
+export const COINS_CAP = 1e300
 
 /** What each super base rung asks of its level price, from prestige 12 (the second storey) to 22. */
 export const SUPER_RAMP = [0.10, 0.13, 0.18, 0.24, 0.32, 0.44, 0.59, 0.79, 1.05, 1.42, 1.90] as const

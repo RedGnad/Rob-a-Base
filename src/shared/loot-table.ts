@@ -425,11 +425,24 @@ export function crateSummary(crateId: number): string {
  * `formatIncome` en dessous ne bouge pas: il sert aux PRIX et aux panneaux, ou "12.34K" serait
  * du bruit sur une etiquette qui ne change jamais.
  */
+/**
+ * The letters of an amount, a thousand apart: the short scale's own, to decillions. Past them an
+ * amount is written as a power of ten ("1.2e39"), since coins no longer stop at 9 Qi.
+ */
+const AMOUNT_UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'] as const
+const BEYOND_UNITS = 999.95e33
+function powerOfTen(v: number): string {
+  let exp = Math.floor(Math.log10(v))
+  let mant = v / Math.pow(10, exp)
+  if (Number(mant.toFixed(1)) >= 10) { mant /= 10; exp += 1 }
+  return mant.toFixed(1).replace(/\.0$/, '') + 'e' + exp
+}
 export function formatSolde(v: number): string {
   const n = Math.floor(Math.abs(v))
   const signe = v < 0 ? '-' : ''
   if (n < 1e6) return signe + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  const SUF = ['K', 'M', 'B', 'T', 'Qa', 'Qi']
+  if (n >= BEYOND_UNITS) return signe + powerOfTen(n)
+  const SUF = AMOUNT_UNITS.slice(1)
   let val = n / 1000
   let base = 0
   while (Math.round(val) >= 1000 && base < SUF.length - 1) { val /= 1000; base += 1 }
@@ -455,9 +468,10 @@ export function formatSolde(v: number): string {
   one, 999,960 wrote "1000K" and 999,999,999 wrote "1000M". And the ladder goes on past T with the
   counter's own suffixes, where 3.2 quadrillion wrote "3200T".
 */
-const PRICE_UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'] as const
+const PRICE_UNITS = AMOUNT_UNITS
 export function formatIncome(v: number): string {
   if (v < 10) return v.toFixed(2).replace(/\.?0+$/, '')
+  if (v >= BEYOND_UNITS) return powerOfTen(v)
   let unit = 0
   let val = v
   while (unit < PRICE_UNITS.length - 1 && Number(val.toFixed(unit === 0 ? 0 : 1)) >= 1000) { val /= 1000; unit += 1 }
