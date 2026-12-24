@@ -105,7 +105,7 @@ def orient(path):
     open(path, 'wb').write(out)
     print(f'  {flipped} triangles turned to face outward')
 
-def animate(path, period=2.4, tilt_deg=30.0, axis=None, names=('ring', 'planet'), sway=None):
+def animate(path, period=2.4, tilt_deg=30.0, axis=None, names=('ring', 'planet'), turns=1, tumble=None):
     """The planet gets its own node and a baked clip: a quick spin the other way about an axis
     tilted thirty degrees, while the piece's own spin (the client's tween on the parent, six
     seconds a turn) turns the ring about the vertical. The parent's spin adds to the planet's,
@@ -116,9 +116,9 @@ def animate(path, period=2.4, tilt_deg=30.0, axis=None, names=('ring', 'planet')
     `axis` replaces the tilted axis and `names` the two meshes' names (the still parent, then
     the turning child): the Eclipse's corona turns about the ball with this same clip.
 
-    `sway`, as (degrees, circles a period), also leans the turning child's axis by that angle
-    and carries the lean round the axis that many times a turn: the Eclipse's corona rolls
-    about the ball while it turns on itself."""
+    `turns` is how many times the child turns about its axis in a period. `tumble`, as (axis,
+    turns a period), turns the whole spinning child about a second axis as well, full turns and
+    not a lean: the Eclipse's corona turns on itself and goes round the ball."""
     import json, struct, math
     b = open(path, 'rb').read()
     L = struct.unpack_from('<I', b, 12)[0]; js = json.loads(b[20:20 + L]); off = 20 + L
@@ -127,28 +127,22 @@ def animate(path, period=2.4, tilt_deg=30.0, axis=None, names=('ring', 'planet')
     assert len(prims) == 2, 'two primitives expected: the turning one, then the still one'
     js['meshes'] = [{'name': names[0], 'primitives': [prims[1]]}, {'name': names[1], 'primitives': [prims[0]]}]
     js['nodes'] = [{'name': 'plat', 'mesh': 0, 'children': [1]}, {'name': names[1], 'mesh': 1}]
-    n = 7 if sway is None else 73
+    # A key every ten degrees of the faster turn when two rotations compose; the lone spin keeps its seven.
+    n = 7 if tumble is None else 36 * max(turns, tumble[1]) + 1
     times = [period * k / (n - 1) for k in range(n)]
     t = math.radians(tilt_deg)
     if axis is None: axis = (math.sin(t), math.cos(t), 0.0)
-    # Two unit vectors square to the axis: the lean's own axis goes round in their plane.
-    ref = (1.0, 0.0, 0.0) if abs(axis[0]) < 0.9 else (0.0, 1.0, 0.0)
-    e1 = (axis[1] * ref[2] - axis[2] * ref[1], axis[2] * ref[0] - axis[0] * ref[2], axis[0] * ref[1] - axis[1] * ref[0])
-    l1 = math.sqrt(sum(c * c for c in e1)); e1 = tuple(c / l1 for c in e1)
-    e2 = (axis[1] * e1[2] - axis[2] * e1[1], axis[2] * e1[0] - axis[0] * e1[2], axis[0] * e1[1] - axis[1] * e1[0])
     quats = []
     for k in range(n):
         # Positive here IS the other way round in the client: the writer mirrors X (right-handed
         # glTF to the engine's left hand), and a reflection reverses every rotation's sense.
-        th = 2 * math.pi * k / (n - 1)
+        th = 2 * math.pi * turns * k / (n - 1)
         s2, c2 = math.sin(th / 2), math.cos(th / 2)
         q = (axis[0] * s2, axis[1] * s2, axis[2] * s2, c2)
-        if sway is not None:
-            lean, circles = math.radians(sway[0]), sway[1]
-            a = circles * th
-            u = tuple(e1[i] * math.cos(a) + e2[i] * math.sin(a) for i in range(3))
-            sl, cl = math.sin(lean / 2), math.cos(lean / 2)
-            x1, y1, z1, w1 = u[0] * sl, u[1] * sl, u[2] * sl, cl      # the lean, applied after the spin
+        if tumble is not None:
+            u, a = tumble[0], 2 * math.pi * tumble[1] * k / (n - 1)
+            sa, ca = math.sin(a / 2), math.cos(a / 2)
+            x1, y1, z1, w1 = u[0] * sa, u[1] * sa, u[2] * sa, ca      # the tumble, applied after the spin
             x2, y2, z2, w2 = q
             q = (w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
                  w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2, w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2)
