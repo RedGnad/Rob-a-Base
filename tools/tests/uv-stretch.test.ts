@@ -92,6 +92,6 @@ test('no face of a patterned model stretches its pattern', () => {
   // The plain accents map their cuts onto a flat line of the atlas, where a stretch draws nothing;
   // the super base's indigo dress is the same plain dress in another stone, and since 24 Dec 2026
   // so is a skin's, with or without a super base's runes. What is left box-mapped is the climbs.
-  const patterned = worst.filter((w) => !/^accent-([0-7]|super|skin-\d+(-super)?)\.glb/.test(w))
+  const patterned = worst.filter((w) => !/^accent-([0-7]|super|skin-\d+-super)\.glb/.test(w))
   assert.deepEqual(patterned, [])
 })

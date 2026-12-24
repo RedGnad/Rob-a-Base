@@ -86,8 +86,11 @@ test('the triangle counts are the files\' own', () => {
   PIECE_TRIANGLES.forEach((n, rarity) => assert.equal(triangles(`assets/toy/item-${rarity}.glb`), n, `rarity ${rarity}`))
   // No skin's storey is heavier than the plain one the budget counts.
   for (let skin = 1; skin <= 13; skin++) {
-    assert.ok(triangles(`assets/Models/accent-skin-${skin}.glb`) <= triangles('assets/Models/accent-0.glb'), `skin ${skin}`)
-    assert.ok(triangles(`assets/Models/climb-skin-${skin}.glb`) <= triangles('assets/Models/climb-0.glb'), `skin ${skin}`)
+    // Classic dress and super dress alike.
+    for (const dress of ['', '-super']) {
+      assert.ok(triangles(`assets/Models/accent-skin-${skin}${dress}.glb`) <= triangles(`assets/Models/accent-${dress === '' ? '0' : 'super'}.glb`), `skin ${skin}${dress}`)
+      assert.ok(triangles(`assets/Models/climb-skin-${skin}${dress}.glb`) <= triangles('assets/Models/climb-0.glb'), `skin ${skin}${dress}`)
+    }
   }
 })
 
@@ -100,8 +103,10 @@ test('a far storey is the far files\' own weight, at every block size', () => {
     assert.equal(farTriangles(`storey-ground-x${size}`) - farTriangles(`storey-upper-x${size}`), GROUND_EXTRA_TRIANGLES)
   }
   for (let skin = 1; skin <= 13; skin++) {
-    assert.ok(farTriangles(`accent-skin-${skin}-x1`) <= farTriangles('accent-0-x1'), `skin ${skin}`)
-    assert.ok(farTriangles(`climb-skin-${skin}-x1`) <= farTriangles('climb-0-x1'), `skin ${skin}`)
+    for (const dress of ['', '-super']) {
+      assert.ok(farTriangles(`accent-skin-${skin}${dress}-x1`) <= farTriangles(`accent-${dress === '' ? '0' : 'super'}-x1`), `skin ${skin}${dress}`)
+      assert.ok(farTriangles(`climb-skin-${skin}${dress}-x1`) <= farTriangles('climb-0-x1'), `skin ${skin}${dress}`)
+    }
   }
 })
 

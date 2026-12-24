@@ -1078,16 +1078,22 @@ for (const [nom, zero] of FAR ? [] : [['storey-ground', true], ['storey-upper', 
   n += 1
 }
 for (const t of teintes) {
-  // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
-  // which the thicker towers and the gate show far more of than the old posts did.
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR, t.suffixe === 'super'), true, t.stone) : dressSkinFort(t.id, false)])
-  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkinClimb(t.id)])
+  /*
+    The fort for every base: a plain one in the rampart's masonry, a skin in its own surface.
+
+    TWO DRESSES A SKIN (founder, 24 Dec 2026: « j'aime bien ces nouveaux skins mais ils doivent etre
+    pour les superbases, pour les base classiques je veux les anciens skins »). A classic base in a
+    skin wears the skin's matter laid over every box, as before 24 Dec. A super base in a skin wears
+    the fort's own drawing in the skin's tones with its runes cut in (`SKIN_DRESS`), under `-super`,
+    fort and climb, near and far.
+  */
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR, t.suffixe === 'super'), true, t.stone) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
+  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, (d) => climb(d, FAR))])
   n += 2
-  // A super base in a skin: the same pictures, with the runes cut in. Far away the runes are not
-  // drawn, so it wears the skin's own far blocks (`farName` in src/client/plots.ts).
-  if (t.id !== undefined && !FAR) {
+  if (t.id !== undefined) {
     octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}-super.glb`), [dressSkinFort(t.id, true)])
-    n += 1
+    octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}-super.glb`), [dressSkinClimb(t.id)])
+    n += 2
   }
 }
 if (!FAR) {

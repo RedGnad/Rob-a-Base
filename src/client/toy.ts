@@ -117,11 +117,13 @@ function indexAccent(address: string): number {
  */
 export function modelesDe(p: { ownerId: string; skin: number; superBase?: boolean }): { accent: string; climb: string; verre: string } {
   // A super base wears its indigo dress, unless its owner chose a skin. It then wears the skin's
-  // dress with its runes cut in (`-super`): without them « tu vois pas la différence » between a
-  // super base and a plain one in the same skin (founder, 24 Dec 2026).
-  const suffixe = p.skin > 0 ? `skin-${p.skin}` : p.superBase === true ? 'super' : String(indexAccent(p.ownerId))
+  // own super dress (`-super`): the fort's drawing in the skin's tones, with its runes. A classic
+  // base in a skin keeps the skin's matter laid over every box (founder, 24 Dec 2026: « ces
+  // nouveaux skins [...] doivent etre pour les superbases, pour les base classiques je veux les
+  // anciens skins »).
+  const suffixe = p.skin > 0 ? `skin-${p.skin}${p.superBase === true ? '-super' : ''}` : p.superBase === true ? 'super' : String(indexAccent(p.ownerId))
   return {
-    accent: p.skin > 0 && p.superBase === true ? `accent-${suffixe}-super.glb` : `accent-${suffixe}.glb`,
+    accent: `accent-${suffixe}.glb`,
     climb: `climb-${suffixe}.glb`,
     verre: p.skin > 0 ? `glass-skin-${p.skin}.glb` : p.superBase === true ? 'glass-super.glb' : 'glass.glb'
   }
