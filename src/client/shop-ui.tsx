@@ -4,7 +4,7 @@ import { TYPE, C, TAP, SKIN, RAD, TOAST } from './theme'
 import { Btn, SURF } from './ui-kit'
 import { formatIncome } from '../shared/loot-table'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
-import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, REBIRTH_MAX, prixParCharge, GEARS, prixGear, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
+import { SENTRY_TIERS, SENTRY_MAX_CHARGES, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, REBIRTH_MAX, prixParCharge, GEARS, gearPrice, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
 import { spokenDuration } from '../shared/duration'
 import { gearView, acheterGear, buyLuckCharm, wield, togglePlacing as basculerPosePiege, canPlace, estPosable, tirerLaCape } from './gear'
 import { carryView } from './carry'
@@ -49,10 +49,11 @@ const TITRE_FAMILLE = 34
 const ENTRE = 18
 
 /** What a defence tier costs this base, mirroring the server's own formula for display. */
+/** What one piece of this base earns, the unit a turret's charge and a trap are priced on. */
+function incomePerItem(): number { return view.items === 0 ? 0 : theftView.income / view.items }
 function prixTourelle(tier: number): number {
   const t = SENTRY_TIERS[tier]
-  const parObjet = view.items === 0 ? 0 : theftView.income / view.items
-  return prixParCharge(parObjet, tier) * t.charges
+  return prixParCharge(incomePerItem(), tier) * t.charges
 }
 
 /*
@@ -293,7 +294,7 @@ export const ShopContent = () => {
       */}
       <Famille titre="GEAR" />
       {ECHELLE.map((g) => {
-        const prix = prixGear(g.id)
+        const prix = gearPrice(g.id, incomePerItem())
         const debloque = theftView.prestige >= g.prestige
         const held = gearView.held[g.id] ?? 0
         const posable = estPosable(g.id)

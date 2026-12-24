@@ -2,7 +2,7 @@ import { engine, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { syncEntity } from '@dcl/sdk/network'
 import {
-  GEARS, Trap, TRAP_TRIGGER_RANGE, MINE_FREEZE_MS, prixGear, luckCost, LUCK_MS,
+  GEARS, Trap, TRAP_TRIGGER_RANGE, MINE_FREEZE_MS, gearPrice, luckCost, LUCK_MS,
   Cloaked, CLOAK_MS, CLOAK_COOLDOWN_MS, Bomb, BOMB_FUSE_MS, BOMB_RADIUS
 } from '../shared/schemas'
 import { room } from '../shared/messages'
@@ -10,7 +10,7 @@ import { log } from './log'
 import {
   displayName, presents, positionOf, pay, prestigeOf,
   gearsOf, addGear, removeGear, storeAlert, baseDe, luckUntilOf, setLuckUntil, luckBuysOf, noteLuckBuy,
-  placedOnBase, placeOnBase, removeFromBase, toutesLesBases, absenceDe, keepOut
+  placedOnBase, placeOnBase, removeFromBase, toutesLesBases, absenceDe, keepOut, incomePerItem
 } from './plots'
 import { trapKeepOutFor } from '../shared/absence'
 import { carriesFor, hitCarrier, carriedDetail, forcerLacher } from './carry'
@@ -77,7 +77,7 @@ export function startGear(): void {
       void room.send('actionRejected', { action: 'gear', reason: `you already have ${g.max} ${g.name.toLowerCase()}s out or in your pocket`, antiCheat: false }, { to: [a] })
       return
     }
-    const cost = prixGear(gear)
+    const cost = gearPrice(gear, incomePerItem(a))
     if (!pay(a, cost)) {
       void room.send('actionRejected', { action: 'gear', reason: `you need ${cost} coins`, antiCheat: false }, { to: [a] })
       return

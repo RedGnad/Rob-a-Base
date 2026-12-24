@@ -479,11 +479,22 @@ export const GEARS = [
 export type GearId = typeof GEARS[number]['id']
 /** Under this a price is a rounding error on the screen: the sentry floor, kept for the same reason. */
 export const GEAR_MIN_PRICE = 240
-/** One price per gear, the same on both sides: a share of the prestige after the one that unlocks it. */
-export function prixGear(gear: number): number {
+/**
+ * One price per gear, the same on both sides: a share of the prestige after the one that unlocks it.
+ *
+ * The trap is the one that also follows its buyer (founder, 24 Dec 2026: « les trap coutent 20k
+ * quelque soit le niveau ? », then « oui pour adapter le prix du piege »). It is a defence bought
+ * again and again, like a turret's charge, and at 20K for ever it weighed six GUARD charges on a
+ * first base and a three-millionth of one in a super base. It costs a GUARD charge of the buyer's
+ * own base, and never less than its fixed price, so nothing moves for a beginner. `incomePerItem`
+ * is what a turret's charge is priced on; the other gear ignores it.
+ */
+export const TRAP_GEAR = 0
+export function gearPrice(gear: number, incomePerItem = 0): number {
   const g = GEARS[gear]
   if (g === undefined) return 0
-  return Math.max(GEAR_MIN_PRICE, Math.round(g.ratio * prestigeCost(g.prestige + 1)))
+  const fixed = Math.max(GEAR_MIN_PRICE, Math.round(g.ratio * prestigeCost(g.prestige + 1)))
+  return gear === TRAP_GEAR ? Math.max(fixed, prixParCharge(incomePerItem, 0)) : fixed
 }
 
 /*
