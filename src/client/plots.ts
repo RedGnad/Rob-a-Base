@@ -683,7 +683,9 @@ function syncBlocks(v: View, open: number, mods: StoreyMods): void {
   const block = (name: string, at: number, size: number): Entity => {
     const e = engine.addEntity()
     Transform.create(e, { parent: v.racine, position: Vector3.create(0, at * FLOOR_HEIGHT, 0) })
-    GltfContainer.create(e, { src: `assets/Models/far/${name.replace('.glb', '')}-x${size}.gltf`, ...MODEL })
+    // Far away no rune is drawn, so a super base in a skin wears the skin's own blocks.
+    const far = name.replace('.glb', '').replace(/^(accent-skin-\d+)-super$/, '$1')
+    GltfContainer.create(e, { src: `assets/Models/far/${far}-x${size}.gltf`, ...MODEL })
     v.blocks.push(e)
     return e
   }

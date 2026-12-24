@@ -287,6 +287,30 @@ function rgbPng(w, h, rgb) {
   ])
 }
 
+/** Reads an 8-bit RGB or RGBA PNG, not interlaced: the skin tiles. Returns its size and a wrapped `at(x, y)`. */
+function readPng(buf) {
+  const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20), type = buf[25]
+  if (buf[24] !== 8 || (type !== 2 && type !== 6) || buf[28] !== 0) throw new Error('readPng: 8-bit RGB or RGBA, not interlaced, expected')
+  const bpp = type === 6 ? 4 : 3, stride = w * bpp, parts = []
+  for (let o = 8; o < buf.length;) {
+    const len = buf.readUInt32BE(o)
+    if (buf.toString('ascii', o + 4, o + 8) === 'IDAT') parts.push(buf.subarray(o + 8, o + 8 + len))
+    o += 12 + len
+  }
+  const raw = zlib.inflateSync(Buffer.concat(parts)), px = Buffer.alloc(stride * h)
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (stride + 1)], line = y * (stride + 1) + 1, row = y * stride
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? px[row + i - bpp] : 0, b = y > 0 ? px[row - stride + i] : 0, c = i >= bpp && y > 0 ? px[row - stride + i - bpp] : 0
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c)
+      const pred = filter === 0 ? 0 : filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >> 1 : pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+      px[row + i] = (raw[line + i] + pred) & 255
+    }
+  }
+  const at = (x, y) => { const o = (((y % h) + h) % h) * stride + (((x % w) + w) % w) * bpp; return [px[o], px[o + 1], px[o + 2]] }
+  return { w, h, at }
+}
+
 /*
   THE FORT ATLAS: a plain base is built in the rampart's own masonry (founder, 9 Dec 2026, boards
   validated: "s'inspirer du style de la muraille", "epaissir ce qui peut l'etre").
@@ -340,13 +364,22 @@ function masonry(x, y, w, h, seed) {
   merlon has its edges cut and lit, and the gate carries a shield and two lanterns. Same masonry,
   same colours, same footprint, and still one picture, one material, one draw call a storey.
 */
-function fortAtlas(hexa, stone = [1, 1, 1]) {
+const luminance = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+/** How much of the bricks' own light and mortar a skin's pattern keeps: all of it hid the pattern. */
+const MATTER_MASONRY = 0.7
+/**
+ * `stone` multiplies every course (the super base's dress and a skin's: the same wall in another
+ * stone, the lamps kept). `matter(x, y)`, when a skin has a pattern, is the colour its bricks are
+ * cut in: the courses keep their mortar and their light over it.
+ */
+function fortAtlas(hexa, stone = [1, 1, 1], matter = null) {
   const acc = hex(hexa).map((v) => Math.round(v * 255))
   const paint = fortPaint(acc)
-  // The super base's dress: the same wall in another stone, every course multiplied, the lamps kept.
+  const cream = luminance(RAMPART.cream)
   return rgbPng(256, FORT_ROWS, (x, y) => {
     const c = paint(x, y)
     if ((y >= 320 && y < 384) || (y >= 464 && y < 496)) return c
+    if (matter && y < 256) return times(matter(x, y), 1 + (luminance(c) / cream - 1) * MATTER_MASONRY)
     return c.map((v, i) => Math.round(v * stone[i]))
   })
 }
@@ -916,7 +949,8 @@ const SURFACE = {
 /*
   A skin with a PATTERN, not only a surface: the crust, veins, sky or mesh its own pieces wear,
   from the tiles build-skin-tiles.py writes, box-mapped in metres on the accent, the climb and
-  the kerb. The glass keeps its wash. Where an albedo tile carries the colour, the base factor
+  the kerb, and since 24 Dec 2026 laid in the fort's bricks instead (`SKIN_DRESS`): the kerb
+  alone is still box-mapped. The glass keeps its wash. Where an albedo tile carries the colour, the base factor
   is white; the Cyber base stays its dark teal under the lit mesh. Cost on the phone: no
   material and no rendered object beyond what a skin already costs, two images per skin file.
 */
@@ -939,6 +973,72 @@ const MOTIFS = {
   // Phantom is seen through: an alpha under one puts the parts in blend mode. The one skin
   // that spends fill rate on a phone; judged on the field before it is kept.
   13: { couleur: [0.53, 1.0, 0.82, 0.62] }                                                         // Phantom
+}
+/*
+  A SKIN KEEPS THE BASE'S OWN DRAWING (founder, 24 Dec 2026: « les skins de la base qui sont moins
+  beau que le skin original », and of a super base in a skin: « tu vois pas la différence »; the
+  picture of this dress on three skins: « oui »). A skin laid one matter over every box: no
+  courses, no band, no shield, no lanterns, and on a super base no runes. It now wears the fort's
+  atlas like a plain base, one picture, one material, one draw call a storey:
+  - `stone` is the skin's deep tone, multiplied on every course as the super base's indigo is;
+  - `accent` is its bright tone, on the caps, merlons, rails and the climb;
+  - `rune` is its light, in the runes a super base alone has cut in its towers;
+  - a skin with a pattern has its bricks cut in it (`MOTIFS`, laid `repeats` times across the
+    atlas's four metres so it closes on itself), and the pattern's light is baked at its strength.
+*/
+const SKIN_DRESS = {
+  1: { stone: [1.0, 0.70, 0.16], accent: '#ffe24a', rune: [255, 232, 140] },                // Gold
+  2: { stone: [0.66, 0.88, 0.98], accent: '#dff9ff', rune: [200, 245, 255] },               // Diamond
+  3: { stone: [0.42, 0.07, 0.09], accent: '#c2182b', rune: [255, 80, 80], repeats: 2 },     // Blood
+  4: { stone: [1.0, 0.66, 0.84], accent: '#ff9ecd', rune: [255, 190, 225], repeats: 3 },    // Candy
+  5: { stone: [0.20, 0.12, 0.11], accent: '#ff5722', rune: [255, 120, 40], repeats: 1 },    // Lava
+  6: { stone: [0.20, 0.11, 0.34], accent: '#d9b8ff', rune: [220, 190, 255], repeats: 3 },   // Galaxy
+  7: { stone: [0.20, 0.20, 0.22], accent: '#f2f2f6', rune: [255, 255, 255], repeats: 2 },   // Yin Yang
+  8: { stone: [0.16, 0.30, 0.08], accent: '#7fff00', rune: [170, 255, 70] },                // Radioactive
+  9: { stone: [0.16, 0.06, 0.20], accent: '#b23be0', rune: [215, 110, 255], repeats: 2 },   // Cursed
+  10: { stone: [1.0, 0.95, 0.78], accent: '#fff1c2', rune: [255, 246, 210] },               // Divine
+  11: { stone: [0.90, 0.90, 0.90], accent: '#ffffff', rune: [255, 255, 255], repeats: 1 },  // Rainbow
+  12: { stone: [0.07, 0.20, 0.26], accent: '#00e5ff', rune: [80, 240, 255], repeats: 4 },   // Cyber
+  13: { stone: [0.55, 1.0, 0.84], accent: '#c8ffe9', rune: [190, 255, 230] }                // Phantom
+}
+/** A tile laid `repeats` times across the 256 pixels of the brick band, averaged where it is finer. */
+function laid(nom, repeats) {
+  const t = readPng(tuile(nom)), step = (t.w * repeats) / 256, n = Math.max(1, Math.round(step))
+  return (x, y) => {
+    const sum = [0, 0, 0]
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const c = t.at(Math.floor(x * step + i * step / n), Math.floor(y * step + j * step / n))
+      sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]
+    }
+    return sum.map((v) => v / (n * n))
+  }
+}
+const skinDressed = {}
+/** A skin's fort pictures, made once: `albedo`, and `lueur` with the lanterns, the runes and the pattern's light. */
+function skinFort(id) {
+  if (skinDressed[id]) return skinDressed[id]
+  const d = SKIN_DRESS[id], pattern = MOTIFS[id] ?? {}
+  const matter = pattern.albedo ? laid(pattern.albedo, d.repeats) : null
+  const albedo = fortAtlas(d.accent, d.stone, matter)
+  const lamp = [255, 190, 90]
+  const light = pattern.lueur ? laid(pattern.lueur, d.repeats) : null
+  const strength = pattern.emissif ?? [0, 0, 0]
+  // The strip of the plain fort when only lanterns and runes shine, the atlas's size when the bricks do.
+  const lueur = light || pattern.emissif
+    ? rgbPng(256, FORT_ROWS, (x, y) => (y >= 472 && y < 488 ? lamp : y >= 496 ? d.rune : y < 256 ? (light ? light(x, y) : [255, 255, 255]).map((v, i) => Math.round(v * strength[i])) : [0, 0, 0]))
+    : rgbPng(4, 64, (x, y) => (y >= 59 && y < 61 ? lamp : y >= 62 ? d.rune : [0, 0, 0]))
+  const alpha = pattern.couleur?.[3] ?? 1
+  return (skinDressed[id] = { couleur: [1, 1, 1, alpha], albedo, lueur, ...(SURFACE[id] ?? { rugosite: 0.7 }) })
+}
+/** A skin's fort: the plain base's shape under the skin's pictures, `runed` on a super base. */
+function dressSkinFort(id, runed) {
+  const f = skinFort(id)
+  return { nom: 'accent', couleur: f.couleur, piece: fort(FORT_DRESS, true, FAR, runed), albedo: f.albedo, lueur: Buffer.from(f.lueur), metallique: f.metallique, rugosite: f.rugosite }
+}
+/** A skin's climb: the plain one, moulded, in the skin's bright tone and its surface. */
+function dressSkinClimb(id) {
+  const alpha = MOTIFS[id]?.couleur?.[3] ?? 1
+  return { nom: 'climb', couleur: [...hex(SKIN_DRESS[id].accent), alpha], piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, ...(SURFACE[id] ?? { rugosite: 0.5 }) }
 }
 /** One group for a skin's part: its surface, and its pattern when it has one. `shape(dress)` builds it. */
 function dressSkin(name, hexa, id, shape) {
@@ -964,7 +1064,7 @@ function dressPlain(name, hexa, piece, lit, stone) {
   The super base's dress (founder, 23 Dec 2026, image validated: « oui je valide ce look »): the
   fort's own masonry in indigo stone, its caps and rails in a lit violet, its glass violet. Only
   walls, gate and lights take the tint; the storey's slab keeps its stone (« oui pour tes
-  correction »). A super base with a skin wears its skin instead.
+  correction »). A super base with a skin wears the skin's dress with its runes (`SKIN_DRESS`).
 */
 const SUPER = { accent: '#9b6bff', stone: [0.30, 0.20, 0.72], glass: [0.62, 0.45, 1.0, 0.28] }
 const teintes = [...ACCENTS.map((hexa, i) => ({ suffixe: String(i), hexa })), { suffixe: 'super', hexa: SUPER.accent, stone: SUPER.stone }, ...MUTATIONS.map((m) => ({ suffixe: `skin-${m.id}`, hexa: m.color, id: m.id }))]
@@ -980,9 +1080,15 @@ for (const [nom, zero] of FAR ? [] : [['storey-ground', true], ['storey-upper', 
 for (const t of teintes) {
   // The fort for every base: a plain one in the rampart's masonry, a skin in its own surface,
   // which the thicker towers and the gate show far more of than the old posts did.
-  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR, t.suffixe === 'super'), true, t.stone) : dressSkin('accent', t.hexa, t.id, (d) => fort(d, false, FAR))])
-  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkin('climb', t.hexa, t.id, (d) => climb(d, FAR))])
+  octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}.glb`), [t.id === undefined ? dressPlain('accent', t.hexa, fort(FORT_DRESS, true, FAR, t.suffixe === 'super'), true, t.stone) : dressSkinFort(t.id, false)])
+  octetsTotal += ecrire(path.join(OUT, `climb-${t.suffixe}.glb`), [t.id === undefined ? { nom: 'climb', couleur: hex(t.hexa), piece: climb({ metres: MOULDED_METRES }, FAR), albedo: MOULDED_TILE, rugosite: 0.5 } : dressSkinClimb(t.id)])
   n += 2
+  // A super base in a skin: the same pictures, with the runes cut in. Far away the runes are not
+  // drawn, so it wears the skin's own far blocks (`farName` in src/client/plots.ts).
+  if (t.id !== undefined && !FAR) {
+    octetsTotal += ecrire(path.join(OUT, `accent-${t.suffixe}-super.glb`), [dressSkinFort(t.id, true)])
+    n += 1
+  }
 }
 if (!FAR) {
   octetsTotal += ecrire(path.join(OUT, 'glass.glb'), [{ nom: 'glass', couleur: [GLASS.r, GLASS.g, GLASS.b, GLASS.a], boites: vitres(), rugosite: 0.15 }])
