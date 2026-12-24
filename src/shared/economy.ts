@@ -247,11 +247,18 @@ export const FLOOR_PRESTIGE_GATE = 2
   pieces earn twelve times; each prestige after it gives one storey back, up to the twelve of
   a full tower at 22, where the ladder ends. From 11 the income multiplier doubles a rung, and
   the price doubles a rung AND follows the storey given back (13 is four times 12, 14 three
-  times 13, ... 22 is 2.2 times 21), so the time a rung takes stays level instead of collapsing
-  as storeys return: about 33 hours of play with a full base of the best pieces measured on the
-  street (census of 23 Dec, tools bench in the founder's notes). 22 costs 4.54 Qi, under the
-  9.22 Qi a coin counter can hold (`Schemas.Int64`); 23 would cost 9.9 Qi, which is why the
-  ladder stops there.
+  times 13, ... 22 is 2.2 times 21), which is the LEVEL price: the one that would make every
+  rung take the same time as the tower's last, as storeys return.
+
+  The price asked is that level price times `SUPER_RAMP` (founder, 24 Dec 2026: « ca deviens
+  trop dur de monter les etages pour une superbase […] Meme si il faut bien que ca reste long
+  pour en avoir 10 », then « oui pour la rampe »). Level, the second storey was as far away as
+  the twelfth: with a full base of plain Eclipses, an hour of play a day and six silos, fifteen
+  days a rung, a hundred with plain Secrets. On the ramp the second storey comes in a tenth of
+  that and each rung takes about a third longer than the one before, to 1.9 times at the
+  twelfth: 1.5 days, 2, 2.7, 3.7 ... 29, and 109 days in all against 168. Two things follow:
+  12 costs 40.3 T, less than the 201.6 T of 11, the one place the price goes down; and 22
+  costs 8.63 Qi, under `COINS_CAP`, which is why the last step is 1.9 and not 2.
 */
 export const SUPER_BASE_PRESTIGE = 11
 /** The pieces standing in a super base earn this many times what they earn in a tower. */
@@ -259,13 +266,22 @@ export const SUPER_ITEM_MULT = 12
 /** Where coins stop: under the Int64 ceiling (2^63 - 1, 9.22 Qi), with room for one more payout. */
 export const COINS_CAP = 9e18
 
-export function prestigeCost(n: number): number {
-  if (n <= 0) return 0
-  if (n < SUPER_BASE_PRESTIGE) return Math.round(PRESTIGE_THRESHOLD * Math.pow(PRESTIGE_GROWTH, n - 1))
-  if (n <= SUPER_BASE_PRESTIGE + 1) return 2 * prestigeCost(n - 1)
+/** What each super base rung asks of its level price, from prestige 12 (the second storey) to 22. */
+export const SUPER_RAMP = [0.10, 0.13, 0.18, 0.24, 0.32, 0.44, 0.59, 0.79, 1.05, 1.42, 1.90] as const
+
+/** The price that would make every rung of the super base take the time of the tower's last. */
+function levelCost(n: number): number {
+  if (n < SUPER_BASE_PRESTIGE) return PRESTIGE_THRESHOLD * Math.pow(PRESTIGE_GROWTH, n - 1)
+  if (n <= SUPER_BASE_PRESTIGE + 1) return 2 * levelCost(n - 1)
   // Twice the last rung, times the storeys the last rung holds over those of the one before.
   const held = n - SUPER_BASE_PRESTIGE, before = held - 1
-  return Math.round(prestigeCost(n - 1) * 2 * held / before)
+  return levelCost(n - 1) * 2 * held / before
+}
+
+export function prestigeCost(n: number): number {
+  if (n <= 0) return 0
+  if (n <= SUPER_BASE_PRESTIGE) return Math.round(levelCost(n))
+  return Math.round(levelCost(n) * SUPER_RAMP[Math.min(n - SUPER_BASE_PRESTIGE - 1, SUPER_RAMP.length - 1)])
 }
 
 export function prestigeMultiplier(n: number): number {
