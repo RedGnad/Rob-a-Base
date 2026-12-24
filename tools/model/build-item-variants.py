@@ -20,9 +20,16 @@ TOY = os.path.join(HERE, '..', '..', 'assets', 'toy')
 
 # src/shared/loot-table.ts RARITIES (id, colour, glow): keep both in step.
 RARITIES = [('#78818e', 0.00), ('#4ec04e', 0.35), ('#3d8ef0', 0.80), ('#a855f7', 1.30), ('#f5a524', 2.00), ('#ff4d6d', 2.80), ('#ffffff', 4.00), ('#ffd700', 4.50)]
-# A plain Eclipse is the one piece of two matters: its corona (material 0) burns gold, its ball
-# (material 1) is black glass. As (base colour, metallic, roughness, emissive).
-ECLIPSE_PLAIN = [((1.0, 0.78, 0.20), 0.5, 0.30, (0.60, 0.42, 0.08)), ((0.012, 0.010, 0.018), 0.3, 0.14, None)]
+# A plain Eclipse is the one piece of two matters: its corona (material 0) burns, its ball
+# (material 1) is black glass. As (base colour, metallic, roughness, emissive); the corona's
+# colours are painted over them by `eclipse_fire`.
+ECLIPSE_PLAIN = [((1.0, 1.0, 1.0), 0.2, 0.35, (0.60, 0.60, 0.60)), ((0.012, 0.010, 0.018), 0.3, 0.14, None)]
+# The corona's fire, from the ball outward: white-hot where it touches the ball, gold, amber,
+# ember at the tips of the rays (founder, 24 Dec 2026, on the picture of it: « je valide les
+# couleurs »). As (distance from the ring's inner edge to the tips, 0 to 1; colour, 0 to 255).
+# The light is the same picture at ECLIPSE_PLAIN's factor, about what the flat gold gave before.
+ECLIPSE_FIRE = [(0.0, (255, 253, 240)), (0.09, (255, 240, 170)), (0.30, (255, 200, 64)), (0.66, (255, 138, 24)), (1.0, (222, 62, 14))]
+ECLIPSE_FIRE_FROM, ECLIPSE_FIRE_TO = 0.292, 0.5   # build-eclipse.py RING_IN, and the tips' half unit
 # src/shared/loot-table.ts MUTATIONS (id 0 = plain: the rarity's own colour).
 # Mirrors src/shared/loot-table.ts MUTATIONS: keep both in step.
 MUTATIONS = ['', '#ffd700', '#b9f2ff', '#6e0b14', '#ff9ecd', '#ff5722', '#5b2c8d', '#b6b6be', '#7fff00', '#3b0a45', '#ffe9a8', '#ff00ff', '#00e5ff', '#86ffd0']
@@ -543,6 +550,18 @@ FANCY = {
     13: {'base': (0.42, 1.0, 0.72), 'alpha': 0.4, 'emissive_tex': phantom_glow, 'emissive': (0.5, 0.5, 0.5), 'metallic': 0.0, 'roughness': 0.2}  # ectoplasm, wisped
 }
 _tex_cache = {}
+def eclipse_fire(pm):
+    """The plain Eclipse's corona: ECLIPSE_FIRE read along the distance from the piece's centre."""
+    def f(i, p):
+        r = math.sqrt(sum((p[k] - pm.centre[k]) ** 2 for k in range(3))) / pm.size
+        t = clamp((r - ECLIPSE_FIRE_FROM) / (ECLIPSE_FIRE_TO - ECLIPSE_FIRE_FROM))
+        for (a, ca), (b, cb) in zip(ECLIPSE_FIRE, ECLIPSE_FIRE[1:]):
+            if t <= b:
+                k = (t - a) / (b - a)
+                return tuple(int(x + (y - x) * k) for x, y in zip(ca, cb))
+        return ECLIPSE_FIRE[-1][1]
+    return png(pm, f)
+
 def texture_bytes(fn, pm):
     key = (fn, id(pm))
     if key not in _tex_cache: _tex_cache[key] = fn(pm)
@@ -594,7 +613,13 @@ def bake(js, rarity, mutation, bin_chunk, pm):
                                   'pbrMetallicRoughness': {'baseColorFactor': [*b, 1.0], 'metallicFactor': m, 'roughnessFactor': r}},
                                  **({'emissiveFactor': list(e)} if e else {}))
                             for k, (b, m, r, e) in enumerate(ECLIPSE_PLAIN)]
-        return out, bin_chunk
+        # The fire twice, each its own image: one picture may not serve as colour and as light.
+        fire = texture_bytes(eclipse_fire, pm)
+        colour, chunk = embed_texture(out, bin_chunk, fire)
+        light, chunk = embed_texture(out, chunk, fire)
+        out['materials'][0]['pbrMetallicRoughness']['baseColorTexture'] = {'index': colour}
+        out['materials'][0]['emissiveTexture'] = {'index': light}
+        return out, chunk
     mats = []
     for m in out.get('materials', [{}]):
         nm = {'name': f'piece-{rarity}-{mutation}', 'doubleSided': bool(m.get('doubleSided', True)),

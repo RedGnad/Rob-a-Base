@@ -7,8 +7,8 @@ mock-up of both side by side). Authored in the piece's unit space like the Secre
 origin, the rays' tips at half a unit.
 
 Two files:
-  - item-7.glb, awake: the corona is its own node and turns about the ball like a wheel, with the
-    Secret's clip mechanism. `build-item-variants.py` bakes its fourteen mutations.
+  - item-7.glb, awake: the corona is its own node, turns about the ball like a wheel and rolls
+    about it with a lean, with the Secret's clip mechanism. `build-item-variants.py` bakes its fourteen mutations.
   - item-7-asleep.glb, what an Eclipse is outside a super base: turned to stone, the rays drawn
     in to stubs, no light, no clip, set down on its pad. One file whatever the mutation. The
     stone is painted, mottled and cracked, where the first draft was one flat grey that "would
@@ -104,8 +104,11 @@ def stone(pm):
 
 def main():
     path, tris = write('item-7.glb', (LONG, SHORT))
-    # A turn in nine seconds about the corona's own axis, under the six of the piece's spin.
-    secret.animate(path, period=9.0, axis=(0.0, 0.0, 1.0), names=('ball', 'corona'))
+    # A turn in nine seconds about the corona's own axis, under the six of the piece's spin,
+    # and the corona leans twenty degrees and rolls about the ball twice in that turn (founder,
+    # 24 Dec 2026: « son anneau pourrait rotater sur lui meme et aussi autour de la boule ? »).
+    # It leans and never tumbles: upright is what tells it from the Secret's flat ring.
+    secret.animate(path, period=9.0, axis=(0.0, 0.0, 1.0), names=('ball', 'corona'), sway=(20.0, 2))
     print(f'item-7.glb  {os.path.getsize(path) / 1024:.1f} Ko  {tris} triangles')
 
     path, tris = write('item-7-asleep.glb', (STUB, STUB), rest=True)

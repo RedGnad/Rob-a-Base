@@ -208,10 +208,15 @@ def triangles(path):
 
 
 def sample(imgs, index, u, v):
-    """Nearest texel, wrapped: the baked patterns are noise and cracks, not lettering."""
+    """Nearest texel, wrapped: the baked patterns are noise and cracks, not lettering.
+
+    A glTF texture's first row is v = 0, which is also how `build-item-variants.py` writes its
+    maps. This read them upside down until 24 Dec 2026: unseen on noise, but the plain Eclipse's
+    fire, painted by distance from the centre, came out white at the tips and patchy.
+    """
     px, w, h = imgs[index]
     x = int(u * w) % w
-    y = int((1 - v) * h) % h
+    y = int(v * h) % h
     r, g, b = px[x, y]
     return r / 255.0, g / 255.0, b / 255.0
 
