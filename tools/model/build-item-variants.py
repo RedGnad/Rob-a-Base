@@ -522,6 +522,49 @@ def divine_glow(pm):
         return (int(255 * v), int(232 * v), int(160 * v))
     return png(pm, f)
 
+# The Divine Eclipse: a halo, not a wash. Dressed in the Divine's even cream the corona was one
+# flat tone and its even light whitened the whole piece (founder, 25 Dec 2026: « la divine qui
+# rend juste tout l'objet plus expositioné c'est fade »). It takes what the plain Eclipse lives
+# on, a colour that changes from the ball to the tips of the rays, in the Divine's own white
+# and pale gold, and its light stays at the ring instead of flooding the rays. The ball is an
+# annular eclipse: dark at the heart, lit along its edge, where the ring's light spills over.
+# As (distance from the ring's inner edge to the tips, 0 to 1; colour, 0 to 255).
+DIVINE_HALO = [(0.0, (255, 255, 250)), (0.14, (255, 250, 226)), (0.42, (255, 234, 170)), (0.74, (246, 206, 116)), (1.0, (226, 172, 74))]
+DIVINE_HALO_LIGHT = [(0.0, (255, 252, 232)), (0.14, (255, 240, 190)), (0.42, (150, 122, 60)), (0.74, (52, 38, 14)), (1.0, (18, 12, 4))]
+# The ball's edge takes light from this far out from the middle of its face (0 to 1), rising to the edge.
+DIVINE_LIMB_FROM = 0.52
+
+def along(stops, t):
+    for (a, ca), (b, cb) in zip(stops, stops[1:]):
+        if t <= b:
+            k = (t - a) / (b - a)
+            return tuple(int(x + (y - x) * k) for x, y in zip(ca, cb))
+    return stops[-1][1]
+
+def eclipse_reach(pm, p):
+    """(on the ball?, 0 at the ring's inner edge to 1 at the tips, 0 at the middle of the ball's face to 1 at its edge)."""
+    d = [p[k] - pm.centre[k] for k in range(3)]
+    r = math.sqrt(sum(c * c for c in d))
+    t = clamp((r / pm.size - ECLIPSE_FIRE_FROM) / (ECLIPSE_FIRE_TO - ECLIPSE_FIRE_FROM))
+    # The corona stands in the XY plane: the ball's two faces look along Z.
+    face = 0.0 if r == 0 else math.acos(min(1.0, abs(d[2]) / r)) / (math.pi / 2)
+    return r / pm.size < ECLIPSE_FIRE_FROM - 0.004, t, face
+
+def divine_eclipse_albedo(pm):
+    def f(i, p):
+        ball, t, face = eclipse_reach(pm, p)
+        # The ball is this ivory's night side (`eclipse_night`): a warm dark, not a grey one.
+        return (255, 226, 164) if ball else along(DIVINE_HALO, t)
+    return png(pm, f)
+
+def divine_eclipse_glow(pm):
+    def f(i, p):
+        ball, t, face = eclipse_reach(pm, p)
+        if not ball: return along(DIVINE_HALO_LIGHT, t)
+        k = clamp((face - DIVINE_LIMB_FROM) / (1 - DIVINE_LIMB_FROM)) ** 2.2
+        return (int(255 * k), int(240 * k), int(188 * k))
+    return png(pm, f)
+
 def phantom_glow(pm):
     """Wisps, not a wash: an ectoplasm is thicker in places and that is what makes it read."""
     size = pm.size
@@ -544,7 +587,7 @@ FANCY = {
     # monochrome radiation, not the pitting (owner, 5 Sep). The painters below run at a third
     # of their first contrast.
     8: {'albedo_tex': radio_albedo, 'emissive_tex': radio_glow, 'emissive': (0.85, 0.85, 0.85), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.45},
-    10: {'albedo_tex': divine_albedo, 'emissive_tex': divine_glow, 'emissive': (0.55, 0.55, 0.55), 'base': (1, 1, 1), 'metallic': 0.35, 'roughness': 0.15},  # haloed
+    10: {'albedo_tex': divine_albedo, 'albedo_tex_7': divine_eclipse_albedo, 'emissive_tex': divine_glow, 'emissive_tex_7': divine_eclipse_glow, 'emissive': (0.55, 0.55, 0.55), 'base': (1, 1, 1), 'metallic': 0.35, 'roughness': 0.15},  # haloed
     11: {'albedo_tex': rainbow_albedo, 'emissive_tex': rainbow_albedo, 'emissive': (0.12, 0.12, 0.12), 'base': (0.9, 0.9, 0.9), 'metallic': 0.0, 'roughness': 0.4},
     12: {'base': (0.03, 0.10, 0.13), 'emissive_tex': cyber_lines, 'emissive': (0.7, 0.7, 0.7), 'metallic': 0.3, 'roughness': 0.3},
     13: {'base': (0.42, 1.0, 0.72), 'alpha': 0.4, 'emissive_tex': phantom_glow, 'emissive': (0.5, 0.5, 0.5), 'metallic': 0.0, 'roughness': 0.2}  # ectoplasm, wisped
@@ -639,7 +682,7 @@ ECLIPSE_NIGHT = (0.22, 0.22, 0.24)
 ECLIPSE_NIGHT_ROUGHNESS = 0.16
 # A light drawn as a pattern (cracks, stars, veins, circuits) still shows on the ball. One that
 # floods the whole surface is turned down to a hint, or the ball would shine as it did before.
-ECLIPSE_FLOODS = {7, 8, 10, 11}  # Yin Yang, Radioactive, Divine, Rainbow
+ECLIPSE_FLOODS = {7, 8, 11}  # Yin Yang, Radioactive, Rainbow. The Divine's ball carries its halos: a pattern.
 ECLIPSE_LIGHT_KEPT, ECLIPSE_FLOOD_KEPT = 0.85, 0.12
 
 def eclipse_night(out, mutation):
@@ -677,7 +720,7 @@ def bake_fancy(js, rarity, mutation, bin_chunk, pm):
         # The mutation's own glow, plus the rarity's hint on top, never above one.
         nm['emissiveFactor'] = [min(1.0, c * scale + c * lueur) for c in em]
         if 'emissive_tex' in f:
-            idx, chunk = embed_texture(out, chunk, texture_bytes(f['emissive_tex'], pm)); nm['emissiveTexture'] = {'index': idx}
+            idx, chunk = embed_texture(out, chunk, texture_bytes(f.get(f'emissive_tex_{rarity}', f['emissive_tex']), pm)); nm['emissiveTexture'] = {'index': idx}
     out['materials'] = [nm for _ in js.get('materials', [{}])]
     return out, chunk
 
