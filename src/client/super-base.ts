@@ -168,20 +168,27 @@ engine.addSystem(boltSystem)
   rebuilt (a floor bought, a base come near) finds its shards where they were.
 
   A bolt goes from one shard to the crystal nearest to it at that moment, a shard of either ring
-  or one of the four big crystals, and follows them while it shows. Its timing is its own, not
-  the roof's double strike: one snap of 60 to 120 ms, then a rest drawn between two and four
-  seconds for the twelve shards of one floor, shorter as the shards grow in number so each height
-  of a tall base keeps its share. The picture is the roof's, cut to the bolt's length: a short
-  bolt shows a short piece of it at the same grain, not the whole picture squeezed.
+  or one of the four big crystals, and follows them while it shows. Its timing is its own: a
+  rest drawn between two and four seconds for the twelve shards of one floor, shorter as the
+  shards grow in number so each height of a tall base keeps its share. The strike itself was one
+  snap of 60 to 120 ms and nobody saw it (founder, on the build, 25 Dec 2026: « les eclairs sont
+  trop brefs je les vois meme pas, peut-etre mettre le double comme les gros ? Ou les faire plus
+  gros ? »): it is now two flashes, another shape on the second, each longer than the roof's, and
+  the bolt is half as thick again. The picture is the roof's, cut to the bolt's length: a short
+  bolt shows a short piece of it, not the whole picture squeezed.
 */
-const ARC_SNAP_MS: readonly [number, number] = [60, 120]
+const ARC_FIRST_MS = 130
+const ARC_GAP_MS = 45
+const ARC_SECOND_MS: readonly [number, number] = [130, 190]
 const ARC_REST_MS: readonly [number, number] = [2000, 4000]
 const ARC_REST_SHARDS = 12
 /** The picture's whole width shows on a bolt this long, in metres. */
 const ARC_PICTURE_M = 9
 type ShardRig = {
   rings: [Entity, Entity]; rest: [P3[], P3[]]; corners: P3[]; roof: number
-  pivot: Entity; planes: Entity[]; from: number; to: number; lit: boolean; at: number
+  pivot: Entity; planes: Entity[]; from: number; to: number; at: number
+  /** 0 resting, 1 the first flash, 2 the dark between the two, 3 the second flash. */
+  step: number
 }
 const shardRigs: ShardRig[] = []
 
@@ -206,7 +213,7 @@ function shardRig(holder: Entity, floors: number, crystalY: number, hex: string)
   const pivot = engine.addEntity()
   Transform.create(pivot, { parent: holder, scale: Vector3.Zero() })
   const planes = boltPlanes(pivot, hex, Vector3.One())
-  shardRigs.push({ rings, rest, corners, roof, pivot, planes, from: 0, to: 0, lit: false, at: Date.now() + arcRest(rest) })
+  shardRigs.push({ rings, rest, corners, roof, pivot, planes, from: 0, to: 0, step: 0, at: Date.now() + arcRest(rest) })
 }
 
 function arcRest(rest: [P3[], P3[]]): number {
@@ -222,9 +229,17 @@ function layArc(rig: ShardRig, shards: P3[]): number {
   t.position = Vector3.create(mid.x, mid.y, mid.z)
   t.rotation = Quaternion.create(rotation.x, rotation.y, rotation.z, rotation.w)
   // As thick as the picture's grain asks at this length, within what stays a small bolt.
-  const thick = Math.max(0.6, Math.min(1.6, length / 3.5))
+  const thick = Math.max(0.9, Math.min(2.4, length / 2.4))
   t.scale = Vector3.create(length, thick, thick)
   return length
+}
+
+/** Another piece of the picture on the bolt, as long as the bolt asks. */
+function drawArc(rig: ShardRig, length: number): void {
+  const part = Math.max(0.25, Math.min(1, length / ARC_PICTURE_M))
+  const start = Math.random() * (1 - part)
+  const uvs = boltUvs(Math.floor(Math.random() * BOLT_SHAPES), Math.random() < 0.5, start, start + part)
+  for (const plane of rig.planes) MeshRenderer.setPlane(plane, uvs)
 }
 
 function shardSystem(): void {
@@ -236,27 +251,29 @@ function shardSystem(): void {
     const rig = shardRigs[i]
     if (!Transform.has(rig.rings[0]) || !Transform.has(rig.rings[1]) || !Transform.has(rig.pivot)) { shardRigs.splice(i, 1); continue }
     for (let r = 0; r < 2; r++) Transform.getMutable(rig.rings[r]).rotation = Quaternion.create(turned[r].x, turned[r].y, turned[r].z, turned[r].w)
-    if (rig.lit) {
-      if (now >= rig.at) {
-        Transform.getMutable(rig.pivot).scale = Vector3.Zero()
-        rig.lit = false
-        rig.at = now + arcRest(rig.rest)
-      } else layArc(rig, shardsAt(rig.rest, turns))
+    if (rig.step === 1 || rig.step === 3) {
+      // Showing: the bolt follows its two crystals until this flash is over.
+      if (now < rig.at) { layArc(rig, shardsAt(rig.rest, turns)); continue }
+      Transform.getMutable(rig.pivot).scale = Vector3.Zero()
+      if (rig.step === 1) { rig.step = 2; rig.at = now + ARC_GAP_MS } else { rig.step = 0; rig.at = now + arcRest(rig.rest) }
       continue
     }
     if (now < rig.at) continue
     const shards = shardsAt(rig.rest, turns)
+    if (rig.step === 2) {
+      // The second flash: the same two crystals, another shape.
+      drawArc(rig, layArc(rig, shards))
+      rig.step = 3
+      rig.at = now + ARC_SECOND_MS[0] + Math.random() * (ARC_SECOND_MS[1] - ARC_SECOND_MS[0])
+      continue
+    }
     const s = strike(Math.floor(Math.random() * shards.length), shards, rig.corners, rig.roof)
     // That shard's nearest crystal is behind a corner tower just now: another shard, a moment later.
     if (s === null) { rig.at = now + 150; continue }
     rig.from = s.from; rig.to = s.to
-    const length = layArc(rig, shards)
-    const part = Math.max(0.25, Math.min(1, length / ARC_PICTURE_M))
-    const start = Math.random() * (1 - part)
-    const uvs = boltUvs(Math.floor(Math.random() * BOLT_SHAPES), Math.random() < 0.5, start, start + part)
-    for (const plane of rig.planes) MeshRenderer.setPlane(plane, uvs)
-    rig.lit = true
-    rig.at = now + ARC_SNAP_MS[0] + Math.random() * (ARC_SNAP_MS[1] - ARC_SNAP_MS[0])
+    drawArc(rig, layArc(rig, shards))
+    rig.step = 1
+    rig.at = now + ARC_FIRST_MS
   }
 }
 engine.addSystem(shardSystem)
