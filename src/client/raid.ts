@@ -535,8 +535,13 @@ export function setupRaid(): void {
         only Commons, a Mythic to someone holding Legendaries. Announcing "A LEGENDARY" to the
         whole plaza was false for nearly everyone, and false in public. What is announced is what
         is true at every step; the exact crate is found out by winning.
+
+        And it said "top damage takes a crate" twelve days after the rule became a crate for
+        everyone who deals a tenth of its life (13 Dec 2026, `RAID_CRATE_SHARE`): the founder read
+        it on 25 Dec and asked whether several players could not take one. The line says the
+        share, in the words of the kill's own line ("BOSS DOWN  ·  YOU 14%").
       */
-      alerter('BOSS UP  ·  top damage takes a crate', '#ff6b6b', TOAST.event, false)
+      alerter('BOSS UP  ·  deal 10%, take a crate', '#ff6b6b', TOAST.event, false)
       replay(bell)
     }
     /*

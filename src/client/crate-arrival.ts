@@ -8,7 +8,7 @@ import { prepareCrateReveal, ouvrirRevealToy, fermerRevealToy } from './reveal-t
   meme pas remarqué, il faudrait une animation juicy comme on l'a pour le tirage roulette des
   items". Four crates arrive that way, and each had one line of text in the message column:
   the gift for minutes played, the crate every player present gets when a rush starts, the
-  convoy's delivery and the boss's crate for top damage. A crate the player claims or buys
+  convoy's delivery and the boss's crate for a tenth of its life. A crate the player claims or buys
   needs none of this: the press already made the moment.
 
   Two halves, both already in the game, so nothing here is a new language:
