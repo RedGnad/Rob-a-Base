@@ -1,5 +1,5 @@
 import { Color4 } from '@dcl/sdk/math'
-import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
+import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { rarity, rarityOf, mutationDe } from '../shared/loot-table'
 import { lisible } from './theme'
 import { toyImage } from './toy'
@@ -21,6 +21,9 @@ export function pieceImage(code: number): string {
 /** The colour a piece's name is written in: its rarity's, lifted until it reads on the card. */
 export const rarityColor = (code: number): Color4 => Color4.fromHexString(lisible(rarity(rarityOf(code)).color) + 'ff')
 
+/** The side of the small cross a removable disc wears. */
+const CROSS = 26
+
 export const PieceDisc = (props: {
   key?: string
   code: number
@@ -30,19 +33,28 @@ export const PieceDisc = (props: {
   picture?: string
   /** The place of a piece that is not there: the disc alone, faint. */
   empty?: boolean
-  /** A disc that acts when it is tapped (the fuser gives the piece back). */
-  onClick?: () => void
+  /** A disc that gives its piece back when it is tapped: it wears a small cross in its corner (the fuser's hopper). */
+  onRemove?: () => void
 }) => {
   const c = Color4.fromHexString(rarity(rarityOf(props.code)).color + 'ff')
   return (
     <UiEntity
       uiTransform={{ width: props.size, height: props.size, margin: { right: props.right ?? 0 }, borderRadius: props.size / 2 }}
       uiBackground={{ color: Color4.create(c.r, c.g, c.b, props.empty === true ? 0.14 : 0.38) }}
-      onMouseDown={props.onClick}
+      onMouseDown={props.onRemove}
     >
       {props.empty !== true && (
         <UiEntity uiTransform={{ width: props.size, height: props.size, positionType: 'absolute', position: { left: 0, top: 0 } }}
           uiBackground={{ texture: { src: `assets/ui/${props.picture ?? pieceImage(props.code)}.png` }, textureMode: 'stretch' }} />
+      )}
+      {/* The cross says what a tap does, where a sentence beside the pieces read as the button's own (founder, 25 Dec 2026). */}
+      {props.onRemove !== undefined && (
+        <UiEntity
+          uiTransform={{ width: CROSS, height: CROSS, positionType: 'absolute', position: { right: -2, top: -2 }, borderRadius: CROSS / 2, justifyContent: 'center', alignItems: 'center' }}
+          uiBackground={{ color: Color4.create(0.04, 0.06, 0.12, 0.92) }}
+        >
+          <Label value={'\u00d7'} fontSize={18} color={Color4.create(1, 1, 1, 0.9)} uiTransform={{ width: CROSS, height: CROSS }} textAlign="middle-center" />
+        </UiEntity>
       )}
     </UiEntity>
   )

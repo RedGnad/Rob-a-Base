@@ -178,9 +178,20 @@ export function startFuser(): void {
     produire(machine, a, r, reste, [...dedans, ...pris.map((x) => x.c)])
   })
 
-  // A hopper filled by mistake goes back to the shelves, as far as the shelves have room: all of
-  // it, or the one piece the player tapped in the panel (founder, 25 Dec 2026: « on devrait pouvoir
-  // recuperer les objet qu'on a déposé dans le fuser, a l'unité, par exemple en cliquant dessus »).
+  /*
+    A hopper filled by mistake gives its pieces back: all of them, or the one the player tapped in
+    the panel (founder, 25 Dec 2026: « on devrait pouvoir recuperer les objet qu'on a déposé dans
+    le fuser, a l'unité, par exemple en cliquant dessus »). A piece goes to the shelves, and when
+    the shelves are full it goes to the player's empty hands instead of being refused (the same
+    day: « si sa base est pleine ca refusera alors que justement on veut fluidifier »). Only a
+    full base AND full hands leave a piece in the machine.
+  */
+  const giveBack = (a: string, code: number): boolean => {
+    if (addItem(a, code) !== 'plein') return true
+    if (carriedDetail(a) !== null) return false
+    remettreEnMain(a, code, a)
+    return true
+  }
   room.onMessage('takeBackFusion', (d, ctx) => {
     const a = ctx?.from?.toLowerCase()
     if (!a) return
@@ -188,31 +199,23 @@ export function startFuser(): void {
     const hopper = fusionOf(a)
     if (hopper.length === 0) { refuser(a, 'the fuser holds nothing of yours'); return }
     const one = Number.isInteger(d?.code) ? d.code : -1
+    let reste: number[]
     if (one >= 0) {
       // Two pieces of one code are the same piece: the first of them goes.
       const i = hopper.indexOf(one)
       if (i < 0) { refuser(a, 'the fuser does not hold that piece'); return }
-      if (addItem(a, one) === 'plein') { refuser(a, 'no room on your shelves'); return }
-      hopper.splice(i, 1)
-      setFusion(a, hopper)
-      const f = Fusion.getMutableOrNull(machine)
-      if (f !== null && f.byName === displayName(a)) { f.count = hopper.length; if (hopper.length === 0) f.rarity = -1 }
-      void room.send('fusionState', { codes: hopper, made: -1 }, { to: [a] })
-      log(`fusion: ${displayName(a)} took a ${itemName(rarityOf(one), mutationDe(one))} back out of the fuser, ${hopper.length} left in it`)
-      return
-    }
-    const reste: number[] = []
-    let rendus = 0
-    for (const code of hopper) {
-      if (reste.length === 0 && addItem(a, code) !== 'plein') rendus += 1
-      else reste.push(code)
+      if (!giveBack(a, one)) { refuser(a, 'your shelves and your hands are full'); return }
+      reste = hopper.filter((_c, k) => k !== i)
+    } else {
+      reste = []
+      for (const code of hopper) if (reste.length > 0 || !giveBack(a, code)) reste.push(code)
     }
     setFusion(a, reste)
     const f = Fusion.getMutableOrNull(machine)
     if (f !== null && f.byName === displayName(a)) { f.count = reste.length; if (reste.length === 0) f.rarity = -1 }
     void room.send('fusionState', { codes: reste, made: -1 }, { to: [a] })
-    if (reste.length > 0) refuser(a, `${rendus} back on your shelves, no room for the other ${reste.length}`)
-    log(`fusion: ${displayName(a)} took ${rendus} toy(s) back out of the fuser`)
+    if (one < 0 && reste.length > 0) refuser(a, `your shelves and your hands are full: ${reste.length} left in the fuser`)
+    log(`fusion: ${displayName(a)} took ${hopper.length - reste.length} toy(s) back out of the fuser, ${reste.length} left in it`)
   })
 
   log('fusion ready')

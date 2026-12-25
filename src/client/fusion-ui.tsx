@@ -16,6 +16,7 @@ import { room } from '../shared/messages'
 import { myClientAddress, theftView, alerter } from './theft'
 import { eventView } from './events'
 import { fuserView } from './fusion'
+import { carryView } from './carry'
 
 /**
  * The fuser's panel: fuse straight from your shelves.
@@ -163,6 +164,8 @@ export function refreshFuserOffer(): void {
 
 export const FusionPanel = () => {
   if (!fuserPanelView.open) return <UiEntity uiTransform={{ width: 0, height: 0 }} />
+  // The panel is the empty-handed way in: a piece that lands in the hands (taken back to a full base) closes it.
+  if (carryView.code >= 0) { closeFuser(); return <UiEntity uiTransform={{ width: 0, height: 0 }} /> }
   const m = mine()
   // The Secret's row, six of them for an Eclipse, is the super base owner's alone (shared/schemas.ts, `fusionTop`).
   const fusable = RARITIES.slice(0, fusionTop(theftView.superBase))
@@ -206,21 +209,22 @@ export const FusionPanel = () => {
           uiTransform={{ width: '100%', height: CAPTION_H }} textAlign="middle-center" textWrap="nowrap" />
         {/*
           What the machine already holds for this player, and the two ways back out of it: each
-          piece is its own disc, and a tap on it sends that one piece home (founder, 25 Dec 2026);
-          TAKE BACK sends them all. The panel stays open after a tap, since the next act is often
-          another tap. A hopper holds five pieces at most, the Eclipse's six less one.
+          piece is its own disc with a small cross, and a tap sends that one piece home (founder,
+          25 Dec 2026); TAKE BACK ALL sends them all, and says ALL since the crosses take one (his word
+          too). No sentence says so: beside the button it read as
+          the button's own. The panel stays open after a tap, since the next act is often another
+          tap, and closes by itself when the piece lands in the hands (a full base).
         */}
         {m.hopper.length > 0 && (
           <UiEntity uiTransform={{ width: '100%', height: hopperH, flexDirection: 'row', alignItems: 'center' }}>
-            {m.hopper.map((code, i) => (
-              <PieceDisc key={`held-${i}`} code={code} size={heldDisc} right={HELD_GAP}
-                onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', { code }) }) }} />
-            ))}
-            <Defilant value="in the fuser for you  \u00b7  tap a piece to take it back"
-              fontSize={TYPE.caption} color={C.name} width={HELD_W - m.hopper.length * (heldDisc + HELD_GAP)} height={backH}
-              depuis={fuserPanelView.openedAt} />
+            <UiEntity uiTransform={{ width: HELD_W, height: backH, flexDirection: 'row', alignItems: 'center' }}>
+              {m.hopper.map((code, i) => (
+                <PieceDisc key={`held-${i}`} code={code} size={heldDisc} right={HELD_GAP}
+                  onRemove={() => { sendOrHold(() => { void room.send('takeBackFusion', { code }) }) }} />
+              ))}
+            </UiEntity>
             <UiEntity uiTransform={{ width: 280, height: buttonH, justifyContent: 'flex-end' }}>
-              <Btn label="TAKE BACK" width={260} height={buttonH} onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', { code: -1 }) }); closeFuser() }} />
+              <Btn label="TAKE BACK ALL" width={260} height={buttonH} onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', { code: -1 }) }); closeFuser() }} />
             </UiEntity>
           </UiEntity>
         )}
