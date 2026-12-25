@@ -180,6 +180,7 @@ test('the rings over the roof and round the floors come in crossed pairs', async
       // Tilted against each other, they cross when the gap between their centres is less than what each dips and rises.
       assert.ok(a.y - b.y > 0 && a.y - b.y < Math.min(ringDip(a.look), ringDip(b.look)), `${n} floors, pair ${i / 2}`)
     }
-    assert.equal(superNearDraws(n), plan.length + 9)
+    // The rings, the shards of both rings, and four planes of lightning (super-shards.test.ts counts the shards).
+    assert.equal(superNearDraws(n), plan.length + (7 + n - 1) + (5 + n - 1) + 4)
   }
 })

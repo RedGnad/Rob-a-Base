@@ -1,7 +1,8 @@
 import { engine, Entity, Transform, MeshRenderer, Material, Tween, PBMaterial_PbrMaterial, GltfContainer, EasingFunction, Billboard, BillboardMode } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { FLOOR_HEIGHT } from '../shared/schemas'
-import { RING_RADIUS, RING_LOOKS, ringPlan } from '../shared/far-blocks'
+import { RING_RADIUS, RING_LOOKS, ringPlan, shardCounts } from '../shared/far-blocks'
+import { shardRest, shardsAt, strike, aim, yaw, SHARD_SPEEDS, P3 } from '../shared/super-shards'
 import { mutation } from '../shared/loot-table'
 import { puff } from './impact'
 
@@ -15,13 +16,15 @@ import { puff } from './impact'
     on a plane that turns to whoever looks, with a bright core and soft edges (23 Dec 2026, « En
     ameliorant un peu les collones de lumiere et les anneaux on sera parfait »). It was a
     cylinder of one flat tone, hard at its edges and at its top.
-  - Golden rings round the floors and seven shards above head height: a crossed pair over the
-    roof, a crossed pair round every second floor under it and one ring near the ground, so the
-    floors in the middle of a tall super base carry light too (founder, 23 Dec 2026: « ceux qui
-    seront en bas et au millieu setont juste avec les mems briques »; the plan and his words of
-    25 Dec are in shared/far-blocks.ts, `ringPlan`). They turn outside the corner towers: at
-    10.4 m the ring cut through them as soon as a base had two floors (« il rentre dans la base
-    la non ? »).
+  - Golden rings round the floors: a crossed pair over the roof, a crossed pair round every
+    second floor under it and one ring near the ground, so the floors in the middle of a tall
+    super base carry light too (founder, 23 Dec 2026: « ceux qui seront en bas et au millieu
+    setont juste avec les mems briques »; the plan and his words of 25 Dec are in
+    shared/far-blocks.ts, `ringPlan`). They turn outside the corner towers: at 10.4 m the ring
+    cut through them as soon as a base had two floors (« il rentre dans la base la non ? »).
+  - Shards above head height, on two rings that turn against each other, and now and then a
+    small bolt from one of them to the crystal nearest to it (founder, 25 Dec 2026; the rule and
+    his words are in shared/super-shards.ts).
   - A rune circle on the ground round the plinth, with a kerb of light.
 
   - Lightning between two neighbouring crystals, now and then (founder, 23 Dec 2026, on a close
@@ -50,7 +53,6 @@ const GOLD = '#ffb347'
 const SKY_Y = 46
 const SKY_OVER_ROOF = 26
 const CORNER = 7.1
-const SHARDS = 7
 /*
   The corner towers reach 7.58 m from the axis on both sides, 10.72 m at the corner itself. A ring
   tilted by 12 degrees comes 2 % nearer the axis where it dips, so `RING_RADIUS` leaves 0.8 m of air.
@@ -75,12 +77,12 @@ const BOLT_ECHO_CHANCE = 0.25
 type BoltRig = { pivot: Entity; planes: Entity[]; y: number; side: number; step: number; at: number; echo: boolean }
 const boltRigs: BoltRig[] = []
 
-/** Row `shape` of the picture on both faces of a plane, drawn either way round. */
-function boltUvs(shape: number, mirrored: boolean): number[] {
+/** Row `shape` of the picture on both faces of a plane, drawn either way round: all of its width, or the part from `from` to `to`. */
+function boltUvs(shape: number, mirrored: boolean, from = 0, to = 1): number[] {
   const bleed = 1.5 / 1024
   const v1 = 1 - shape / BOLT_SHAPES - bleed
   const v0 = 1 - (shape + 1) / BOLT_SHAPES + bleed
-  const [u0, u1] = mirrored ? [1, 0] : [0, 1]
+  const [u0, u1] = mirrored ? [to, from] : [from, to]
   const face = [u0, v0, u0, v1, u1, v1, u1, v0]
   return [...face, ...face]
 }
@@ -91,13 +93,12 @@ function boltLight(hex: string): Color3 {
   return Color3.create((c.r + 1) / 2, (c.g + 1) / 2, (c.b + 1) / 2)
 }
 
-function boltRig(holder: Entity, y: number, hex: string): void {
-  const pivot = engine.addEntity()
-  Transform.create(pivot, { parent: holder, position: Vector3.create(0, y, 0), scale: Vector3.Zero() })
+/** The lightning's two planes under a pivot, one and its twin at a right angle, lying along the pivot's x. */
+function boltPlanes(pivot: Entity, hex: string, scale: Vector3): Entity[] {
   const light = boltLight(hex)
-  const planes = [0, 90].map((pitch) => {
+  return [0, 90].map((pitch) => {
     const plane = engine.addEntity()
-    Transform.create(plane, { parent: pivot, rotation: Quaternion.fromEulerDegrees(pitch, 0, 0), scale: Vector3.create(2 * CORNER, (2 * CORNER) / BOLT_SHAPES, 1) })
+    Transform.create(plane, { parent: pivot, rotation: Quaternion.fromEulerDegrees(pitch, 0, 0), scale })
     MeshRenderer.setPlane(plane, boltUvs(0, false))
     Material.setPbrMaterial(plane, {
       texture: Material.Texture.Common({ src: BOLT }),
@@ -110,6 +111,12 @@ function boltRig(holder: Entity, y: number, hex: string): void {
     })
     return plane
   })
+}
+
+function boltRig(holder: Entity, y: number, hex: string): void {
+  const pivot = engine.addEntity()
+  Transform.create(pivot, { parent: holder, position: Vector3.create(0, y, 0), scale: Vector3.Zero() })
+  const planes = boltPlanes(pivot, hex, Vector3.create(2 * CORNER, (2 * CORNER) / BOLT_SHAPES, 1))
   const rest = BOLT_REST_MS[0] + Math.random() * (BOLT_REST_MS[1] - BOLT_REST_MS[0])
   boltRigs.push({ pivot, planes, y, side: 0, step: 0, at: Date.now() + rest, echo: false })
 }
@@ -151,6 +158,108 @@ function boltSystem(): void {
   }
 }
 engine.addSystem(boltSystem)
+
+/*
+  THE SHARDS AND THEIR OWN LIGHTNING (founder, 25 Dec 2026; the rule is in shared/super-shards.ts).
+
+  Two rings of shards turn against each other. They are turned here, each tick, from the clock,
+  and not by a tween: a bolt has to land on two crystals, so this code must know where every
+  shard is, and a tween's angle belongs to the renderer. The clock is the wall clock, so a light
+  rebuilt (a floor bought, a base come near) finds its shards where they were.
+
+  A bolt goes from one shard to the crystal nearest to it at that moment, a shard of either ring
+  or one of the four big crystals, and follows them while it shows. Its timing is its own, not
+  the roof's double strike: one snap of 60 to 120 ms, then a rest drawn between two and four
+  seconds for the twelve shards of one floor, shorter as the shards grow in number so each height
+  of a tall base keeps its share. The picture is the roof's, cut to the bolt's length: a short
+  bolt shows a short piece of it at the same grain, not the whole picture squeezed.
+*/
+const ARC_SNAP_MS: readonly [number, number] = [60, 120]
+const ARC_REST_MS: readonly [number, number] = [2000, 4000]
+const ARC_REST_SHARDS = 12
+/** The picture's whole width shows on a bolt this long, in metres. */
+const ARC_PICTURE_M = 9
+type ShardRig = {
+  rings: [Entity, Entity]; rest: [P3[], P3[]]; corners: P3[]; roof: number
+  pivot: Entity; planes: Entity[]; from: number; to: number; lit: boolean; at: number
+}
+const shardRigs: ShardRig[] = []
+
+function ringTurns(now: number): [number, number] {
+  const s = now / 1000
+  return [(SHARD_SPEEDS[0] * s) % 360, (SHARD_SPEEDS[1] * s) % 360]
+}
+
+function shardRig(holder: Entity, floors: number, crystalY: number, hex: string): void {
+  const roof = floors * FLOOR_HEIGHT + 0.64
+  const rest = shardRest(floors, FLOOR_HEIGHT, shardCounts(floors), RING_RADIUS)
+  const turns = ringTurns(Date.now())
+  const rings = [0, 1].map((r) => {
+    const ring = engine.addEntity()
+    const q = yaw(turns[r])
+    Transform.create(ring, { parent: holder, rotation: Quaternion.create(q.x, q.y, q.z, q.w) })
+    for (const p of rest[r]) crystal(ring, Vector3.create(p.x, p.y, p.z), 0.3, 1.2, hex, 0)
+    return ring
+  }) as [Entity, Entity]
+  const corners: P3[] = []
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push({ x: sx * CORNER, y: crystalY, z: sz * CORNER })
+  const pivot = engine.addEntity()
+  Transform.create(pivot, { parent: holder, scale: Vector3.Zero() })
+  const planes = boltPlanes(pivot, hex, Vector3.One())
+  shardRigs.push({ rings, rest, corners, roof, pivot, planes, from: 0, to: 0, lit: false, at: Date.now() + arcRest(rest) })
+}
+
+function arcRest(rest: [P3[], P3[]]): number {
+  const share = ARC_REST_SHARDS / (rest[0].length + rest[1].length)
+  return (ARC_REST_MS[0] + Math.random() * (ARC_REST_MS[1] - ARC_REST_MS[0])) * share
+}
+
+/** Lay the bolt between its two crystals, where they are now. Its length is returned. */
+function layArc(rig: ShardRig, shards: P3[]): number {
+  const a = shards[rig.from], b = rig.to < 0 ? rig.corners[-1 - rig.to] : shards[rig.to]
+  const { mid, length, rotation } = aim(a, b)
+  const t = Transform.getMutable(rig.pivot)
+  t.position = Vector3.create(mid.x, mid.y, mid.z)
+  t.rotation = Quaternion.create(rotation.x, rotation.y, rotation.z, rotation.w)
+  // As thick as the picture's grain asks at this length, within what stays a small bolt.
+  const thick = Math.max(0.6, Math.min(1.6, length / 3.5))
+  t.scale = Vector3.create(length, thick, thick)
+  return length
+}
+
+function shardSystem(): void {
+  if (shardRigs.length === 0) return
+  const now = Date.now()
+  const turns = ringTurns(now)
+  const turned = [yaw(turns[0]), yaw(turns[1])]
+  for (let i = shardRigs.length - 1; i >= 0; i--) {
+    const rig = shardRigs[i]
+    if (!Transform.has(rig.rings[0]) || !Transform.has(rig.rings[1]) || !Transform.has(rig.pivot)) { shardRigs.splice(i, 1); continue }
+    for (let r = 0; r < 2; r++) Transform.getMutable(rig.rings[r]).rotation = Quaternion.create(turned[r].x, turned[r].y, turned[r].z, turned[r].w)
+    if (rig.lit) {
+      if (now >= rig.at) {
+        Transform.getMutable(rig.pivot).scale = Vector3.Zero()
+        rig.lit = false
+        rig.at = now + arcRest(rig.rest)
+      } else layArc(rig, shardsAt(rig.rest, turns))
+      continue
+    }
+    if (now < rig.at) continue
+    const shards = shardsAt(rig.rest, turns)
+    const s = strike(Math.floor(Math.random() * shards.length), shards, rig.corners, rig.roof)
+    // That shard's nearest crystal is behind a corner tower just now: another shard, a moment later.
+    if (s === null) { rig.at = now + 150; continue }
+    rig.from = s.from; rig.to = s.to
+    const length = layArc(rig, shards)
+    const part = Math.max(0.25, Math.min(1, length / ARC_PICTURE_M))
+    const start = Math.random() * (1 - part)
+    const uvs = boltUvs(Math.floor(Math.random() * BOLT_SHAPES), Math.random() < 0.5, start, start + part)
+    for (const plane of rig.planes) MeshRenderer.setPlane(plane, uvs)
+    rig.lit = true
+    rig.at = now + ARC_SNAP_MS[0] + Math.random() * (ARC_SNAP_MS[1] - ARC_SNAP_MS[0])
+  }
+}
+engine.addSystem(shardSystem)
 
 /** A skin's colour as light: same hue, brightened so a dark skin still glows (as in the validated renders). */
 export function superLight(skin: number): string {
@@ -269,17 +378,8 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
         transparencyMode: 2, castShadows: false
       })
     }
-    // Shards circling the storeys, always above head height, on one turning ring.
-    const ring = engine.addEntity()
-    Transform.create(ring, { parent: holder })
-    Tween.setRotateContinuous(ring, Quaternion.fromEulerDegrees(0, 90, 0), 9)
-    for (let k = 0; k < SHARDS; k++) {
-      const a = (2 * Math.PI * k) / SHARDS + 0.4
-      // Outside the corner towers, like the rings.
-      const r = RING_RADIUS - 0.2 + 0.4 * Math.sin(k * 2.1)
-      const y = 4.2 + ((k * 0.37) % 1) * Math.max(1, roof - 0.7)
-      crystal(ring, Vector3.create(r * Math.cos(a), y, r * Math.sin(a)), 0.3, 1.2, hex, 0)
-    }
+    // Shards circling the storeys on two rings that turn against each other, and their small bolts.
+    shardRig(holder, floors, crystalY, hex)
   }
   return holder
 }

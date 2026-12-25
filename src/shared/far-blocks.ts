@@ -116,11 +116,28 @@ export function ringPlan(floors: number, floorHeight: number): Array<{ y: number
   return out
 }
 
-/** What a near super base's light adds to its far light: the rings, seven shards, two planes of lightning. */
-export function superNearDraws(floors: number): number { return ringPlan(floors, 1).length + 9 }
+/**
+ * The shards that fly round a super base, on two rings turning against each other: [first, second].
+ * One floor keeps the seven of the validated look on the first ring; each floor after it adds one a ring
+ * (shared/super-shards.ts, the founder's lightning between neighbouring crystals, 25 Dec 2026).
+ */
+export function shardCounts(floors: number): [number, number] {
+  const more = Math.max(0, floors - 1)
+  return [7 + more, 5 + more]
+}
+
+/** What a near super base's light adds to its far light: the rings, the shards, two planes of lightning over the roof and two between the shards. */
+export function superNearDraws(floors: number): number {
+  const [first, second] = shardCounts(floors)
+  return ringPlan(floors, 1).length + first + second + 4
+}
 export const SUPER_FAR_TRIANGLES = 100
 /** The shards and planes of a near super base's light, and the runes cut in its towers: eight runes a floor, four boxes each, the hidden face left out. */
-export function superNearTriangles(floors: number): number { return 12 * 7 + 4 * (superNearDraws(floors) - 7) + 8 * 4 * 10 * floors }
+export function superNearTriangles(floors: number): number {
+  const [first, second] = shardCounts(floors)
+  const shards = first + second
+  return 12 * shards + 4 * (superNearDraws(floors) - shards) + 8 * 4 * 10 * floors
+}
 
 /** Everything a far base draws: one call per part, per piece on its shelves, per sign model, and a super base's light. */
 export function farBaseDraws(floors: number, pieces: number, sign: number, superBase = false): number {
