@@ -155,7 +155,8 @@ export const MESSAGES = {
   /** Fuse three of a rarity straight off the player's shelves, hopper first. */
   fuseFromBase: Schemas.Map({ rarity: Schemas.Int }),
   /** Empty the player's hopper back onto their shelves. */
-  takeBackFusion: Schemas.Map({}),
+  /** `code`: the one piece to take back out of the fuser, or -1 for everything it holds. */
+  takeBackFusion: Schemas.Map({ code: Schemas.Int }),
   /** The raid boss's swipe on you: what fell on the floor (0 when the purse was empty). */
   raidSwipe: Schemas.Map({ lost: Schemas.Double }),
   /** server -> everyone: the boss rears up where it stands and slams in `ms`; the client draws the disc filling. */

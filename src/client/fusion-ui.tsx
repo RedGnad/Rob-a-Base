@@ -9,7 +9,7 @@ import { PieceDisc } from './piece'
 import { toyImage } from './toy'
 import { active } from './layout'
 import { Plot, FUSION_NEEDS, ECLIPSE_FUSION_NEEDS, fusionTop, fusionNeeds, VIDE, poidsDesMutations, LUCK_MULT, baseIncomeMultiplier } from '../shared/schemas'
-import { RARITIES, MUTATIONS, rarityOf, mutationDe, traitsDe, itemIncome, nomDuCode, formatIncome, expectedMutationMult } from '../shared/loot-table'
+import { RARITIES, MUTATIONS, rarityOf, mutationDe, traitsDe, itemIncome, formatIncome, expectedMutationMult } from '../shared/loot-table'
 import { fusionCost } from '../shared/economy'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { room } from '../shared/messages'
@@ -64,6 +64,9 @@ const PICTURES_W = FUSION_NEEDS * DISC_IN + (FUSION_NEEDS - 1) * DISC_GAP + ARRO
 const PICTURES_GAP = 14
 const BUTTON_COL = 300
 const TEXT_W = CARD_W - 2 * PAD - PICTURES_W - PICTURES_GAP - BUTTON_COL
+/** The strip of what the fuser holds: its discs and its line share this width, beside TAKE BACK. */
+const HELD_W = 600
+const HELD_GAP = 8
 /** The player's toys: what the machine already holds for them first, then the shelves. */
 function mine(): { hopper: number[]; shelf: number[] } {
   const me = myClientAddress()
@@ -171,6 +174,8 @@ export const FusionPanel = () => {
   const small = active.h < 800
   const backH = small ? TAP.menu : TAP.height
   const hopperH = m.hopper.length > 0 ? backH + 8 : 0
+  // The pieces held are tapped: each disc is nearly as tall as the strip, a thumb's width on a phone.
+  const heldDisc = backH - 8
   const fixed = 2 * PAD + TITLE_H + 2 * CAPTION_H + hopperH + 12 + backH
   const rowH = Math.min(ROW_MAX, Math.floor((active.h - 2 * CARD_MARGIN - fixed) / fusable.length))
   const names = rowH >= 70
@@ -199,14 +204,23 @@ export const FusionPanel = () => {
           value="a fed mutation may pass on  ·  traits are lost"
           fontSize={TYPE.caption} color={C.dim}
           uiTransform={{ width: '100%', height: CAPTION_H }} textAlign="middle-center" textWrap="nowrap" />
-        {/* What the machine already holds for this player, and the way back out of it. */}
+        {/*
+          What the machine already holds for this player, and the two ways back out of it: each
+          piece is its own disc, and a tap on it sends that one piece home (founder, 25 Dec 2026);
+          TAKE BACK sends them all. The panel stays open after a tap, since the next act is often
+          another tap. A hopper holds five pieces at most, the Eclipse's six less one.
+        */}
         {m.hopper.length > 0 && (
           <UiEntity uiTransform={{ width: '100%', height: hopperH, flexDirection: 'row', alignItems: 'center' }}>
-            <Defilant value={`in the fuser for you: ${m.hopper.map(nomDuCode).join(', ')}`}
-              fontSize={TYPE.caption} color={C.name} width={600} height={backH}
+            {m.hopper.map((code, i) => (
+              <PieceDisc key={`held-${i}`} code={code} size={heldDisc} right={HELD_GAP}
+                onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', { code }) }) }} />
+            ))}
+            <Defilant value="in the fuser for you  \u00b7  tap a piece to take it back"
+              fontSize={TYPE.caption} color={C.name} width={HELD_W - m.hopper.length * (heldDisc + HELD_GAP)} height={backH}
               depuis={fuserPanelView.openedAt} />
             <UiEntity uiTransform={{ width: 280, height: buttonH, justifyContent: 'flex-end' }}>
-              <Btn label="TAKE BACK" width={260} height={buttonH} onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', {}) }); closeFuser() }} />
+              <Btn label="TAKE BACK" width={260} height={buttonH} onClick={() => { sendOrHold(() => { void room.send('takeBackFusion', { code: -1 }) }); closeFuser() }} />
             </UiEntity>
           </UiEntity>
         )}

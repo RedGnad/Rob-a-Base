@@ -30,12 +30,15 @@ export const PieceDisc = (props: {
   picture?: string
   /** The place of a piece that is not there: the disc alone, faint. */
   empty?: boolean
+  /** A disc that acts when it is tapped (the fuser gives the piece back). */
+  onClick?: () => void
 }) => {
   const c = Color4.fromHexString(rarity(rarityOf(props.code)).color + 'ff')
   return (
     <UiEntity
       uiTransform={{ width: props.size, height: props.size, margin: { right: props.right ?? 0 }, borderRadius: props.size / 2 }}
       uiBackground={{ color: Color4.create(c.r, c.g, c.b, props.empty === true ? 0.14 : 0.38) }}
+      onMouseDown={props.onClick}
     >
       {props.empty !== true && (
         <UiEntity uiTransform={{ width: props.size, height: props.size, positionType: 'absolute', position: { left: 0, top: 0 } }}

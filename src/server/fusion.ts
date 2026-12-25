@@ -178,13 +178,29 @@ export function startFuser(): void {
     produire(machine, a, r, reste, [...dedans, ...pris.map((x) => x.c)])
   })
 
-  // A hopper filled by mistake goes back to the shelves, as far as the shelves have room.
-  room.onMessage('takeBackFusion', (_d, ctx) => {
+  // A hopper filled by mistake goes back to the shelves, as far as the shelves have room: all of
+  // it, or the one piece the player tapped in the panel (founder, 25 Dec 2026: « on devrait pouvoir
+  // recuperer les objet qu'on a déposé dans le fuser, a l'unité, par exemple en cliquant dessus »).
+  room.onMessage('takeBackFusion', (d, ctx) => {
     const a = ctx?.from?.toLowerCase()
     if (!a) return
     if (!pres(a)) { refuser(a, 'walk up to the fuser'); return }
     const hopper = fusionOf(a)
     if (hopper.length === 0) { refuser(a, 'the fuser holds nothing of yours'); return }
+    const one = Number.isInteger(d?.code) ? d.code : -1
+    if (one >= 0) {
+      // Two pieces of one code are the same piece: the first of them goes.
+      const i = hopper.indexOf(one)
+      if (i < 0) { refuser(a, 'the fuser does not hold that piece'); return }
+      if (addItem(a, one) === 'plein') { refuser(a, 'no room on your shelves'); return }
+      hopper.splice(i, 1)
+      setFusion(a, hopper)
+      const f = Fusion.getMutableOrNull(machine)
+      if (f !== null && f.byName === displayName(a)) { f.count = hopper.length; if (hopper.length === 0) f.rarity = -1 }
+      void room.send('fusionState', { codes: hopper, made: -1 }, { to: [a] })
+      log(`fusion: ${displayName(a)} took a ${itemName(rarityOf(one), mutationDe(one))} back out of the fuser, ${hopper.length} left in it`)
+      return
+    }
     const reste: number[] = []
     let rendus = 0
     for (const code of hopper) {
