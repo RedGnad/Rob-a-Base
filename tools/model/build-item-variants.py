@@ -534,12 +534,14 @@ DIVINE_HALO_LIGHT = [(0.0, (255, 252, 232)), (0.14, (255, 240, 190)), (0.42, (15
 # The ball's edge takes light from this far out from the middle of its face (0 to 1), rising to the edge.
 DIVINE_LIMB_FROM = 0.52
 
-def along(stops, t):
+def blend(stops, t):
     for (a, ca), (b, cb) in zip(stops, stops[1:]):
         if t <= b:
             k = (t - a) / (b - a)
-            return tuple(int(x + (y - x) * k) for x, y in zip(ca, cb))
+            return tuple(x + (y - x) * k for x, y in zip(ca, cb))
     return stops[-1][1]
+
+def along(stops, t): return tuple(int(c) for c in blend(stops, t))
 
 def eclipse_reach(pm, p):
     """(on the ball?, 0 at the ring's inner edge to 1 at the tips, 0 at the middle of the ball's face to 1 at its edge)."""
@@ -574,21 +576,119 @@ def phantom_glow(pm):
         return (int(60 * k), int(230 * k), int(140 * k))
     return png(pm, f)
 
+# THE FLAT MUTATIONS ON THE ECLIPSE (founder, 25 Dec 2026, after the Divine: « j'imagine qu'on
+# peut aussi ameliorer la gold et la diamant ? Et la candy et la radioactive et rainbow ? »).
+# They dressed the corona in one tone and left the ball bare, where Lava, Galaxy, Cursed and Cyber
+# keep a drawing on it. Each takes the Divine's two moves in its own matter: its surface changing
+# from the ring to the tips of the rays, and its own mark in light on the dark ball (hammer marks,
+# facets, stripes, hot spots, a film of colours). Blood and Phantom were not named: untouched.
+# Tints are (distance from the ring's inner edge to the tips, 0 to 1; red, green, blue factors).
+GOLD_TINTS = [(0.0, (1.08, 1.32, 4.2)), (0.14, (1.06, 1.2, 2.6)), (0.42, (1.0, 1.0, 1.0)), (0.74, (0.82, 0.72, 0.6)), (1.0, (0.62, 0.5, 0.4))]
+DIAMOND_TINTS = [(0.0, (1.5, 1.25, 1.12)), (0.14, (1.25, 1.12, 1.06)), (0.42, (0.95, 1.0, 1.0)), (0.74, (0.62, 0.78, 0.95)), (1.0, (0.4, 0.58, 0.88))]
+RADIO_LIGHT = [(0.0, (4.6, 1.0, 4.6)), (0.14, (3.0, 1.0, 2.6)), (0.42, (1.0, 0.9, 1.0)), (0.74, (0.5, 0.42, 0.5)), (1.0, (0.2, 0.16, 0.2))]
+DARK = [(0.0, (0.0, 0.0, 0.0)), (1.0, (0.0, 0.0, 0.0))]
+
+def texel_fn(painter, pm):
+    """The colour function a painter hands to `png`, taken before it is made a picture."""
+    global png
+    held, got = png, []
+    png = lambda _pm, fn: got.append(fn) or b''
+    try: painter(pm)
+    finally: png = held
+    return got[0]
+
+def eclipse_dressed(painter, tints, ball=None):
+    """A painter for the Eclipse: `painter`'s own surface (white without one), tinted along the
+    corona by `tints`; the ball is `ball(pm, i, p, face)`'s, or the painter's own."""
+    def dressed(pm):
+        own = texel_fn(painter, pm) if painter else None
+        mark = ball(pm) if ball else None
+        def f(i, p):
+            on_ball, t, face = eclipse_reach(pm, p)
+            if on_ball and mark: return mark(i, p, face)
+            c = own(i, p) if own else (255, 255, 255)
+            if on_ball: return c
+            m = blend(tints, t)
+            return tuple(int(min(255, c[k] * m[k])) for k in range(3))
+        return png(pm, f)
+    return dressed
+
+def gold_glints(pm):
+    """Hammer marks: each dent of the Gold's own hammering catches a little light at its middle."""
+    e = voronoi_edge(pm, 41, pm.size / 5.5)
+    def f(i, p, face):
+        v = 0.6 * clamp(e[i] * 2.2) ** 3
+        return (int(255 * v), int(196 * v), int(70 * v))
+    return f
+
+def diamond_facets(pm):
+    """The cut: the Diamond's own facets, light along their edges and a different depth to each."""
+    cell = pm.size / 4.5
+    e = voronoi_edge(pm, 51, cell)
+    def f(i, p, face):
+        depth = hash3(math.floor(p[0] / cell), math.floor(p[1] / cell), math.floor(p[2] / cell), 52)
+        k = clamp(e[i] * 3.0)
+        v = clamp(0.9 * (1 - k) ** 2 + 0.2 * depth * k)
+        return (int(190 * v), int(230 * v), int(255 * v))
+    return f
+
+def radio_hot(pm):
+    """Hot spots: the radiation gathered in patches, a faint glow between them."""
+    size = pm.size
+    def f(i, p, face):
+        n = 0.6 * noise3(p, size / 6, 84) + 0.4 * noise3(p, size / 13, 85)
+        g = clamp(0.06 + 0.94 * clamp((n - 0.5) / 0.1) ** 1.5)
+        return (int(60 * g), int(255 * g), int(40 * g))
+    return f
+
+CANDY_TINTS = [(0.0, (1.0, 1.7, 1.45)), (0.14, (1.0, 1.4, 1.25)), (0.42, (1.0, 1.0, 1.0)), (0.74, (0.98, 0.74, 0.84)), (1.0, (0.94, 0.52, 0.68))]
+# The Rainbow keeps its patchwork of hues (UV space, the owner's choice of 5 Sep) and gains the
+# reach from ring to tips in how pure and how bright they are. As (reach; (value,)).
+RAINBOW_PURE = [(0.0, (0.22,)), (0.16, (0.6,)), (0.42, (0.95,)), (1.0, (1.0,))]
+RAINBOW_BRIGHT = [(0.0, (1.0,)), (0.42, (0.92,)), (0.74, (0.74,)), (1.0, (0.52,))]
+RAINBOW_LIGHT = [(0.0, (0.5,)), (0.16, (0.34,)), (0.42, (0.2,)), (1.0, (0.04,))]
+
+def candy_swirl(pm):
+    """The Candy's own stripe, its pink bands in light, the sugar between them left dark."""
+    size = pm.size
+    def f(i, p, face):
+        u = (p[0] + p[1] + p[2]) / (size / 3.2)
+        w = u - math.floor(u)
+        k = 0.6 * (1 - clamp((0.5 - abs(w - 0.5)) * 6.0))
+        return (int(255 * k), int(84 * k), int(150 * k))
+    return f
+
+def rainbow_eclipse(light):
+    """The Rainbow on the Eclipse, as colour or as light: the corona's hues from pale at the ring
+    to deep at the tips, and on the ball a film of colours in bands, as oil lies on water."""
+    def painter(pm):
+        size = pm.size
+        def f(i, p):
+            on_ball, t, face = eclipse_reach(pm, p)
+            hue = (i % TEX) / TEX
+            if not on_ball: return hsv(hue, blend(RAINBOW_PURE, t)[0], blend(RAINBOW_LIGHT if light else RAINBOW_BRIGHT, t)[0])
+            if not light: return hsv(hue, 0.95, 0.9)
+            n = 0.7 * noise3(p, size / 2.2, 121) + 0.3 * noise3(p, size / 5, 122)
+            band = clamp((0.5 + 0.5 * math.sin(n * 6.2832 * 9) - 0.62) / 0.3)
+            return hsv((n * 5.0 + 0.4 * face) % 1.0, 0.9, 0.8 * band)
+        return png(pm, f)
+    return painter
+
 FANCY = {
     5: {'albedo_tex': lava_albedo, 'emissive_tex': lava_glow, 'emissive': (0.8, 0.8, 0.8), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.75},  # crust with glowing cracks
     9: {'albedo_tex': cursed_albedo, 'emissive_tex': cursed_veins, 'emissive': (0.35, 0.35, 0.35), 'base': (1, 1, 1), 'metallic': 0.1, 'roughness': 0.5},  # deep violet with faint veins
     6: {'albedo_tex': galaxy_albedo, 'emissive_tex': galaxy_stars, 'emissive': (0.9, 0.8, 1.0), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.5},
     7: {'albedo_tex': yinyang_albedo, 'emissive_tex': yinyang_light, 'emissive': (0.22, 0.22, 0.22), 'base': (1, 1, 1), 'metallic': 0.1, 'roughness': 0.35},  # the light half faintly lit
-    1: {'albedo_tex': gold_albedo, 'albedo_tex_6': gold_martele, 'albedo_tex_7': gold_martele, 'base': (1, 1, 1), 'metallic': 0.9, 'roughness': 0.25},  # poured, hammered on the Secret
-    2: {'albedo_tex': diamond_albedo, 'base': (1, 1, 1), 'metallic': 0.35, 'roughness': 0.08},        # faceted
+    1: {'albedo_tex': gold_albedo, 'albedo_tex_6': gold_martele, 'albedo_tex_7': eclipse_dressed(gold_martele, GOLD_TINTS), 'emissive_7': (0.5, 0.5, 0.5), 'emissive_tex_7': eclipse_dressed(None, DARK, gold_glints), 'base': (1, 1, 1), 'metallic': 0.9, 'roughness': 0.25},  # poured, hammered on the Secret
+    2: {'albedo_tex': diamond_albedo, 'albedo_tex_7': eclipse_dressed(diamond_albedo, DIAMOND_TINTS), 'emissive_7': (0.45, 0.45, 0.45), 'emissive_tex_7': eclipse_dressed(None, DARK, diamond_facets), 'base': (1, 1, 1), 'metallic': 0.35, 'roughness': 0.08},        # faceted
     3: {'albedo_tex': blood_albedo, 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.35},           # dried, with runs
-    4: {'albedo_tex': candy_albedo, 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.4},            # striped
+    4: {'albedo_tex': candy_albedo, 'albedo_tex_7': eclipse_dressed(candy_albedo, CANDY_TINTS), 'emissive_7': (0.45, 0.45, 0.45), 'emissive_tex_7': eclipse_dressed(None, DARK, candy_swirl), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.4},            # striped
     # Radioactive: the surface is there but barely, because what says uranium is the
     # monochrome radiation, not the pitting (owner, 5 Sep). The painters below run at a third
     # of their first contrast.
-    8: {'albedo_tex': radio_albedo, 'emissive_tex': radio_glow, 'emissive': (0.85, 0.85, 0.85), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.45},
+    8: {'albedo_tex': radio_albedo, 'emissive_tex': radio_glow, 'emissive_tex_7': eclipse_dressed(radio_glow, RADIO_LIGHT, radio_hot), 'emissive': (0.85, 0.85, 0.85), 'base': (1, 1, 1), 'metallic': 0.0, 'roughness': 0.45},
     10: {'albedo_tex': divine_albedo, 'albedo_tex_7': divine_eclipse_albedo, 'emissive_tex': divine_glow, 'emissive_tex_7': divine_eclipse_glow, 'emissive': (0.55, 0.55, 0.55), 'base': (1, 1, 1), 'metallic': 0.35, 'roughness': 0.15},  # haloed
-    11: {'albedo_tex': rainbow_albedo, 'emissive_tex': rainbow_albedo, 'emissive': (0.12, 0.12, 0.12), 'base': (0.9, 0.9, 0.9), 'metallic': 0.0, 'roughness': 0.4},
+    11: {'albedo_tex': rainbow_albedo, 'albedo_tex_7': rainbow_eclipse(False), 'emissive_tex': rainbow_albedo, 'emissive_tex_7': rainbow_eclipse(True), 'emissive': (0.12, 0.12, 0.12), 'emissive_7': (0.45, 0.45, 0.45), 'base': (0.9, 0.9, 0.9), 'metallic': 0.0, 'roughness': 0.4},
     12: {'base': (0.03, 0.10, 0.13), 'emissive_tex': cyber_lines, 'emissive': (0.7, 0.7, 0.7), 'metallic': 0.3, 'roughness': 0.3},
     13: {'base': (0.42, 1.0, 0.72), 'alpha': 0.4, 'emissive_tex': phantom_glow, 'emissive': (0.5, 0.5, 0.5), 'metallic': 0.0, 'roughness': 0.2}  # ectoplasm, wisped
 }
@@ -682,7 +782,7 @@ ECLIPSE_NIGHT = (0.22, 0.22, 0.24)
 ECLIPSE_NIGHT_ROUGHNESS = 0.16
 # A light drawn as a pattern (cracks, stars, veins, circuits) still shows on the ball. One that
 # floods the whole surface is turned down to a hint, or the ball would shine as it did before.
-ECLIPSE_FLOODS = {7, 8, 11}  # Yin Yang, Radioactive, Rainbow. The Divine's ball carries its halos: a pattern.
+ECLIPSE_FLOODS = {7}  # Yin Yang. The Divine's ball carries its lit edge, the Radioactive's its hot spots, the Rainbow's its film: patterns.
 ECLIPSE_LIGHT_KEPT, ECLIPSE_FLOOD_KEPT = 0.85, 0.12
 
 def eclipse_night(out, mutation):
@@ -708,19 +808,21 @@ def bake_fancy(js, rarity, mutation, bin_chunk, pm):
     for k in ('textures', 'images', 'samplers', 'extensionsUsed'):
         out.pop(k, None)
     pbr = {'baseColorFactor': [*f['base'], f.get('alpha', 1.0)], 'metallicFactor': f['metallic'], 'roughnessFactor': f['roughness']}
-    if 'albedo_tex' in f:
-        # A recipe may carry a painter for one rung: `albedo_tex_<rarity>` wins where it exists.
-        peintre = f.get(f'albedo_tex_{rarity}', f['albedo_tex'])
+    # A recipe may carry a painter for one rung: `albedo_tex_<rarity>` wins where it exists.
+    peintre = f.get(f'albedo_tex_{rarity}', f.get('albedo_tex'))
+    if peintre is not None:
         idx, chunk = embed_texture(out, chunk, texture_bytes(peintre, pm)); pbr['baseColorTexture'] = {'index': idx}
     nm = {'name': f'piece-{rarity}-{mutation}', 'doubleSided': True, 'pbrMetallicRoughness': pbr}
     if 'alpha' in f: nm['alphaMode'] = 'BLEND'
-    em = f.get('emissive')
+    # A light for one rung, like the painter: a matter with no light of its own can carry one there.
+    em = f.get(f'emissive_{rarity}', f.get('emissive'))
     if em is not None:
         scale = f.get('emissive_scale', 1.0)
         # The mutation's own glow, plus the rarity's hint on top, never above one.
         nm['emissiveFactor'] = [min(1.0, c * scale + c * lueur) for c in em]
-        if 'emissive_tex' in f:
-            idx, chunk = embed_texture(out, chunk, texture_bytes(f.get(f'emissive_tex_{rarity}', f['emissive_tex']), pm)); nm['emissiveTexture'] = {'index': idx}
+        lumiere = f.get(f'emissive_tex_{rarity}', f.get('emissive_tex'))
+        if lumiere is not None:
+            idx, chunk = embed_texture(out, chunk, texture_bytes(lumiere, pm)); nm['emissiveTexture'] = {'index': idx}
     out['materials'] = [nm for _ in js.get('materials', [{}])]
     return out, chunk
 
