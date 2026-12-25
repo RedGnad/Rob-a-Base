@@ -707,7 +707,8 @@ export const SENTRY_TIERS = [
     plus a une plus grosse defense qu'a une plus gros punition non ? Ou les deux », and « oui pour
     les tourelles de superbase » on both in one tier). The fold leaves one storey where twelve
     stood, each piece earning twelve times: the storey holds twice the charges, at the BATTERY's
-    price a charge, and a thief it stops drops half their coins. The name is the dev's.
+    price a charge, and a thief it stops drops half their coins. The name is the dev's, kept by
+    the founder (25 Dec 2026: « le nom bastion : oui »).
   */
   { name: 'BASTION', charges: 40, itemSecondsPerCharge: 330, tithe: 0.50, retour: 4 }
 ] as const
