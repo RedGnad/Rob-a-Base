@@ -2362,7 +2362,6 @@ export function setupPlots(): void {
       }
       if (structurel) {
         Material.setPbrMaterial(v.plinth, plastiqueMoule(p.ownerPresent ? TOY.plinth : TOY.plinthAway, PLINTH_SIDE, PLINTH_SIDE))
-        repeindre(v, p)
       }
 
       // Catch up to what this base has actually opened, one floor at a time.
@@ -2374,6 +2373,14 @@ export function setupPlots(): void {
           // The storey's six pedestals arrive with it.
           while (v.items.length < v.floors.length * SLOTS_PER_FLOOR) v.items.push(createPedestal(v.racine, v.items.length))
         }
+        /*
+          The paint and the super base's light, AFTER the storeys exist. This call stood above the
+          loop that appends them, so a view just built (an arrival, a server replaced) dressed one
+          storey: the crystals, pillars and rings of a two-storey super base stood at the height of
+          one until the next structural change (founder, 25 Dec 2026, on his own base after a
+          deploy). The same order the sentries below were given on 4 Sep.
+        */
+        repeindre(v, p)
         /*
           The roof crown climbs with the building. It is placed at skin time, at the roof of
           the floors standing THEN, and a floor bought afterwards left it where it was: on the
