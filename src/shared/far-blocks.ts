@@ -74,8 +74,50 @@ export function signDraws(ownerName: string, rebirths: number): number {
   The triangles are an upper bound: a box is counted at 12, a plane at 4.
 */
 export const SUPER_FAR_DRAWS = 9
+/*
+  The golden rings of a near super base (founder, 25 Dec 2026, on his own base at prestige 13).
+
+  A base of one floor wears two rings 1.34 m apart, tilted against each other, so they cross:
+  the look he validated on 23 Dec. From two floors up there was one ring over the roof and one
+  round every second floor, eight metres apart, so none crossed any more (« les deux cercles
+  lumineux ne se croisent plus c'est dommage »), and on an even number of floors the lowest sat
+  at two metres and its tilt took it into the ground (« il a pas a etre DANS le sol »). He kept
+  the ring near the ground and asked for crossed rings, without counting them (« ca sert a rien
+  d'etre econome sur les anneaux c'est un bel element »).
+
+  So: the crossed pair follows the roof at every height, a crossed pair turns round every second
+  floor under it, and from two floors up one ring turns near the ground, its lowest point half a
+  metre over it.
+*/
+/** A ring's radius: outside the corner towers, which reach 10.72 m from the axis. */
+export const RING_RADIUS = 11.8
+/** The two looks of a ring: tilt and roll in degrees, and the seconds of a quarter turn (its sign is the direction). */
+export const RING_LOOKS: ReadonlyArray<readonly [number, number, number]> = [[-12, 8, -5], [9, -6, 7]]
+/** The air under the ring that turns near the ground, at its lowest point. */
+export const RING_GROUND_CLEAR = 0.5
+const RING_PAIR_GAP = 1.34
+
+/** How far a ring of this look dips under its centre, and rises over it. */
+export function ringDip(look: number): number {
+  const rad = Math.PI / 180
+  const up = Math.cos(RING_LOOKS[look][0] * rad) * Math.cos(RING_LOOKS[look][1] * rad)
+  return RING_RADIUS * Math.sqrt(1 - up * up)
+}
+
+/** Where a super base's rings turn, from the roof down, each with its look. */
+export function ringPlan(floors: number, floorHeight: number): Array<{ y: number; look: number }> {
+  const roof = floors * floorHeight + 0.64
+  const out = [{ y: roof + 2.2, look: 0 }, { y: roof + 2.2 - RING_PAIR_GAP, look: 1 }]
+  for (let k = floors - 1; k >= 2; k -= 2) {
+    const y = k * floorHeight - 2
+    out.push({ y: y + RING_PAIR_GAP / 2, look: 0 }, { y: y - RING_PAIR_GAP / 2, look: 1 })
+  }
+  if (floors >= 2) out.push({ y: RING_GROUND_CLEAR + ringDip(1), look: 1 })
+  return out
+}
+
 /** What a near super base's light adds to its far light: the rings, seven shards, two planes of lightning. */
-export function superNearDraws(floors: number): number { return (floors <= 1 ? 2 : 1 + Math.ceil((floors - 1) / 2)) + 9 }
+export function superNearDraws(floors: number): number { return ringPlan(floors, 1).length + 9 }
 export const SUPER_FAR_TRIANGLES = 100
 /** The shards and planes of a near super base's light, and the runes cut in its towers: eight runes a floor, four boxes each, the hidden face left out. */
 export function superNearTriangles(floors: number): number { return 12 * 7 + 4 * (superNearDraws(floors) - 7) + 8 * 4 * 10 * floors }

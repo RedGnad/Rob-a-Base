@@ -1597,6 +1597,13 @@ function retailler(v: View, loin: boolean, mods: { accent: string; climb: string
 }
 
 function destroyView(v: View): void {
+  /*
+    The super base's light goes with its base (founder, 25 Dec 2026: a crystal, its pillar, rings
+    and shards in a corner of the plaza where no base stands). It hangs from the base's root and
+    nothing removed it here, so when a super base left the field its light lost its parent and
+    was drawn from the scene's origin: `removeEntity` does not take the children.
+  */
+  if (v.superFx !== null) { engine.removeEntityWithChildren(v.superFx); v.superFx = null }
   engine.removeEntity(v.plinth)
   for (const e of [v.halo, v.couronne]) if (e !== null) engine.removeEntityWithChildren(e)
   engine.removeEntity(v.label)

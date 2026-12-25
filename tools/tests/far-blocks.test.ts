@@ -150,3 +150,36 @@ test('a computer may hold more than a phone, and less than the Explorer\'s own f
   const full = nearExtraTriangles(MAX_FLOORS, MAX_FLOORS, MAX_FLOORS * 6, MAX_FLOORS * 6, MAX_FLOORS * 6 * 4)
   assert.ok(DESKTOP_TRIANGLE_BUDGET - DECOR_TRIANGLES - STREET_FAR_TRIANGLES >= 2 * full)
 })
+
+test('a super base of one floor wears the pair of rings validated on 23 Dec, and no other', async () => {
+  const { ringPlan } = await import('../../src/shared/far-blocks.ts')
+  const plan = ringPlan(1, 4)
+  assert.equal(plan.length, 2)
+  assert.ok(Math.abs(plan[0].y - 6.84) < 1e-9 && Math.abs(plan[1].y - 5.5) < 1e-9)
+  assert.notEqual(plan[0].look, plan[1].look)
+})
+
+test('no ring of a super base goes into the ground, and one turns near it from two floors up', async () => {
+  const { ringPlan, ringDip, RING_GROUND_CLEAR } = await import('../../src/shared/far-blocks.ts')
+  for (let n = 1; n <= MAX_FLOORS; n++) {
+    const lows = ringPlan(n, 4).map((r) => r.y - ringDip(r.look))
+    assert.ok(Math.min(...lows) >= RING_GROUND_CLEAR - 1e-9, `${n} floors: a ring dips to ${Math.min(...lows).toFixed(2)} m`)
+    if (n >= 2) assert.ok(Math.abs(Math.min(...lows) - RING_GROUND_CLEAR) < 1e-9, `${n} floors: no ring near the ground`)
+  }
+})
+
+test('the rings over the roof and round the floors come in crossed pairs', async () => {
+  const { ringPlan, ringDip, superNearDraws } = await import('../../src/shared/far-blocks.ts')
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 12].map((n) => ringPlan(n, 4).length), [2, 3, 5, 5, 7, 7, 13])
+  for (let n = 1; n <= MAX_FLOORS; n++) {
+    const plan = ringPlan(n, 4)
+    const pairs = n >= 2 ? plan.length - 1 : plan.length
+    for (let i = 0; i < pairs; i += 2) {
+      const [a, b] = [plan[i], plan[i + 1]]
+      assert.notEqual(a.look, b.look, `${n} floors, pair ${i / 2}`)
+      // Tilted against each other, they cross when the gap between their centres is less than what each dips and rises.
+      assert.ok(a.y - b.y > 0 && a.y - b.y < Math.min(ringDip(a.look), ringDip(b.look)), `${n} floors, pair ${i / 2}`)
+    }
+    assert.equal(superNearDraws(n), plan.length + 9)
+  }
+})
