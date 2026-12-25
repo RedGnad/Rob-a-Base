@@ -340,7 +340,7 @@ function signSegments(p: { ownerName: string; rebirths: number }): Segment3D[] {
   if (p.rebirths > 0) {
     segs.push({ texte: ' ', role: 'money', taille: 0.78 })
     segs.push({ image: 'ui-prestige.png', taille: 0.66 })
-    segs.push({ texte: `${p.rebirths + 1}`, role: 'money', taille: 0.78 })
+    segs.push({ texte: `${p.rebirths}`, role: 'money', taille: 0.78 })
   }
   return segs
 }
@@ -2293,7 +2293,8 @@ export function setupPlots(): void {
           round on both counts. It joins the name line rather than taking one of its own,
           since a plate read from a few metres away can carry a rank but not a fourth row.
         */
-        const rang = p.rebirths > 0 ? `  ·  x${p.rebirths + 1} PRESTIGE` : ''
+        // The prestige's own number, as the panels write it (see the sign below).
+        const rang = p.rebirths > 0 ? `  ·  PRESTIGE ${p.rebirths}` : ''
         // Compare d'abord, ecris ensuite: c'est tout le correctif.
         const ligne = `${p.ownerName}${rang}${state}${guard}${ledger}|${p.ownerPresent}`
         if (ligne !== v.vuLabel) {
@@ -2307,9 +2308,12 @@ export function setupPlots(): void {
         if (structurel) {
           /*
             The facade speaks the HUD's numbers and the HUD's typeface. The number is the
-            MULTIPLIER, rebirths plus one, because that is what the counter over the score
-            says (x3 PRESTIGE) and what a player calls their prestige; the plate said P2 to
-            a player the HUD had told x3 (owner, 1 Sep). The letters are shared glyph models
+            PRESTIGE itself, the one the panels and the shop write (PRESTIGE 12). It was rebirths
+            plus one, the multiplier the counter over the score showed on 1 Sep (x3 PRESTIGE);
+            that counter is gone (17 Dec), a super base's multiplier is no longer prestige plus
+            one, and the founder read the number as his prestige: « pour moi l'etiquette sur la
+            base affichait pas un multiplicateur mais le numero de prestige associé » (25 Dec
+            2026, his base wrote 13 at prestige 12). The letters are shared glyph models
             cut from the Baloo atlas (`tools/model/build-glyphs.py`), name in white, rank in
             the money gold, and they stand on every level of detail.
           */
