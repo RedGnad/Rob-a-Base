@@ -117,6 +117,8 @@ export const MESSAGES = {
   sentriesRepaired: Schemas.Map({ charges: Schemas.Int, floors: Schemas.Int, cost: Schemas.Double }),
   /** To everyone: which base's sentry fired, on which storey, at whom (their position), so every client draws the shot. */
   sentryShot: Schemas.Map({ ownerId: Schemas.String, floor: Schemas.Int, x: Schemas.Float, y: Schemas.Float, z: Schemas.Float }),
+  /** The shot took that storey's last charge: the cannon bursts and the base's force field fails (shared/forced-turret.ts). Everybody sees it. */
+  sentryForced: Schemas.Map({ ownerId: Schemas.String, floor: Schemas.Int }),
 
   /* Carry: lift one out of a base, put the one you hold into a base, or let go of it. */
   pickUp: Schemas.Map({ slot: Schemas.Int }),

@@ -10,6 +10,8 @@
   A module that imports nothing from the server, so theft.ts and gear.ts can both use it without a cycle. Held in
   memory here; `keepOut` (plots.ts) also writes each ban on the base, which brings it back after a restart.
 */
+import { bansOnBase } from '../shared/forced-turret'
+
 const bans = new Map<string, number>()
 
 export function banFromBase(player: string, owner: string, until: number): void {
@@ -23,6 +25,16 @@ export function bannedUntil(player: string, owner: string): number {
   const until = bans.get(key) ?? 0
   if (until <= Date.now()) { bans.delete(key); return 0 }
   return until
+}
+
+/** Opens this base again to everybody it was closed to, and names them (a forced turret, shared/forced-turret.ts). */
+export function liftBansOf(owner: string): string[] {
+  const freed: string[] = []
+  for (const key of bansOnBase([...bans.keys()], owner)) {
+    if ((bans.get(key) ?? 0) > Date.now()) freed.push(key.slice(0, key.indexOf('|')))
+    bans.delete(key)
+  }
+  return freed
 }
 
 /** Every base closed to this player right now, with the time left: what their client draws (theft.ts). */

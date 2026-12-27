@@ -19,6 +19,7 @@ import { dropAt } from './coins'
 import { stepDone, pushTutorial } from './onboarding'
 import { bannedUntil, shortDuration, bansOf } from './bans'
 import { REVENGE_MS, THIEF_KEEP_OUT_MS, revengeOpen } from '../shared/absence'
+import { turretForced, shotKeepOutMs } from '../shared/forced-turret'
 import { bankPot } from './collect'
 import { remettreEnMain, carriesFor, forcerLacher, arracherDesMains, setLandedHook, setHomeHook } from './carry'
 import { rarityOf, mutationDe, itemName } from '../shared/loot-table'
@@ -29,7 +30,7 @@ import { stepAt } from '../shared/tutorial'
 import {
   nearbyBases, lockOf, setLock, noteLockUse, removeItem, addItem,
   displayName, storeAlert, takeAlerts, coinsOf, tenterRebirth, prestigeOf,
-  placeBase, basePoints, forgiveAwayLoss, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, keepOut,
+  placeBase, basePoints, forgiveAwayLoss, buyFloorFor, buySiloFor, lockCooldown, declarerVolEnCours, recordAwayLoss, keepOut, dropField,
   WORLD_RESET_MARK, tutorialStepOf, hasProfile, isSuperBase
 } from './plots'
 
@@ -464,11 +465,21 @@ export function startTheft(): void {
           follows them, least of all for an absent owner, and the ban already does the other
           job the freeze had, stopping a retry (founder, 21 Nov 2026).
         */
-        keepOut(thief, v.victim, SENTRY_KEEP_OUT_MS)
+        /*
+          Unless the shot took the storey's last charge: the turret is forced (founder, 27 Dec 2026,
+          shared/forced-turret.ts). The thief is still hit, put out and shaken, but the base closes
+          to nobody, and it opens again to everyone a turret, a theft or a trap had closed it to.
+        */
+        const forced = turretForced(left)
+        const lockMs = shotKeepOutMs(left, SENTRY_KEEP_OUT_MS)
+        const freed = forced ? dropField(v.victim) : 0
+        if (lockMs > 0) keepOut(thief, v.victim, lockMs)
         enCours.delete(thief)
         // The shot is SEEN by everyone in the world, not only felt by the thief: a bolt from
         // the cone to the thief on every client, so a newcomer reads the defence at work.
         if (p !== null) void room.send('sentryShot', { ownerId: v.victim, floor: targetFloor, x: p.x, y: p.y, z: p.z })
+        // The cannon bursts and the field fails to stand, for everybody watching.
+        if (forced) void room.send('sentryForced', { ownerId: v.victim, floor: targetFloor })
 
         /*
           The tier's tithe, shaken out of the thief and left on the floor.
@@ -493,14 +504,14 @@ export function startTheft(): void {
 
         void room.send('sentryBlocked', {
           ownerId: v.victim, ownerName: b.name, left,
-          lockSec: Math.round(SENTRY_KEEP_OUT_MS / 1000), lost: pris, floor: targetFloor + 1
+          lockSec: Math.round(lockMs / 1000), lost: pris, floor: targetFloor + 1
         }, { to: [thief] })
         void room.send('stealFailed', { reason: SENTRY_STOP_REASON }, { to: [thief] })
         const info = { type: 'sentry', byName: displayName(thief), left, taken: pris }
         noter('garde', displayName(thief), b.name, targetFloor + 1)
         if (presents().has(v.victim)) void room.send('sentryTriggered', info, { to: [v.victim] })
         else storeAlert(v.victim, info)
-        log(`${b.name} sentry (${palier.name}) on floor ${targetFloor + 1} blocked ${displayName(thief)}, ${pris} shaken loose, ${left} charge(s) left there`)
+        log(`${b.name} sentry (${palier.name}) on floor ${targetFloor + 1} blocked ${displayName(thief)}, ${pris} shaken loose, ${left} charge(s) left there${forced ? `; FORCED, the field falls, ${freed} let back in` : ''}`)
         continue
       }
 

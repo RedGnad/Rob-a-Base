@@ -77,9 +77,10 @@ function goUpOneFloor(v: View): void {
 }
 import { steal, myClientAddress, alerter, lockBase, theftView, unqueue, incomeForMe, incomeForMeKey } from './theft'
 import { boltBetween } from './combat'
-import { zapBurst } from './vfx'
+import { zapBurst, turretBurst } from './vfx'
 import { sentryLight } from './lights'
-import { armSentry, forgetSentry, muzzleOf, aimAt, setupSentries, SENTRY_SCALE_MIN, SENTRY_SCALE_MAX } from './sentry'
+import { armSentry, forgetSentry, muzzleOf, aimAt, setupSentries, burstSentry, headYawOf, SENTRY_SCALE_MIN, SENTRY_SCALE_MAX } from './sentry'
+import { fieldFlicker } from '../shared/forced-turret'
 import { room } from '../shared/messages'
 import { shortDuration } from '../shared/duration'
 import { moveTo } from './deplacer'
@@ -1902,6 +1903,37 @@ function tirDeSentinelle(ownerId: string, floor: number, at: Vector3): void {
   }
 }
 
+/*
+  A forced turret, drawn by every client (founder, 27 Dec 2026, shared/forced-turret.ts): the shot
+  that took the storey's last charge bursts the cannon into its own parts, and the base's force
+  field tries to stand three times and fails. `sentryShot` has drawn the bolt already.
+*/
+const fieldFailing = new Map<string, number>()
+
+function forcedTurret(ownerId: string, floor: number): void {
+  const owner = ownerId.toLowerCase()
+  for (const v of views.values()) {
+    if (v.ownerId.toLowerCase() !== owner) continue
+    fieldFailing.set(owner, Date.now())
+    const s = v.floors[floor]?.sentry
+    const st = s === undefined ? null : Transform.getOrNull(s)
+    if (s === undefined || st === null || v.loin) return
+    // The size of a cannon on its last charge: the marker may have closed to nothing already.
+    const k = SENTRY_SCALE_MIN + (SENTRY_SCALE_MAX - SENTRY_SCALE_MIN) / SENTRY_MAX_CHARGES
+    // Hung from the ceiling when its marker is under it; the top storey's stands on the roof's corner tower.
+    const hang = st.position.y < (floor + 1) * FLOOR_HEIGHT
+    const yaw = headYawOf(s)
+    // The whole cannon leaves at once: its parts take its place before the base's own state says it is gone.
+    armSentry(s, false, ownerId)
+    sentryLight(s, false)
+    // Hung, the parts fall to the storey's floor; standing on the corner tower, none sinks into it.
+    burstSentry(v.racine, st.position, k, yaw, hang, hang ? FLOOR_HEIGHT - 0.4 : 0)
+    const middle = pointDeBase(v.racine, st.position.x, st.position.y + (hang ? -0.7 : 0.7) * k, st.position.z)
+    if (middle !== null) { turretBurst(middle); jouerA(zapEmitter, middle) }
+    return
+  }
+}
+
 /* ==========================================================================================
    LES ETIQUETTES DE PRIX, AU PIED DES PIECES DE L'ETAGE OU L'ON SE TIENT
    ========================================================================================== */
@@ -2014,6 +2046,7 @@ export function setupPlots(): void {
   liftEmitter = emitter('assets/sounds/lift.wav', 0.7)
   sealEmitter = emitter('assets/sounds/seal.wav', 0.7)
   room.onMessage('sentryShot', (d) => tirDeSentinelle(d.ownerId, d.floor, Vector3.create(d.x, d.y, d.z)))
+  room.onMessage('sentryForced', (d) => forcedTurret(d.ownerId, d.floor))
   room.onMessage('bannedFrom', (d) => { keptOut.set(d.ownerId.toLowerCase(), Date.now() + d.leftMs) })
   // A sentry's catch is put out at the door at once: the seal that used to push everyone out now
   // closes the base to this thief alone, and the thief's own toast already says it (founder, 21 Nov 2026).
@@ -2479,7 +2512,15 @@ export function setupPlots(): void {
       // After a server restart only the one it is closed to is told (`bannedFrom`), and still has to see the wall.
       const field = !sealed && (Number(p.fieldUntil) > now || (!monBase && (keptOut.get(p.ownerId.toLowerCase()) ?? 0) > now))
       const keptHere = field && !monBase && keptOutOf(p.ownerId, t.position.x, t.position.z, p.floors)
-      const shieldState = `${sealed}|${field}|${keptHere}|${p.floors}|${monBase}`
+      /*
+        A forced turret (shared/forced-turret.ts): for under a second the lattice is not the base's
+        state but a field out of power, up for a blink, lower each time, then gone. Only what is
+        drawn: who is kept out is still the server's word, which falls in the same instant.
+      */
+      const failingSince = fieldFailing.get(p.ownerId.toLowerCase())
+      const failing = failingSince === undefined ? -1 : fieldFlicker(now - failingSince)
+      if (failingSince !== undefined && failing < 0) fieldFailing.delete(p.ownerId.toLowerCase())
+      const shieldState = `${sealed}|${field}|${keptHere}|${p.floors}|${monBase}|${failing}`
       const ptr = shieldState === v.vuBouclier ? null : Transform.getMutableOrNull(v.door)
       const pv = shieldState === v.vuBouclier ? null : Transform.getMutableOrNull(v.glass)
       if (ptr !== null && pv !== null) {
@@ -2489,7 +2530,11 @@ export function setupPlots(): void {
         const plein = Vector3.create(BASE_SIDE + 2 * SHIELD_MARGIN, h, BASE_SIDE + 2 * SHIELD_MARGIN)
         ptr.position = Vector3.create(0, h / 2, 0)
         pv.position = Vector3.create(0, h / 2, 0)
-        ptr.scale = field ? plein : Vector3.Zero()
+        if (failing >= 0 && !sealed) {
+          // From the ground up to the share of the height this try reaches.
+          ptr.position = Vector3.create(0, h * failing / 2, 0)
+          ptr.scale = failing > 0 ? Vector3.create(plein.x, h * failing, plein.z) : Vector3.Zero()
+        } else ptr.scale = field ? plein : Vector3.Zero()
         pv.scale = sealed ? plein : Vector3.Zero()
         // A wall never animates: a deleted looping tween is completed by the renderer and stood the door back up (11 Sep).
         for (const e of [v.door, v.glass]) {

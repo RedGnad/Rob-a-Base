@@ -49,6 +49,8 @@ const FIRST_MINUTE: string[] = [
   'assets/Models/head-arrow.glb',
   // The sentry: a raid names it, and a raid is no time to wait for a file.
   'assets/toy/sentry-foot.glb', 'assets/toy/sentry-head.glb', 'assets/toy/sentry-beam.glb',
+  // Its pieces, for the second a forced cannon bursts: loaded late, they would show after it is over.
+  ...['base', 'cap', 'barrel', 'cheek', 'merlon'].map((bit) => `assets/toy/sentry-bit-${bit}.glb`),
   // The gold steps: a piece put down mid-game may be the first to need its own.
   ...[1, 2, 3, 4].map((n) => `assets/toy/podium-${n}.glb`),
   ...(FESTIVE ? [53, 56, 66, 75].map((lid) => `assets/toy/ribbon-${lid}.glb`) : []),

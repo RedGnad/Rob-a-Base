@@ -1,6 +1,7 @@
 import { engine, Entity, GltfContainer, PlayerIdentityData, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { FLOOR_HEIGHT, BASE_SIDE, SLAB_THICKNESS } from '../shared/schemas'
+import { TURRET_BITS, bitAt, BURST_MS } from '../shared/forced-turret'
 
 /*
   The sentry as the world shows it: a toy cannon on a rook's foot (founder, 1 Dec 2026).
@@ -88,6 +89,54 @@ export function armSentry(root: Entity, armed: boolean, ownerId: string, hang = 
 /** True when this storey's cannon hangs from its ceiling: its marker is at the ceiling, its body below. */
 export function sentryHangs(root: Entity): boolean { return built.get(root)?.hang === true }
 
+/** Where this storey's cannon looks, in degrees about the vertical; the sweep's middle when it is not built. */
+export function headYawOf(root: Entity): number { return built.get(root)?.yaw ?? SWEEP_YAW }
+
+/*
+  A FORCED CANNON BURSTS (founder, 27 Dec 2026, shared/forced-turret.ts). Its own parts, cut out of
+  the two models, thrown from where they sat and gone in a second. They hang off the base, not off
+  the cannon's marker: the marker closes to nothing the moment the storey has no charge left.
+*/
+type Flying = { parts: Entity[]; born: number; at: Vector3; k: number; yaw: number; hang: boolean; drop: number }
+const flying: Flying[] = []
+
+/** `at`: the cannon's marker in the base's own space; `k` its size; `drop` how far under the marker the floor is. */
+export function burstSentry(base: Entity, at: Vector3, k: number, yaw: number, hang: boolean, drop: number): void {
+  const parts = TURRET_BITS.map((b) => {
+    const e = engine.addEntity()
+    Transform.create(e, { parent: base, scale: Vector3.Zero() })
+    GltfContainer.create(e, { src: `assets/toy/${b.file}`, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    return e
+  })
+  flying.push({ parts, born: Date.now(), at: Vector3.create(at.x, at.y, at.z), k, yaw, hang, drop: drop / k })
+}
+
+function burstSystem(): void {
+  if (flying.length === 0) return
+  const now = Date.now()
+  for (let n = flying.length - 1; n >= 0; n--) {
+    const f = flying[n]
+    const ms = now - f.born
+    if (ms >= BURST_MS) {
+      for (const e of f.parts) engine.removeEntity(e)
+      flying.splice(n, 1)
+      continue
+    }
+    for (let i = 0; i < f.parts.length; i++) {
+      const b = TURRET_BITS[i]
+      const t = Transform.getMutableOrNull(f.parts[i])
+      if (t === null) continue
+      const p = bitAt(b, ms, f.yaw, f.hang, f.drop)
+      t.position = Vector3.create(f.at.x + p.x * f.k, f.at.y + p.y * f.k, f.at.z + p.z * f.k)
+      // As it sat on the cannon (the head's turn, upside down when hung, its own turn), then its tumble.
+      const sat = Quaternion.multiply(headRotation(b.head ? f.yaw : 0, f.hang), Quaternion.fromEulerDegrees(0, b.yaw, 0))
+      t.rotation = Quaternion.multiply(Quaternion.fromAngleAxis(p.turn, Vector3.normalize(Vector3.create(b.axis[0], b.axis[1], b.axis[2]))), sat)
+      const size = f.k * p.scale
+      t.scale = Vector3.create(size, size, size)
+    }
+  }
+}
+
 /** The storey itself goes: its marker's children are removed with it by the caller. */
 export function forgetSentry(root: Entity): void { built.delete(root) }
 
@@ -133,6 +182,7 @@ function drawBeam(root: Entity, b: Built, to: Vector3, k: number): void {
 }
 
 export function setupSentries(): void {
+  engine.addSystem(burstSystem)
   let acc = 0
   let clock = 0
   let people: Array<{ id: string; at: Vector3 }> = []

@@ -15,7 +15,7 @@ import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE, SUPER_BASE_PRESTIGE, superStoreys, addCoins } from '../shared/economy'
 import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, repairNeed, wearDue, wearFloors } from '../shared/absence'
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES, SUPER_FAR_TRIANGLES } from '../shared/far-blocks'
-import { banFromBase, bannedUntil } from './bans'
+import { banFromBase, bannedUntil, liftBansOf } from './bans'
 import { isArriving } from './arrivals'
 import { TUTORIAL_VERSION, WELCOME_VERSION, SUPER_WELCOME_VERSION, ECLIPSE_STEP, ECLIPSE_STEP_INCOME_S, stepIndex } from '../shared/tutorial'
 
@@ -1795,6 +1795,24 @@ export function keepOut(player: string, owner: string, ms: number): void {
     raiseKeepOutField(b, now + ms)
   }
   void room.send('bannedFrom', { ownerId: owner, leftMs: ms }, { to: [player] })
+}
+
+/**
+ * A forced turret (shared/forced-turret.ts): the base opens again to everybody it was closed to, and
+ * its force field falls on every client. The seal, closed to all, is another thing and stays.
+ * Returns how many players were let back in.
+ */
+export function dropField(owner: string): number {
+  const freed = liftBansOf(owner)
+  const b = bases.get(owner)
+  if (b !== undefined) {
+    if ((b.keptOut ?? []).length > 0) { b.keptOut = []; dirtyBases.add(owner) }
+    const c = Plot.getMutableOrNull(b.entity)
+    if (c !== null && Number(c.fieldUntil) !== 0) c.fieldUntil = 0
+  }
+  const here = presents()
+  for (const player of freed) if (here.has(player)) void room.send('bannedFrom', { ownerId: owner, leftMs: 0 }, { to: [player] })
+  return freed.length
 }
 
 /** Counts the theft that just happened; the stolen piece is already off the shelf (rule: shared/absence.ts). */

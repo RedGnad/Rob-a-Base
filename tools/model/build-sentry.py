@@ -103,34 +103,57 @@ class Mesh:
         for signs in corners: face(corners[signs], tuple(v * t for v in signs))
 
 
-def foot():
+def part(shift=(0, 0, 0)):
+    """A Part whose every `stand` is moved by `shift`: a piece of the cannon built about its own middle."""
     m = machinery.Part()
+    stand = m.stand
+    m.stand = lambda origin=(0, 0, 0), axes=None: stand(tuple(o + d for o, d in zip(origin, shift)), axes)
+    m.stand()
+    return m
+
+
+def foot_base(m):
     m.lathe([(0.62, 0), (0.64, 0.04), (0.64, 0.12), (0.56, 0.18), (0.5, 0.24), (0.5, 0.36), (0.56, 0.42), (0.56, 0.465), (0.545, 0.48), (0, 0.48)], 'navy')
     m.lathe([(0.57, 0.1), (0.66, 0.1), (0.685, 0.12), (0.685, 0.15), (0.66, 0.17), (0.57, 0.17)], 'gold')
     m.bolts_round(16, 0.683, 0.135, 'gold', 0.02)
     m.hoop(0.265, 0.5, 0.03, 0.014, 'gold')
+
+
+def foot_crown(m, merlons=True, slits=True):
     for k in range(8):
         a = 2 * math.pi * k / 8 + math.pi / 8; c, s = math.cos(a), math.sin(a)
-        m.stand((0.5 * s, 0.54, 0.5 * c), ((c, 0, -s), (0, 1, 0), (s, 0, c)))
-        m.block((0, 0, 0), (0.17, 0.15, 0.11), 'cream', 0.02)
+        if merlons:
+            m.stand((0.5 * s, 0.54, 0.5 * c), ((c, 0, -s), (0, 1, 0), (s, 0, c)))
+            m.block((0, 0, 0), (0.17, 0.15, 0.11), 'cream', 0.02)
         # A slit of the core's light between two merlons: it is loaded, seen from any side.
         a += math.pi / 8; c, s = math.cos(a), math.sin(a)
-        m.stand((0.505 * s, 0.315, 0.505 * c), ((c, 0, -s), (0, 1, 0), (s, 0, c)))
-        m.block((0, 0, -0.008), (0.115, 0.06, 0.03), 'gold', 0.008, hidden=((2, -1),))
-        m.block((0, 0, 0.004), (0.085, 0.03, 0.03), 'core', 0.004, hidden=((2, -1),))
+        if slits:
+            m.stand((0.505 * s, 0.315, 0.505 * c), ((c, 0, -s), (0, 1, 0), (s, 0, c)))
+            m.block((0, 0, -0.008), (0.115, 0.06, 0.03), 'gold', 0.008, hidden=((2, -1),))
+            m.block((0, 0, 0.004), (0.085, 0.03, 0.03), 'core', 0.004, hidden=((2, -1),))
     m.stand()
+
+
+def foot_cap(m):
     m.lathe([(0.36, 0.48), (0.36, 0.565), (0.345, 0.58), (0.3, 0.62), (0, 0.62)], 'gold')
     m.bolts_round(10, 0.36, 0.53, 'navy', 0.02)
+
+
+def foot():
+    m = machinery.Part()
+    foot_base(m)
+    foot_crown(m)
+    foot_cap(m)
     return m
 
 
-def head():
-    """Pivot at the origin: the foot's turntable. Muzzle along +Z, its nose a little up."""
-    m = machinery.Part()
+UP = 0.38
+
+
+def head_barrel(m):
     tilt = math.radians(8)
     ct, st = math.cos(tilt), math.sin(tilt)
-    up = 0.38
-    barrel = ((0, up, 0), ((1, 0, 0), (0, st, ct), (0, -ct, st)))      # the lathe's axis laid along +Z, then the nose raised
+    barrel = ((0, UP, 0), ((1, 0, 0), (0, st, ct), (0, -ct, st)))      # the lathe's axis laid along +Z, then the nose raised
     m.stand(*barrel)
     m.lathe([(0.001, -0.46), (0.06, -0.46), (0.09, -0.44), (0.1, -0.41), (0.09, -0.385), (0.07, -0.37)], 'gold', 16)
     m.lathe([(0.07, -0.37), (0.2, -0.36), (0.27, -0.28), (0.29, -0.16), (0.27, 0), (0.25, 0.2), (0.235, 0.42), (0.25, 0.5), (0.33, 0.56), (0.34, 0.64), (0.325, 0.665), (0.3, 0.68), (0.235, 0.68), (0.22, 0.665)], 'blue')
@@ -144,15 +167,39 @@ def head():
     # Cooling ribs between the two rings, and the sight on top.
     for y in (0.07, 0.125, 0.18, 0.235): m.lathe([(0.25, y - 0.014), (0.278, y), (0.25, y + 0.014)], 'blue', 20, edge=0)
     m.block((0, 0.335, -0.30), (0.05, 0.07, 0.06), 'gold', 0.010)
-    for s in (-1, 1):
+
+
+def head_cheek(m, s):
+    if True:
         m.stand()
         m.block((s * 0.33, 0.2, 0), (0.085, 0.42, 0.44), 'navy', 0.02)
         for z in (-0.17, 0.17): m.bolt((s * 0.3725, 0.05, z), (s, 0, 0), 'gold', 0.022)
-        m.stand((s * 0.33, up, 0), ((0, 1, 0), (s, 0, 0), (0, 0, 1)))
+        m.stand((s * 0.33, UP, 0), ((0, 1, 0), (s, 0, 0), (0, 0, 1)))
         m.lathe([(0.24, -0.05), (0.27, -0.025), (0.27, 0.025), (0.245, 0.05), (0.2, 0.05), (0.19, 0.042), (0.001, 0.042)], 'navy', 20)
         m.bolts_round(8, 0.222, 0.05, 'gold', 0.016, upward=True)
         m.lathe([(0.11, 0.04), (0.11, 0.075), (0.085, 0.105), (0.001, 0.115)], 'gold', 14)
+
+
+def head():
+    """Pivot at the origin: the foot's turntable. Muzzle along +Z, its nose a little up."""
+    m = machinery.Part()
+    head_barrel(m)
+    for s in (-1, 1): head_cheek(m, s)
     return m
+
+
+def bits():
+    """
+    The cannon in pieces, for the second a forced turret bursts (founder, 27 Dec 2026,
+    src/shared/forced-turret.ts): the same parts, each built about its own middle so it tumbles
+    about it. Where each sat is written there (`TURRET_BITS`): keep the two in step.
+    """
+    base = part((0, -0.24, 0)); foot_base(base); foot_crown(base, merlons=False)
+    cap = part((0, -0.55, 0)); foot_cap(cap)
+    barrel = part((0, -UP, 0)); head_barrel(barrel)
+    cheek = part((-0.33, -0.2, 0)); head_cheek(cheek, 1)
+    merlon = machinery.Part(); merlon.block((0, 0, 0), (0.17, 0.15, 0.11), 'cream', 0.02)
+    return {'sentry-bit-base': base, 'sentry-bit-cap': cap, 'sentry-bit-barrel': barrel, 'sentry-bit-cheek': cheek, 'sentry-bit-merlon': merlon}
 
 
 def beam():
@@ -214,4 +261,4 @@ def write(name, m, lit=('core',), dim=0.12):
 if __name__ == '__main__':
     spec = importlib.util.spec_from_file_location('machinery', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'machinery.py'))
     machinery = importlib.util.module_from_spec(spec); spec.loader.exec_module(machinery)
-    machinery.write('toy', {'sentry-foot': foot(), 'sentry-head': head(), 'sentry-beam': beam()}, *sys.argv[1:2])
+    machinery.write('toy', {'sentry-foot': foot(), 'sentry-head': head(), 'sentry-beam': beam(), **bits()}, *sys.argv[1:2])

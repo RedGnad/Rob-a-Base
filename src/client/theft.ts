@@ -346,7 +346,10 @@ export function setupTheft(): void {
     // One line carries both when coins were lost: the stack shows two lines and the first is
     // the turret's own (below), so a separate line for the duration was pushed off screen
     // (founder, 18 Dec 2026: "YOU LOST 960 COINS · closed 60s : ok").
-    if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS  ·  closed ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
+    // A forced turret closes nothing (`lockSec` 0, shared/forced-turret.ts): the loss is still said, and
+    // nothing else, since the moment below already says TURRET EMPTY.
+    if (d.lockSec <= 0) { if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS`, '#ff6b6b', TOAST.warning) }
+    else if (d.lost > 0) alerter(`YOU LOST ${formatIncome(d.lost)} COINS  ·  closed ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
     else alerter(`DEFENDED  ·  closed to you ${d.lockSec}s`, '#ff6b6b', TOAST.warning)
     /*
       What the try did to the turret. Testers found the turrets invincible: a thief read "STEAL

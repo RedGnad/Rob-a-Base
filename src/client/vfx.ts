@@ -503,6 +503,16 @@ export function zapBurst(at: Vector3): void {
 }
 
 /*
+  A forced cannon bursting (shared/forced-turret.ts): hot sparks thrown every way and a knot of dark
+  smoke that swells where it stood. On the fuser's channel, which holds six emitters: the shot's own
+  zap is playing on the thief at the same instant and must not be cut.
+*/
+export function turretBurst(at: Vector3): void {
+  fire('fuse', at, { count: 38, life: 0.6, size: [0.14, 0.3], end: 0.3, speed: [3.0, 7.5], gravity: 0.7, radius: 0.3, glow: true, colors: ['#ffffff', '#ff9a3d'], fade: '#ff5a2e', sprite: 'streak' })
+  fire('fuse', at, { count: 9, life: 1.1, size: [0.5, 0.85], end: 1.9, speed: [0.3, 1.1], gravity: -0.12, radius: 0.35, colors: ['#3b4150', '#1d212b'], sprite: 'puff' })
+}
+
+/*
   A fusion seen from the plaza. The maker gets the reveal in front of their camera; everyone
   else only had a line in the feed. Stars now spring from the top of the floating ball and rain
   back around it, in the new piece's colour, more of them and in two waves as its rarity
