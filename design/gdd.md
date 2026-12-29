@@ -387,7 +387,7 @@ Build: live on basewar.dcl.eth since 13 December 2026 (build `398d`). Everything
 |---|---|---|
 | Distinguish loot, defences and interactive objects | The base square, a crate and a carried item show a green silhouette when they can be pressed, and the action button takes their verb. Sentries are cannons. A merchant on the plaza opens the shop. | Live |
 | Rarity and value communicated consistently | Rarity colour on every pedestal, gold steps for income, crate colour carried by the belt's announcements. | Live |
-| Review the belt and the distribution of crates | Counted in the logs of 25 November to 1 December, then of 17 to 28 December: crates never run short, those of Rare tier and up do. The belt keeps its pace; from three players on, Basic Boxes give their place to them, twice as many at eight. The grand rush alone doubles the pace. | Built |
+| Review the belt and the distribution of crates | Counted in the logs of 25 November to 1 December, then of 17 to 28 December: crates never run short, those of Rare tier and up do. The belt keeps its pace; from three players on, Basic Boxes give their place to them, twice as many at eight. The grand rush alone doubles the pace. | Live |
 | UI clipping and large currency values | Values from K to Qi, every purchase shown with its price. | Live |
 | Signature moment: escaping with a valuable stolen item | The real model over the thief's head under sentry fire (see 3.1). | Live |
 
