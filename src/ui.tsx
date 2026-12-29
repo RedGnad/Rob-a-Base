@@ -41,7 +41,7 @@ import { TravelContent, hauteurTravel } from './client/travel-ui'
 import { menuView, activeTab, basculerMenu, chooseTab, closeMenu } from './client/menu'
 import { verb } from './client/verb'
 import { volView } from './client/locomotion'
-import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb, placingFirstBase } from './client/tutorial'
+import { tutoView, STEP_TEXTS, giftView, stepExpects, stepHintDue, stepVerb, placingFirstBase, stepShown } from './client/tutorial'
 import { WelcomePanel, welcomeView, closeWelcome, reopenWelcome } from './client/welcome'
 import { AwayPanel, awayView, closeAway, revengeOn, awayPictures } from './client/away'
 import { StepCardPanel, stepCardView, closeStepCard, reopenStepCard, handAllowed, rewardHeld, fuseStepGuiding, eclipseStepGuiding, eclipseStepTarget } from './client/step-card'
@@ -365,9 +365,10 @@ const ECLIPSE_CHIP: ChipStep = { verb: 'eclipse', titre: 'Get an Eclipse', aide:
 function chipStep(): ChipStep | null {
   if (tutoView.etape < tutoView.total) {
     if (placingFirstBase() || hudGoal() !== null) return null
-    const s = STEP_TEXTS[tutoView.etape]
+    const s = STEP_TEXTS[stepShown()]
     if (s === undefined) return null
-    return { verb: s.verb, titre: s.titre, aide: stepHintDue() ? s.aide : '', count: `${tutoView.etape + 1}/${tutoView.total}` }
+    // Brought forward by a turret, the Steal step has no number: the count would jump ahead and come back (client/early-theft.ts).
+    return { verb: s.verb, titre: s.titre, aide: stepHintDue() ? s.aide : '', count: tutoView.early ? '' : `${tutoView.etape + 1}/${tutoView.total}` }
   }
   return fuseStepGuiding() ? FUSE_CHIP : eclipseStepGuiding() ? ECLIPSE_CHIP : null
 }

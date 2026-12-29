@@ -3,9 +3,10 @@ import { log } from './log'
 import {
   addCrate, cratesOf, tutorialStepOf, advanceTutorial, displayName, firstBoxAvailable,
   playedTime, addPlayedTime, giftsTaken, markGiftTaken, hasUsedLock, endNewcomer, NEWCOMER_PLAY_S,
+  hasStolenEarly, noteEarlyTheft,
   crediter, coinsOf
 } from './plots'
-import { TUTORIAL_STEPS, TutorialStep, stepIndex, stepAt, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
+import { TUTORIAL_STEPS, TutorialStep, stepIndex, stepAt, afterStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD } from '../shared/tutorial'
 
 /**
  * Un escalier de cadeaux, dont la premiere marche est a deux minutes.
@@ -53,7 +54,7 @@ const REPLI_S = 60
 
 export function pushTutorial(address: string): void {
   const e = tutorialStepOf(address)
-  void room.send('tutorial', { etape: e, total: TUTORIAL_STEPS.length, firstBox: firstBoxAvailable(address) }, { to: [address] })
+  void room.send('tutorial', { etape: e, total: TUTORIAL_STEPS.length, firstBox: firstBoxAvailable(address), stole: hasStolenEarly(address) }, { to: [address] })
 }
 
 /*
@@ -62,22 +63,26 @@ export function pushTutorial(address: string): void {
   One line per step reached, so the next playtest reads the whole funnel from the log: who
   placed, who opened, who shelved, who collected, who bought, and how long each took
   (design page 1, point 6). A step done out of order does nothing, as before: the tutorial
-  is a sequence.
+  is a sequence. One exception, the theft or the gift (shared/tutorial.ts, `stealAhead`): made
+  early it is the step, paid at once, and the sequence passes over it when its turn comes.
 */
 export function stepDone(address: string, step: TutorialStep): void {
-  if (tutorialStepOf(address) !== stepIndex(step)) return
-  advanceTutorial(address)
+  const at = tutorialStepOf(address)
+  // A player who found the lock by themselves has nothing to be taught about it, nor one who has already stolen or given.
+  const { counts, early, next } = afterStep(at, step, hasStolenEarly(address), hasUsedLock(address))
+  if (!counts) return
+  if (early) noteEarlyTheft(address)
+  for (let k = at; k < next; k++) advanceTutorial(address)
   // Paid before the next step is pushed, so the client has the reward in hand when it opens the next card.
   const reward = STEP_REWARDS[step]
   crediter(address, reward)
   void room.send('stepReward', { step, coins: reward, balance: Math.floor(coinsOf(address)) }, { to: [address] })
-  // A player who found the lock by themselves has nothing to be taught about it.
-  if (stepAt(tutorialStepOf(address)) === 'lock' && hasUsedLock(address)) advanceTutorial(address)
   pushTutorial(address)
-  const next = stepAt(tutorialStepOf(address))
-  log(next === null
-    ? `tutorial: ${displayName(address)} did '${step}', paid ${reward}, tutorial finished`
-    : `tutorial: ${displayName(address)} did '${step}', paid ${reward}, reached step ${stepIndex(next) + 1}/${TUTORIAL_STEPS.length} '${next}'`)
+  const standing = stepAt(next)
+  const done = `tutorial: ${displayName(address)} did '${step}'${early ? ' ahead of its turn' : ''}, paid ${reward}`
+  log(standing === null
+    ? `${done}, tutorial finished`
+    : `${done}, ${early ? 'still on' : 'reached'} step ${next + 1}/${TUTORIAL_STEPS.length} '${standing}'`)
 }
 
 /**

@@ -7,8 +7,8 @@ import { room } from '../shared/messages'
 import { fusionNeeds, Belt, SECRET_RARITY } from '../shared/schemas'
 import { engine } from '@dcl/sdk/ecs'
 import { formatIncome, RARITIES, ECLIPSE_BOX } from '../shared/loot-table'
-import { TUTORIAL_STEPS, TutorialStep, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD, ECLIPSE_STEP, ECLIPSE_STEP_INCOME_S } from '../shared/tutorial'
-import { tutoView, STEP_TEXTS, placingFirstBase } from './tutorial'
+import { TUTORIAL_STEPS, TutorialStep, stealAhead, STEP_REWARDS, FUSE_STEP, FUSE_STEP_REWARD, ECLIPSE_STEP, ECLIPSE_STEP_INCOME_S } from '../shared/tutorial'
+import { tutoView, STEP_TEXTS, placingFirstBase, stepShown } from './tutorial'
 import { theftView } from './theft'
 import { flyCoins } from './juice'
 import { welcomeView } from './welcome'
@@ -245,7 +245,7 @@ export function resetStepCards(): void {
 
 /** Reopen the card of the step the player stands on (the corner chip's press). */
 export function reopenStepCard(): void {
-  if (tutoView.known && tutoView.etape < tutoView.total) openStepCard(tutoView.etape)
+  if (tutoView.known && tutoView.etape < tutoView.total) openStepCard(stepShown())
   else if (fuseStepOpen()) openStepCard(FUSE_CARD)
   else if (eclipseStepOpen()) openStepCard(ECLIPSE_CARD)
 }
@@ -281,8 +281,10 @@ export function setupStepCard(): void {
     if (fuse) theftView.fusedOnce = true
     else if (eclipse) theftView.eclipseDone = true
     else paidThisSession = true
-    // A card left open over a step just done would teach what is already done.
-    if (stepCardView.open && (fuse ? stepCardView.index === FUSE_CARD : eclipse ? stepCardView.index === ECLIPSE_CARD : stepCardView.index <= TUTORIAL_STEPS.indexOf(step))) stepCardView.open = false
+    // A card left open over a step just done would teach what is already done. A theft paid ahead of its turn leaves the cards before it alone.
+    const at = TUTORIAL_STEPS.indexOf(step)
+    const ahead = step === 'steal' && stealAhead(tutoView.etape)
+    if (stepCardView.open && (fuse ? stepCardView.index === FUSE_CARD : eclipse ? stepCardView.index === ECLIPSE_CARD : ahead ? stepCardView.index === at : stepCardView.index <= at)) stepCardView.open = false
   })
 }
 
@@ -319,7 +321,8 @@ function decide(loading: boolean): void {
     if (eclipseStepOpen() && !shown.has(ECLIPSE_CARD) && (fresh || eclipseStepTarget() !== null)) openStepCard(ECLIPSE_CARD)
     return
   }
-  if (!shown.has(tutoView.etape)) openStepCard(tutoView.etape)
+  // The Steal step brought forward by a turret has no card, and the player's own waits until it is over (early-theft.ts).
+  if (!shown.has(tutoView.etape) && !tutoView.early) openStepCard(tutoView.etape)
 }
 
 /** Six coins for the small rewards, twelve for the first box's price and more. */

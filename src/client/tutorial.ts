@@ -2,7 +2,7 @@ import { room } from '../shared/messages'
 import { alerter, alerterEnFile, theftView } from './theft'
 import { crateArrives } from './crate-arrival'
 import { TOAST } from './theme'
-import { TUTORIAL_STEPS, TutorialStep, stepAt } from '../shared/tutorial'
+import { TUTORIAL_STEPS, TutorialStep, stepAt, stepIndex } from '../shared/tutorial'
 
 /*
   Each step, with the one verb it waits for.
@@ -70,14 +70,22 @@ export function placingFirstBase(): boolean {
   return tutoView.known && tutoView.etape < tutoView.total && theftView.walletRecu && !theftView.basePosee
 }
 
-/** The step the player is on, or null once the tutorial is finished. */
+/** The index of the step on screen: the player's own, or the Steal step while a turret's shot has brought it forward (early-theft.ts). */
+export function stepShown(): number {
+  return tutoView.early ? stepIndex('steal') : tutoView.etape
+}
+
+/** The step on screen, or null once the tutorial is finished. */
 export function currentStep(): TutorialStep | null {
-  return tutoView.etape < tutoView.total ? stepAt(tutoView.etape) : null
+  return tutoView.etape < tutoView.total ? stepAt(stepShown()) : null
 }
 
 /** `since`: when the current step began, on this clock; the hint line waits on it. */
 /** `known`: the server has said where this player stands; before that `etape` is only the default. */
-export const tutoView = { etape: 0, total: STEP_TEXTS.length as number, since: Date.now(), firstBox: false, known: false }
+/** `stole`: the Steal step was done ahead of its turn. `early`: it is on screen ahead of its turn (early-theft.ts). */
+export const tutoView = {
+  etape: 0, total: STEP_TEXTS.length as number, since: Date.now(), firstBox: false, known: false, stole: false, early: false
+}
 
 /*
   The help sentence is not shown at once. It appears after a while on the same step, the
@@ -90,7 +98,7 @@ const HINT_AFTER_MS = 12_000
 export function stepExpects(id: string | undefined): boolean {
   if (id === undefined || tutoView.etape >= tutoView.total) return false
   if (placingFirstBase()) return FIRST_BASE_ACTIONS.includes(id)
-  return STEP_TEXTS[tutoView.etape].actions.includes(id)
+  return STEP_TEXTS[stepShown()].actions.includes(id)
 }
 
 /** The verb icon of the current step, or the collect icon once the tutorial is done. */
@@ -108,12 +116,12 @@ export function stepVerb(): StepVerb {
   */
   if (tutoView.etape >= tutoView.total) return 'collect'
   if (placingFirstBase()) return 'build'
-  return STEP_TEXTS[tutoView.etape].verb as StepVerb
+  return STEP_TEXTS[stepShown()].verb as StepVerb
 }
 
 export function stepHintDue(): boolean {
   return tutoView.etape < tutoView.total && !placingFirstBase()
-    && (STEP_TEXTS[tutoView.etape]?.aide ?? '') !== ''
+    && (STEP_TEXTS[stepShown()]?.aide ?? '') !== ''
     && Date.now() - tutoView.since > HINT_AFTER_MS
 }
 
@@ -127,7 +135,7 @@ export function setupTutorial(): void {
     if (stepAt(tutoView.etape) === 'collect' && d.etape === tutoView.etape + 1) {
       alerterEnFile('YOUR SHELVES KEEP EARNING WHILE YOU ARE AWAY', '#ffd166', TOAST.event)
     }
-    tutoView.etape = d.etape; tutoView.total = d.total; tutoView.firstBox = d.firstBox; tutoView.known = true
+    tutoView.etape = d.etape; tutoView.total = d.total; tutoView.firstBox = d.firstBox; tutoView.stole = d.stole; tutoView.known = true
   })
   room.onMessage('giftProgress', (d) => { giftView.leftS = d.leftS; giftView.totalS = d.totalS })
   // It came on its own, so it gets the arrival on stage rather than a line in the column.

@@ -127,6 +127,8 @@ type Profil = {
   firstCrateFloor?: boolean
   /** Set on a brand-new account only, until its first belt purchase: that one Basic Box costs 800 (shared/tutorial.ts). */
   firstBoxCheap?: boolean
+  /** A theft or a gift made before the Steal step, which counts as that step (shared/tutorial.ts, `stealAhead`). */
+  stoleEarly?: boolean
   /** Set on a brand-new account only, until 20 minutes of play or its first theft: see `newcomerSafe`. */
   newcomer?: boolean
   questDay?: number
@@ -2797,6 +2799,17 @@ export function advanceTutorial(address: string): void {
   const p = profiles.get(address)
   if (!p) return
   p.tuto = tutorialStepOf(address) + 1
+  dirtyProfiles.add(address)
+}
+
+/** The Steal step was done ahead of its turn (shared/tutorial.ts, `stealAhead`). */
+export function hasStolenEarly(address: string): boolean {
+  return profiles.get(address)?.stoleEarly === true
+}
+export function noteEarlyTheft(address: string): void {
+  const p = profiles.get(address)
+  if (!p) return
+  p.stoleEarly = true
   dirtyProfiles.add(address)
 }
 

@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Plot, CENTER, BELT_HEIGHT } from '../shared/schemas'
 import { plastic } from './toy'
 import { currentStep, placingFirstBase } from './tutorial'
+import { TutorialStep } from '../shared/tutorial'
 import { guidedFreeSquare, slotView } from './slots'
 import { crateFoot } from './box'
 import { myClientAddress, theftView } from './theft'
@@ -65,6 +66,15 @@ export function fuserCalls(): boolean {
 /** Within this distance of the fuser's front the head arrow steps aside: the beacon is in view. */
 const FUSER_NEAR_M = 8
 
+/*
+  A piece taken before the Lock step is in the player's hands while the step on screen is an older
+  one, whose place may be the belt: until it stands on a shelf, the way is home (early-theft.ts).
+  The Lock step needs nothing here, its post is inside their own door.
+*/
+function lootGoesHome(step: TutorialStep | null): boolean {
+  return step !== null && step !== 'lock' && carryView.code >= 0 && carryView.vole
+}
+
 function cible(): Vector3 | null {
   /*
     A rush points at the belt for its first moments, for everyone past the tutorial. The
@@ -99,6 +109,7 @@ function cible(): Vector3 | null {
     const spot = guidedFreeSquare()
     return spot === null ? null : Vector3.create(spot.x, 0, spot.z)
   }
+  if (lootGoesHome(step)) return maBase()
   if (step === 'open') {
     // The crate being opened; before it stands, home, where the OPEN button will put it.
     // Its FOOT: the ring lies on the ground under the target, and the crate's centre put it
@@ -247,13 +258,14 @@ function setupHeadArrow(): void {
       their own is on its way to a shelf.
     */
     const raiding = step === 'steal' && carryView.code < 0 && !placingFirstBase()
-    const me = placing || passing || step === 'buy' || step === 'lock' || raiding || calling ? Transform.getOrNull(engine.PlayerEntity) : null
+    const loot = lootGoesHome(step) && !placingFirstBase()
+    const me = placing || passing || step === 'buy' || step === 'lock' || raiding || loot || calling ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null
     if (me !== null && placing) { spot = guidedFreeSquare(); held = spot; holdLeft = HOLD_S }
     else if (me !== null && passing) { spot = held; holdLeft -= dt }
     else if (me !== null) {
-      const goal = calling ? fuserFront() : raiding ? easyRaidBase() : step === 'lock' ? lockPostPoint() : CENTER
-      const near = calling ? FUSER_NEAR_M : raiding ? RAID_NEAR_M : step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
+      const goal = calling ? fuserFront() : loot ? maBase() : raiding ? easyRaidBase() : step === 'lock' ? lockPostPoint() : CENTER
+      const near = calling ? FUSER_NEAR_M : raiding ? RAID_NEAR_M : loot || step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
       if (goal !== null && Math.hypot(goal.x - me.position.x, goal.z - me.position.z) > near) spot = goal
     }
     if (me === null || spot === null) {

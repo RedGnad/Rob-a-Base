@@ -852,10 +852,15 @@ let raidTarget = ''
 /** Looked up five times a second at most: the arrow asks every frame, and it walks every base. */
 const RAID_LOOKUP_MS = 200
 let raidSpot: Vector3 | null = null
+let raidOpen = false
 let raidLookedUp = 0
 export function easyRaidBase(): Vector3 | null {
   if (Date.now() - raidLookedUp >= RAID_LOOKUP_MS) { raidLookedUp = Date.now(); raidSpot = findEasyRaidBase() }
   return raidSpot
+}
+/** That base holds a piece on a ground floor with no turret: a theft can succeed there, not only a gift. */
+export function easyRaidIsOpen(): boolean {
+  return easyRaidBase() !== null && raidOpen
 }
 function findEasyRaidBase(): Vector3 | null {
   const me = Transform.getOrNull(engine.PlayerEntity)
@@ -879,6 +884,7 @@ function findEasyRaidBase(): Vector3 | null {
     if (id === raidTarget) held = here
   }
   const chosen = held !== null && best !== null && held.d - best.d < RAID_SWITCH_M ? held : best ?? fallback
+  raidOpen = best !== null
   raidTarget = chosen?.id ?? ''
   return chosen === null ? null : Vector3.create(chosen.x, 0, chosen.z)
 }

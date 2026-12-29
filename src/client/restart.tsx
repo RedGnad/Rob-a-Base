@@ -8,6 +8,7 @@ import { Btn } from './ui-kit'
 import { active } from './layout'
 import { theftView, myClientAddress, alerter } from './theft'
 import { tutoView } from './tutorial'
+import { letEarlyTheftGo } from './early-theft'
 import { welcomeView } from './welcome'
 import { resetStepCards } from './step-card'
 import { loadingView } from './loading'
@@ -60,6 +61,8 @@ function startOver(): void {
   tutoView.known = false
   tutoView.etape = 0
   tutoView.since = Date.now()
+  tutoView.stole = false
+  letEarlyTheftGo()
   welcomeView.open = false
   welcomeView.decided = false
   resetStepCards()

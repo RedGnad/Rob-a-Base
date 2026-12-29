@@ -120,3 +120,60 @@ export const STEP_REWARDS: Readonly<Record<TutorialStep, number>> = {
   steal: 1000,
   lock: 1000
 }
+
+/*
+  A newcomer's first theft, before its step comes up (founder, 29 Dec 2026: « je suis ta reco »).
+
+  The Steal step is the fifth of six, and its arrow leads to a base with no turret on the ground
+  floor. The server log of 17 to 29 Dec 2026 says what that arrow is worth. Of the newcomers whose
+  first theft came at that step, ten took the piece and four met a turret; of those who tried
+  earlier, with no arrow, one took a piece and eight met a turret. One of the twelve stopped by a
+  turret came back another day, against five of the eleven who took something.
+
+  So a turret that stops a newcomer before that step brings the step forward (client/early-theft.ts):
+  the same chip, the same arrow and the same beacon lead to an open base. And a theft or a gift
+  counts as the step whenever it is made, paid once: until then one made early had to be made again.
+  Nothing new on screen, and no sign on the guarded floor, turned down on 17 Dec 2026
+  (client/plots.ts, `easyRaidBase`).
+*/
+
+/**
+ * How long the step stays brought forward after the last shot. Nine of the fourteen newcomers who
+ * did the Steal step in that log had done it within 94 seconds of reaching it.
+ */
+export const EARLY_THEFT_MS = 120_000
+
+/** The Steal step is still ahead of a player who stands at this index. */
+export function stealAhead(index: number): boolean {
+  return index < stepIndex('steal')
+}
+
+/** `until`: when the step goes back to its turn, 0 when nothing brought it forward. `from`: the step the player stood on when the turret fired. */
+export type EarlyTheft = { until: number; from: number }
+
+/** The step goes back to its turn for good: its time is up, or the player went on with their own step. */
+export function earlyTheftOver(early: EarlyTheft, now: number, index: number): boolean {
+  return early.until > 0 && (now >= early.until || index !== early.from)
+}
+
+/**
+ * The Steal step shows ahead of its turn. Only with a base to bring the piece to, with empty hands,
+ * and while there is an open base to lead to: without one the arrow would point at another turret.
+ */
+export function earlyTheftShown(early: EarlyTheft, now: number, index: number, hasBase: boolean, handsFull: boolean, openBase: boolean): boolean {
+  return early.until > now && index === early.from && stealAhead(index) && hasBase && !handsFull && openBase
+}
+
+/**
+ * What doing `step` means for a player who stands at `at`: whether it counts and is paid, whether it
+ * came ahead of its turn, and where they stand next, past the steps already done out of order.
+ * `stole`: a theft or a gift was already made early. `locked`: the lock was already found alone.
+ */
+export function afterStep(at: number, step: TutorialStep, stole: boolean, locked: boolean): { counts: boolean; early: boolean; next: number } {
+  const early = step === 'steal' && stealAhead(at)
+  const counts = early ? !stole : at === stepIndex(step)
+  if (!counts) return { counts, early, next: at }
+  let next = early ? at : at + 1
+  while ((TUTORIAL_STEPS[next] === 'steal' && stole) || (TUTORIAL_STEPS[next] === 'lock' && locked)) next++
+  return { counts, early, next }
+}

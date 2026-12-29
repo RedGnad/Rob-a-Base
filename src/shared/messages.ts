@@ -52,7 +52,8 @@ export const MESSAGES = {
   }),
   claimDaily: Schemas.Map({}),
   // `firstBox`: this account's one Basic Box at 800 is still to be bought (shared/tutorial.ts).
-  tutorial: Schemas.Map({ etape: Schemas.Int, total: Schemas.Int, firstBox: Schemas.Boolean }),
+  // `stole`: the Steal step was done ahead of its turn, so nothing brings it forward again (same file, `stealAhead`).
+  tutorial: Schemas.Map({ etape: Schemas.Int, total: Schemas.Int, firstBox: Schemas.Boolean, stole: Schemas.Boolean }),
   // A step done and what it paid (shared/tutorial.ts, STEP_REWARDS); `balance` is the purse after it, so the counter needs no wallet tick to agree.
   stepReward: Schemas.Map({ step: Schemas.String, coins: Schemas.Double, balance: Schemas.Double }),
   timeGift: Schemas.Map({ crate: Schemas.Int, minutes: Schemas.Int }),

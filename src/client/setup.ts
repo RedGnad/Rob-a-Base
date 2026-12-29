@@ -23,6 +23,7 @@ import { setupStress } from './stress'
 import { setupSlots } from './slots'
 import { setupQuests } from './quests-ui'
 import { setupTutorial } from './tutorial'
+import { setupEarlyTheft } from './early-theft'
 import { setupStepCard } from './step-card'
 import { setupPrestige } from './prestige-ui'
 import { setupRestart } from './restart'
@@ -187,6 +188,7 @@ export function startClient(): void {
   setupGrandRush()
   setupQuests()
   setupTutorial()
+  setupEarlyTheft()
   setupStepCard()
   setupPrestige()
   setupRestart()
