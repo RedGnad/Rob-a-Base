@@ -1,4 +1,5 @@
 import { CRATE_PRICE, PRODUCTION_PER_RARITY, RESELL_SECONDS, ECLIPSE_BOX_PAYBACK_S } from './economy'
+import { ECLIPSE_BELT_RATIO } from './belt-mix'
 /*
   Sizes measured against the distance a judge looks from, not chosen to look nice up close.
 
@@ -159,8 +160,6 @@ export const CRATES = [
   { id: 16, name: 'Eclipse Box',      tier: 6, theme: -1, weight: 0,   price: ECLIPSE_BOX_PRICE,                    color: '#ffd700', size: 1.46 }
 ] as const
 export const ECLIPSE_BOX = 16
-/** How often the Eclipse Box rides the belt, as a share of the Mythic Box's own frequency: the step the belt takes from Legendary to Mythic (0.5 to 0.12). */
-export const ECLIPSE_BELT_RATIO = 0.25
 /*
   `size` is the crate's edge in metres, and it grew by half on 27 Aug: a 0.55 m cube on the
   belt was thirty-nine pixels from the plaza edge, the same size problem the items had, and

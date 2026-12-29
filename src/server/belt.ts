@@ -7,9 +7,9 @@ import {
 } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { log } from './log'
-import { rollCrateTier, rollCrate, rollMutation, meriteAnnonce, eventTheme } from './loot'
+import { rollCrateTier, rollCrate, rollMutation, isAnnounced, eventTheme } from './loot'
 import { tempoDuTapis } from './events'
-import { displayName, pay, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, isSuperBase, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox } from './plots'
+import { displayName, pay, addCrate, removeCrate, cratesOf, advanceQuest, pushQuests, baseDe, luckUntilOf, MAX_CRATES, isSuperBase, takeFirstCrateFloor, tutorialStepOf, firstBoxAvailable, takeFirstBox, presents } from './plots'
 import { beltPriceFor } from '../shared/tutorial'
 import { remettreEnMain, carriesFor } from './carry'
 import { stepDone, pushTutorial } from './onboarding'
@@ -41,7 +41,7 @@ function positionOf(address: string): Vector3 | null {
 }
 
 function spawnBeltItem(): void {
-  const crateTier = rollCrateTier()
+  const crateTier = rollCrateTier(presents().size)
   const price = CRATES[crateTier].price
   const e = engine.addEntity()
   const p = beltPosition(0)
@@ -51,7 +51,7 @@ function spawnBeltItem(): void {
   articles.push({ id: prochainId, crateTier, price, progres: 0, vendu: false, entity: e })
   prochainId += 1
 
-  if (meriteAnnonce(crateTier)) {
+  if (isAnnounced(crateTier)) {
     void room.send('beltAlert', { crateTier })
     log(`announce: ${CRATES[crateTier].name} on the belt`)
   }

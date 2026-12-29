@@ -28,18 +28,7 @@ export function rollCrate(crateId: number, minRarity = 0): number {
 }
 
 /**
- * How often each crate shows up on the belt. Themed crates are rarer than their tier:
- * they are the reason to keep watching, and seeing one is meant to feel like an event.
- * Order matches CRATES: Basic, Good, Rare, Epic, Gold, Lava, Cursed.
- */
-// The two top crates: one Legendary every ~200 spawns (a quarter hour), one Mythic every ~800 (an hour).
-// The Eclipse Box closes the list: a quarter of the Mythic's weight, one every four to five hours of belt.
-const MYTHIC_WEIGHT = 0.12
-const POIDS_APPARITION = [50, 24, 10, 3, 8, 4, 1, 0.5, MYTHIC_WEIGHT, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.06,  // ... Galaxy to Phantom, rarer as the multiplier climbs
-  MYTHIC_WEIGHT * ECLIPSE_BELT_RATIO]
-
-/**
- * Which crates are worth interrupting the screen for, read off the table above.
+ * Which crates are worth interrupting the screen for, read off the belt's own table (`shared/belt-mix.ts`).
  *
  * The rule used to be `crateTier >= 2`, comparing a position in the CRATES array to the
  * number two. The array runs Basic, Good, Rare, Epic, Gold, Lava, Cursed, so that announced
@@ -62,25 +51,33 @@ const POIDS_APPARITION = [50, 24, 10, 3, 8, 4, 1, 0.5, MYTHIC_WEIGHT, 0.8, 0.6, 
  * rare. Half a point or less leaves Legendary, Mythic and the five rarest themes: 1.7 percent,
  * one crate in sixty, a bell about every four and a half minutes. The Epic and the Lava still
  * glow on the belt for as long as they roll; they simply no longer interrupt.
+ *
+ * A crowd makes these crates up to twice as common, so the bell rings up to twice as often with eight
+ * players there (founder, 29 Dec 2026). Which crates ring it is read off the plain table and never moves.
  */
-const ANNONCE_MAX_POIDS = 0.5
+const ANNOUNCE_MAX_WEIGHT = 0.5
 
-export function meriteAnnonce(crateId: number): boolean {
-  const poids = POIDS_APPARITION[crateId]
-  return poids !== undefined && poids <= ANNONCE_MAX_POIDS
+export function isAnnounced(crateId: number): boolean {
+  const weight = BELT_WEIGHTS[crateId]
+  return weight !== undefined && weight <= ANNOUNCE_MAX_WEIGHT
 }
 
-export function rollCrateTier(): number {
-  const total = POIDS_APPARITION.reduce((a, b) => a + b, 0)
+const CRATE_TIERS = CRATES.map((c) => c.tier)
+
+/** The next crate for the belt. `present` is how many players are in the world: a crowd gets more good ones. */
+export function rollCrateTier(present: number): number {
+  const weights = beltWeights(present, CRATE_TIERS)
+  const total = weights.reduce((a, b) => a + b, 0)
   let n = Math.random() * total
-  for (let i = 0; i < POIDS_APPARITION.length; i++) {
-    n -= POIDS_APPARITION[i]
+  for (let i = 0; i < weights.length; i++) {
+    n -= weights[i]
     if (n <= 0) return i
   }
   return 0
 }
 
-import { crate, MUTATIONS, CRATE_WEIGHTS, ECLIPSE_BOX_TIER, ECLIPSE_RARITY, ECLIPSE_BELT_RATIO } from '../shared/loot-table'
+import { crate, CRATES, MUTATIONS, CRATE_WEIGHTS, ECLIPSE_BOX_TIER, ECLIPSE_RARITY } from '../shared/loot-table'
+import { BELT_WEIGHTS, beltWeights } from '../shared/belt-mix'
 import { poidsDesMutations } from '../shared/schemas'
 
 /**
