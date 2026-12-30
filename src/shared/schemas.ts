@@ -1249,6 +1249,20 @@ export function rampPosition(floor: number): { dx: number; dy: number; dz: numbe
     dz: 0
   }
 }
+/** What a ramp covers on the floor: it climbs towards the door side, +z. */
+export const RAMP_RUN = RAMP_LENGTH * Math.cos((RAMP_ANGLE * Math.PI) / 180)
+/**
+ * Where one starts up from that storey: on its floor, a stride before the slope, clear of the lift.
+ * A metre off the ramp's middle, towards the shelves: at the middle its own railing hid it from them.
+ */
+export function rampFoot(floor: number): { dx: number; dy: number; dz: number } {
+  return { dx: BASE_SIDE / 2 - STAIRWELL_WIDTH / 2 - 1, dy: floor * FLOOR_HEIGHT + SLAB_THICKNESS, dz: -RAMP_RUN / 2 - 0.9 }
+}
+/** The middle of that storey's six pedestals, on its floor, with the two rows in reach. */
+export function amongShelves(floor: number): { dx: number; dy: number; dz: number } {
+  const first = slotPosition(floor * SLOTS_PER_FLOOR), last = slotPosition(floor * SLOTS_PER_FLOOR + SLOTS_PER_FLOOR - 1)
+  return { dx: (first.dx + last.dx) / 2, dy: first.dy, dz: (first.dz + last.dz) / 2 }
+}
 /** Scene side in metres. 8x8 parcels of 16 m. Real deployed Worlds run up to 2475
  * parcels, so the platform is not the constraint here: population is. */
 export const SCENE_SIDE = 192

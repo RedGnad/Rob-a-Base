@@ -5,8 +5,9 @@ import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRendere
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
 import { replay } from './sfx'
 import {
-  Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
+  Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, rampFoot, amongShelves, RAMP_RUN, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
+import { RaidSpot, openStorey, chooseRaid, storeyReached, raidLeg } from '../shared/raid-guide'
 import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, isAsleep, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
 import { emettreGain } from './gains'
@@ -835,58 +836,52 @@ const keptOut = new Map<string, number>()
 */
 const keptOutside = new Map<string, boolean>()
 /*
-  The base the steal step leads to: the nearest whose GROUND floor can be robbed right now.
+  Where the steal step leads: the nearest storey of a neighbour that can be robbed right now.
 
   It was the nearest base with anything on a shelf, sentries or not: on 16 Dec 2026 a newcomer tried
   five times, was shot five times within a second, lost 103,314 coins and left. So a base counts only
-  if it is open to this player (no lock, no ban, no newcomer protection), and its ground floor holds
-  a piece and no sentry. The choice is kept until another base is nearer by a margin, so the beacon
-  does not hop between two neighbours while the player runs.
-
-  With no such base the nearest open one is the answer: a gift placed there completes the step too.
+  if it is open to this player (no lock, no ban, no newcomer protection), and only by a storey that
+  holds a piece and no turret. Which storey, and why never a guarded one, is in shared/raid-guide.ts.
   A red GUARDED plate on the button was tried and turned down the same day (founder, 17 Dec 2026:
   with many bases standing, some of them unguarded, the guide is enough).
 */
-const RAID_SWITCH_M = 8
-let raidTarget = ''
+/** `climb`: the point is the foot of a ramp on the way, not the storey itself. */
+export type RaidPoint = { at: Vector3; climb: boolean }
 /** Looked up five times a second at most: the arrow asks every frame, and it walks every base. */
 const RAID_LOOKUP_MS = 200
-let raidSpot: Vector3 | null = null
-let raidOpen = false
+let raidPoint: RaidPoint | null = null
+let raidHeld: RaidSpot | null = null
 let raidLookedUp = 0
-export function easyRaidBase(): Vector3 | null {
-  if (Date.now() - raidLookedUp >= RAID_LOOKUP_MS) { raidLookedUp = Date.now(); raidSpot = findEasyRaidBase() }
-  return raidSpot
+/** Null when no storey of the street is open to this player. */
+export function raidTarget(): RaidPoint | null {
+  if (Date.now() - raidLookedUp >= RAID_LOOKUP_MS) { raidLookedUp = Date.now(); raidPoint = findRaidPoint() }
+  return raidPoint
 }
-/** That base holds a piece on a ground floor with no turret: a theft can succeed there, not only a gift. */
-export function easyRaidIsOpen(): boolean {
-  return easyRaidBase() !== null && raidOpen
-}
-function findEasyRaidBase(): Vector3 | null {
+function findRaidPoint(): RaidPoint | null {
   const me = Transform.getOrNull(engine.PlayerEntity)
   if (me === null) return null
   const now = serverNow()
   const mine = myClientAddress()
-  type Spot = { id: string; x: number; z: number; d: number }
-  let best = null as Spot | null
-  let held = null as Spot | null
-  let fallback = null as Spot | null
+  const spots: Array<RaidSpot & { x: number; z: number }> = []
   for (const [e, p] of engine.getEntitiesWith(Plot)) {
     const id = p.ownerId.toLowerCase()
     if (id === mine || p.newcomer || Number(p.lockedUntil) > now || (keptOut.get(id) ?? 0) > Date.now()) continue
-    if (occupe(p.items) === 0) continue
-    const t = Transform.getOrNull(e)
+    const storey = openStorey(p.items, p.sentryFloors, SLOTS_PER_FLOOR, VIDE)
+    const t = storey < 0 ? null : Transform.getOrNull(e)
     if (t === null) continue
-    const here = { id, x: t.position.x, z: t.position.z, d: Math.hypot(t.position.x - me.position.x, t.position.z - me.position.z) }
-    if (fallback === null || here.d < fallback.d) fallback = here
-    if ((p.sentryFloors[0] ?? 0) > 0 || occupe(p.items.slice(0, SLOTS_PER_FLOOR)) === 0) continue
-    if (best === null || here.d < best.d) best = here
-    if (id === raidTarget) held = here
+    spots.push({ id, storey, x: t.position.x, z: t.position.z, d: Math.hypot(t.position.x - me.position.x, t.position.z - me.position.z) })
   }
-  const chosen = held !== null && best !== null && held.d - best.d < RAID_SWITCH_M ? held : best ?? fallback
-  raidOpen = best !== null
-  raidTarget = chosen?.id ?? ''
-  return chosen === null ? null : Vector3.create(chosen.x, 0, chosen.z)
+  const chosen = chooseRaid(spots, raidHeld)
+  raidHeld = chosen
+  if (chosen === null) return null
+  // The player in the base's own frame: a half turn is its own inverse, so the same call goes both ways.
+  const here = orientToBase(chosen.z, me.position.x - chosen.x, me.position.z - chosen.z)
+  const inside = Math.max(Math.abs(here.dx), Math.abs(here.dz)) <= BASE_SIDE / 2
+  const onRamp = here.dx > BASE_SIDE / 2 - STAIRWELL_WIDTH && Math.abs(here.dz) <= RAMP_RUN / 2
+  const leg = raidLeg(chosen.storey, inside ? storeyReached((me.position.y - SLAB_THICKNESS) / FLOOR_HEIGHT, onRamp) : 0)
+  const spot = leg.ramp ? rampFoot(leg.storey) : amongShelves(leg.storey)
+  const o = orientToBase(chosen.z, spot.dx, spot.dz)
+  return { at: Vector3.create(chosen.x + o.dx, spot.dy, chosen.z + o.dz), climb: leg.ramp }
 }
 function keptOutOf(ownerId: string, baseX: number, baseZ: number, floors: number): boolean {
   const key = ownerId.toLowerCase()

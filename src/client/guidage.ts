@@ -1,6 +1,6 @@
 import { engine, Transform, GltfContainer, MeshRenderer, Material, Entity, Tween, TweenSequence, TweenLoop, EasingFunction } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
-import { Plot, CENTER, BELT_HEIGHT } from '../shared/schemas'
+import { Plot, CENTER, BELT_HEIGHT, SLAB_THICKNESS } from '../shared/schemas'
 import { plastic } from './toy'
 import { currentStep, placingFirstBase } from './tutorial'
 import { TutorialStep } from '../shared/tutorial'
@@ -8,7 +8,7 @@ import { guidedFreeSquare, slotView } from './slots'
 import { crateFoot } from './box'
 import { myClientAddress, theftView } from './theft'
 import { rushAgeS } from './events'
-import { lockPostPoint, easyRaidBase } from './plots'
+import { lockPostPoint, raidTarget } from './plots'
 import { carryView } from './carry'
 import { fuserFront } from './fusion'
 import { fuserInvites } from './fusion-ui'
@@ -40,13 +40,13 @@ let anneau: Entity | null = null
 let fleche: Entity | null = null
 let filage = 0
 
-/** Where my own base stands, or null before it does. */
+/** The middle of my own base, on its floor: at the ground's height the ring lay under the slab. Null before it stands. */
 function maBase(): Vector3 | null {
   const moi = myClientAddress()
   for (const [e, p] of engine.getEntitiesWith(Plot)) {
     if (p.ownerId.toLowerCase() !== moi) continue
     const t = Transform.getOrNull(e)
-    if (t !== null) return Vector3.create(t.position.x, 0, t.position.z)
+    if (t !== null) return Vector3.create(t.position.x, SLAB_THICKNESS, t.position.z)
   }
   return null
 }
@@ -127,8 +127,8 @@ function cible(): Vector3 | null {
   if (step === 'collect') return null
   if (step === 'buy') return Vector3.create(CENTER.x, BELT_HEIGHT, CENTER.z)
   if (step === 'steal') {
-    // A base a first theft can succeed in (plots.ts, `easyRaidBase`). The step ends when the piece leaves the shelf.
-    return easyRaidBase()
+    // A storey a first theft can succeed on, or the ramp towards it (plots.ts, `raidTarget`). The step ends when the piece leaves the shelf.
+    return raidTarget()?.at ?? null
   }
   // The lock: its own post, and the middle of the base until the post is drawn.
   if (step === 'lock') return lockPostPoint() ?? maBase()
@@ -206,6 +206,11 @@ const BELT_NEAR_M = 10
 const LOCK_NEAR_M = 9
 /** The same for the base to rob: its gate and its beacon fill the view. */
 const RAID_NEAR_M = 14
+/**
+ * Not on the way to a storey up: the arrow stays on past the guarded shelves, to the ring at the
+ * ramp's foot. From the door the railing hides that ring, and two metres is past the railing's end.
+ */
+const CLIMB_NEAR_M = 2
 const PARKED = Vector3.create(0, -50, 0)
 /*
   The arrow TURNS towards its target, it does not jump to it (founder, 16 Dec 2026). The turn closes
@@ -253,8 +258,8 @@ function setupHeadArrow(): void {
     // Still looking for the first square, on a free one for an instant: the hold below decides.
     const passing = !placing && placingFirstBase() && slotView.active && slotView.auto && holdLeft > 0
     /*
-      The Steal step too (17 Dec 2026): its base is the nearest one that can be robbed, no longer the
-      nearest of all, so it may stand across the plaza. Only with empty hands: a piece of
+      The Steal step too (17 Dec 2026): it leads to what can be robbed, no longer to the nearest base
+      of all, so it may stand across the plaza. Only with empty hands: a piece of
       their own is on its way to a shelf.
     */
     const raiding = step === 'steal' && carryView.code < 0 && !placingFirstBase()
@@ -264,8 +269,9 @@ function setupHeadArrow(): void {
     if (me !== null && placing) { spot = guidedFreeSquare(); held = spot; holdLeft = HOLD_S }
     else if (me !== null && passing) { spot = held; holdLeft -= dt }
     else if (me !== null) {
-      const goal = calling ? fuserFront() : loot ? maBase() : raiding ? easyRaidBase() : step === 'lock' ? lockPostPoint() : CENTER
-      const near = calling ? FUSER_NEAR_M : raiding ? RAID_NEAR_M : loot || step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
+      const raid = raiding ? raidTarget() : null
+      const goal = calling ? fuserFront() : loot ? maBase() : raiding ? raid?.at ?? null : step === 'lock' ? lockPostPoint() : CENTER
+      const near = calling ? FUSER_NEAR_M : raiding ? (raid?.climb === true ? CLIMB_NEAR_M : RAID_NEAR_M) : loot || step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
       if (goal !== null && Math.hypot(goal.x - me.position.x, goal.z - me.position.z) > near) spot = goal
     }
     if (me === null || spot === null) {

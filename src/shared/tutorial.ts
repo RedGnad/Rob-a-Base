@@ -124,8 +124,8 @@ export const STEP_REWARDS: Readonly<Record<TutorialStep, number>> = {
 /*
   A newcomer's first theft, before its step comes up (founder, 29 Dec 2026: « je suis ta reco »).
 
-  The Steal step is the fifth of six, and its arrow leads to a base with no turret on the ground
-  floor. The server log of 17 to 29 Dec 2026 says what that arrow is worth. Of the newcomers whose
+  The Steal step is the fifth of six, and its arrow led to a base with no turret on the ground
+  floor. The server log of 17 to 29 Dec 2026 says what that arrow was worth. Of the newcomers whose
   first theft came at that step, ten took the piece and four met a turret; of those who tried
   earlier, with no arrow, one took a piece and eight met a turret. One of the twelve stopped by a
   turret came back another day, against five of the eleven who took something.
@@ -134,7 +134,7 @@ export const STEP_REWARDS: Readonly<Record<TutorialStep, number>> = {
   the same chip, the same arrow and the same beacon lead to an open base. And a theft or a gift
   counts as the step whenever it is made, paid once: until then one made early had to be made again.
   Nothing new on screen, and no sign on the guarded floor, turned down on 17 Dec 2026
-  (client/plots.ts, `easyRaidBase`).
+  (client/plots.ts, `raidTarget`).
 */
 
 /**
@@ -158,7 +158,7 @@ export function earlyTheftOver(early: EarlyTheft, now: number, index: number): b
 
 /**
  * The Steal step shows ahead of its turn. Only with a base to bring the piece to, with empty hands,
- * and while there is an open base to lead to: without one the arrow would point at another turret.
+ * and while a storey is open somewhere on the street: without one there is no arrow to show.
  */
 export function earlyTheftShown(early: EarlyTheft, now: number, index: number, hasBase: boolean, handsFull: boolean, openBase: boolean): boolean {
   return early.until > now && index === early.from && stealAhead(index) && hasBase && !handsFull && openBase

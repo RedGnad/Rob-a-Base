@@ -4,7 +4,7 @@ import { EARLY_THEFT_MS, EarlyTheft, earlyTheftOver, earlyTheftShown, stealAhead
 import { tutoView } from './tutorial'
 import { theftView } from './theft'
 import { carryView } from './carry'
-import { easyRaidIsOpen } from './plots'
+import { raidTarget } from './plots'
 
 /*
   The Steal step brought forward by a turret (founder, 29 Dec 2026; the rule and the figures behind
@@ -43,6 +43,6 @@ export function setupEarlyTheft(): void {
     acc = 0
     const now = Date.now()
     if (tutoView.stole || earlyTheftOver(early, now, tutoView.etape)) { letEarlyTheftGo(); return }
-    tutoView.early = earlyTheftShown(early, now, tutoView.etape, theftView.basePosee, carryView.code >= 0, easyRaidIsOpen())
+    tutoView.early = earlyTheftShown(early, now, tutoView.etape, theftView.basePosee, carryView.code >= 0, raidTarget() !== null)
   })
 }
