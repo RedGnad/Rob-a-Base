@@ -1,10 +1,10 @@
-import { engine, Transform, AudioSource, Entity, InputAction, inputSystem } from '@dcl/sdk/ecs'
-import { Vector3 } from '@dcl/sdk/math'
+import { InputAction, inputSystem } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import ReactEcs, { UiEntity, Label } from '@dcl/sdk/react-ecs'
 import { TYPE, C, TAP, SKIN, RAD, largeurTexte } from './theme'
 import { Glyphs, glyphWidth } from './glyphs'
-import { sfxView, setSfx, volumeInitial, replay } from './sfx'
+import { sfxView, setSfx, playOwn } from './sfx'
+import { OwnSound } from './takes'
 import { musicView, setMusic } from './music'
 import { noterServi } from './clics'
 import { clientBinds, raise } from './press'
@@ -56,20 +56,15 @@ function toucheEnfoncee(actions: InputAction[] | undefined): boolean {
   for (const a of actions) if (inputSystem.isPressed(a)) return true
   return false
 }
-let sonClic: Entity | null = null
 /*
-  One emitter per cue, made on first use and kept: an AudioSource needs an entity, and the
-  press of a contextual button must answer in the same frame it happens.
-
   Every verb the pad can offer now has its own sound, because a contextual button that always
   answers with the same click says only "registered", never "what" (owner, 5 Sep: "chaque
   element contextuel doit avoir son feedback sonore"). Cues that already existed are reused:
   the steal keeps its zap, the lock its seal, the collect its coin.
 */
-const cues = new Map<string, Entity>()
-const derniereCue = new Map<string, number>()
+const lastCueAt = new Map<OwnSound, number>()
 /**
- * The same clip cannot play twice inside this window.
+ * The same cue cannot play twice inside this window.
  *
  * A pick-up sounded twice in a row (owner, 5 Sep). On a desktop a shelf item can be taken two
  * ways, the contextual button and a click on the object itself, and any frame where both are
@@ -77,19 +72,11 @@ const derniereCue = new Map<string, number>()
  * repeat: 150 ms is longer than any double-fire and shorter than two deliberate presses.
  */
 const CUE_MIN_MS = 150
-export function cue(fichier: string, volume = 0.8): void {
-  const maintenant = Date.now()
-  if (maintenant - (derniereCue.get(fichier) ?? 0) < CUE_MIN_MS) return
-  derniereCue.set(fichier, maintenant)
-  let e = cues.get(fichier)
-  if (e === undefined) {
-    e = engine.addEntity()
-    Transform.create(e, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-    AudioSource.create(e, { audioClipUrl: `assets/sounds/${fichier}`, playing: false, loop: false, volume: volumeInitial(volume, e) })
-    cues.set(fichier, e)
-  }
-  if (!sfxView.on) return
-  replay(e)
+export function cue(name: OwnSound, volume = 0.8): void {
+  const now = Date.now()
+  if (now - (lastCueAt.get(name) ?? 0) < CUE_MIN_MS) return
+  lastCueAt.set(name, now)
+  playOwn(name, volume)
 }
 
 /** When one of our own controls was last pressed: the phone's tap-to-fire reads it (combat.ts). */
@@ -108,13 +95,7 @@ export function registerPress(): void { dernierTicA = Date.now() }
 
 export function tic(): void {
   registerPress()
-  if (sonClic === null) {
-    sonClic = engine.addEntity()
-    Transform.create(sonClic, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-    AudioSource.create(sonClic, { audioClipUrl: 'assets/sounds/tick.wav', playing: false, loop: false, volume: volumeInitial(0.45, sonClic) })
-  }
-  if (!sfxView.on) return
-  replay(sonClic)
+  playOwn('tick', 0.45)
 }
 
 /**

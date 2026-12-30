@@ -33,7 +33,7 @@ export function setupRescue(): void {
     const me = myClientAddress()
     if (d.by.toLowerCase() === me) {
       combatView.savedAt = Date.now()
-      cue('rescue.wav', 0.85)
+      cue('rescue', 0.85)
     } else {
       if (speaker === null) {
         speaker = engine.addEntity()

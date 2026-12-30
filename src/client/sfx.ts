@@ -1,4 +1,6 @@
-import { engine, AudioSource, Entity } from '@dcl/sdk/ecs'
+import { engine, AudioSource, Entity, Transform } from '@dcl/sdk/ecs'
+import { Vector3 } from '@dcl/sdk/math'
+import { OWN_SOUNDS, OwnSound, filesOf, nextTake, pitchOf } from './takes'
 
 /**
  * One switch for every sound effect the scene makes.
@@ -12,11 +14,11 @@ import { engine, AudioSource, Entity } from '@dcl/sdk/ecs'
  *
  * Two mechanisms, because emitters exist before and after the switch is thrown:
  *
- *   - `sfxView.on` is read by the helpers that play on demand (`cue`, `tic`), so a sound
- *     asked for while muted is simply not started;
+ *   - `sfxView.on` is read by `playOwn`, so a sound of the player's asked for while muted is
+ *     simply not started;
  *   - `setSfx` walks every AudioSource in the engine and writes its volume to zero, keeping
- *     the value it had, so the emitters created at setup, which set `playing` directly, go
- *     quiet without a change at each of their twelve call sites. Unmuting writes them back.
+ *     the value it had, so the sounds placed in the world, which are replayed directly, go
+ *     quiet without a change at each of their call sites. Unmuting writes them back.
  *
  * The choice is the player's, so it travels with the profile: the client sends `setPrefs`,
  * the server stores it, and the `index` message brings it back on every visit.
@@ -50,8 +52,56 @@ export function setSfx(on: boolean): void {
   if (on) volumes.clear()
 }
 
+/*
+  The player's own sounds are heard AT THE EAR, never from the player's body.
+
+  Both apps listen from the camera and let a placed sound fall as one over the distance, from one
+  metre on (unity-explorer: the AudioListener sits on the Main Camera and a pooled AudioSource keeps
+  Unity's own curve; godot-explorer, `dcl_audio_source`: "volume * min(1, unit_size / distance)", both
+  read 30 Dec 2026). These sounds hung on the body, about 4.8 m in front of the third person camera
+  (its orbit is 4.5 m wide), so they were heard 13 dB under the ledger, and the music, which does not
+  fall, covered them. In first person they were at the ledger. `global` takes the distance away, and
+  both views hear the same mix.
+
+  They still sit one metre in front of the camera and nowhere else: on the phone a global sound keeps
+  its direction (Godot pans by it even with the attenuation off), so one left at the corner of the map
+  slides from ear to ear as the player turns.
+*/
+export function putAtTheEar(e: Entity): void {
+  Transform.create(e, { parent: engine.CameraEntity, position: Vector3.create(0, 0, 1) })
+}
+
+const voices = new Map<OwnSound, { emitters: Entity[]; rested: number[] }>()
+
 /**
- * Replay an emitter, and be heard EVERY time.
+ * One emitter per take of every own sound, made once so that the first play is not late: a client
+ * fetches a clip when its source appears.
+ */
+export function setupOwnSounds(): void {
+  for (const name of OWN_SOUNDS) {
+    const emitters = filesOf(name).map((clip) => {
+      const e = engine.addEntity()
+      putAtTheEar(e)
+      AudioSource.create(e, { audioClipUrl: clip, playing: false, loop: false, global: true, volume: 0 })
+      return e
+    })
+    voices.set(name, { emitters, rested: emitters.map((_, i) => i) })
+  }
+}
+
+/** Something the player did, or that is told to them alone. The volumes are the ledger's (tools/sounds/README.md). */
+export function playOwn(name: OwnSound, volume: number, pitch = 1): void {
+  const voice = voices.get(name)
+  if (voice === undefined || !sfxView.on) return
+  const e = voice.emitters[nextTake(voice.rested, Math.random())]
+  const source = AudioSource.getMutable(e)
+  source.volume = volume
+  source.pitch = pitch * pitchOf(name, Math.random())
+  AudioSource.playSound(e, source.audioClipUrl)
+}
+
+/**
+ * Replay an emitter placed in the world, and be heard EVERY time.
  *
  * Writing `playing = false` then `playing = true` on a mutable does not retrigger. Both writes
  * land in the same frame, so only the final state is ever serialized, and the CRDT layer drops

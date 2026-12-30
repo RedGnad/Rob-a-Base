@@ -479,7 +479,7 @@ export function setupPrestige(): void {
       decision and the one permanent multiplier, and silence while the counter falls to zero reads
       as "nothing happened". It borrows no other cue, so it keeps meaning the biggest thing.
     */
-    cue('prestige.wav', 0.9)
+    cue('prestige', 0.9)
     prestigeDone.level = d.prestige
     prestigeDone.multiplier = d.multiplier
     prestigeDone.kept = [...d.kept]

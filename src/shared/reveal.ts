@@ -20,7 +20,7 @@ export function reelSeconds(rarity: number): number { return REEL_BASE_S + rarit
  * The interface, the 3D piece and the hand all key on this beat, and two copies of one number is
  * how a picture and an object end up arriving apart.
  */
-// The risers of `tools/sounds/build-reveal-tiers.py`: Epic 0.22 s, Legendary 0.28, Mythic 0.34, Secret 0.38.
+// The harp's run up in `tools/sounds/real/make.py`: Epic 0.22 s, Legendary 0.28, Mythic 0.34, Secret 0.38.
 const RISER_MS = [0, 0, 0, 220, 280, 340, 380]
 export function revealHold(rarity: number): number { return RISER_MS[Math.max(0, Math.min(RISER_MS.length - 1, rarity))] }
 

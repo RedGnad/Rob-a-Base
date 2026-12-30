@@ -56,7 +56,7 @@ export function tickResults(free: boolean): void {
   resultsView.data = waiting
   resultsView.open = true
   resultsView.until = now + RESULTS_MS
-  cue(waiting.mana > 0 ? 'reward.wav' : 'secured.wav', 0.8)
+  cue(waiting.mana > 0 ? 'reward' : 'secured', 0.8)
   waiting = null
 }
 

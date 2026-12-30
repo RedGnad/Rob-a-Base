@@ -4,7 +4,7 @@ import {
   PointerEvents, PointerEventType, InputAction, AudioSource, Entity, ColliderLayer, Animator, GltfContainer
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
-import { replay, volumeInitial } from './sfx'
+import { playOwn, replay, volumeInitial } from './sfx'
 import { puff } from './impact'
 import { Raid, RAID_RAGE_AT, RAID_SWIPE_RANGE } from '../shared/schemas'
 import { room } from '../shared/messages'
@@ -285,10 +285,6 @@ export function setupRaid(): void {
     puff(Vector3.create(drawn.x + dx * 1.4, HEIGHT + 0.5, drawn.z + dz * 1.4), '#ffffff', size)
   }
 
-  const bell = engine.addEntity()
-  Transform.create(bell, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  // The bell, shared with the rush: an event's voice, not the common crate's (ledger, 5 Sep).
-  AudioSource.create(bell, { audioClipUrl: 'assets/sounds/bell.wav', playing: false, loop: false, volume: 0.85 })
   // The slam is heard from the boss, so only the players near it hear it loud.
   const slamVoice = engine.addEntity()
   Transform.create(slamVoice, { parent: root })
@@ -375,7 +371,7 @@ export function setupRaid(): void {
     burst and a beat, the way the reward rain is meant to follow as a beat of its own.
   */
   room.onMessage('raidWon', (d) => {
-    crateArrives(d.crate, `BOSS DOWN  ·  YOU ${d.pct}%`, 'reward.wav', STOP_MS + DEATH_MODEL_MS + AFTER_BURST_MS)
+    crateArrives(d.crate, `BOSS DOWN  ·  YOU ${d.pct}%`, 'reward', STOP_MS + DEATH_MODEL_MS + AFTER_BURST_MS)
   })
   room.onMessage('raidOver', (d) => {
     pushToFeed(d.slain ? `${d.winner} slew the boss` : 'the boss left')
@@ -542,7 +538,8 @@ export function setupRaid(): void {
         share, in the words of the kill's own line ("BOSS DOWN  ·  YOU 14%").
       */
       alerter('BOSS UP  ·  deal 10%, take a crate', '#ff6b6b', TOAST.event, false)
-      replay(bell)
+      // The bell, shared with the rush: an event's voice, not the common crate's (ledger, 5 Sep).
+      playOwn('bell', 0.85)
     }
     /*
       A straight glide from where it stands to the last position the server wrote, over

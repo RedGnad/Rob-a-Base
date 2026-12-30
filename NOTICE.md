@@ -14,6 +14,15 @@ are evened out so the quiet passages are heard under the game, the silence at th
 the file is re-encoded (`tools/sounds/level-music.py`). The credit players see is the last line of
 the world's description (`scene.json`).
 
+## Effects made from recordings
+
+The numbered files of `assets/sounds/` (`hit-1.ogg`, `coin-2.ogg`, `reveal-huge-1.ogg` ...) are cut, retuned
+and mixed by `tools/sounds/real/make.py` from recordings released under Creative Commons Zero (CC0),
+downloaded on 30 December 2026: instruments of the Versilian Community Sample Library
+(https://github.com/sgossner/VCSL), a wooden crate broken open by kevinkace, coins by Rocotilos and by
+Flem0527 (https://freesound.org). Credit is not required; it is given here because the sounds are
+theirs. Every file is named in `tools/sounds/real/SOURCES.md`.
+
 ## Jump and glider glyphs
 
 `tools/ui/vendor/joypad/double-jump-normal.svg` and `glide-normal.svg` are copied verbatim

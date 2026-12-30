@@ -70,7 +70,7 @@ export function setupConvoy(): void {
     // (owner, 5 Sep: "il n'y a pas de feedback quand un crate est livre"). It now comes on
     // stage like every crate that arrives without a press (crate-arrival.ts), and the arrival
     // plays the delivery's own sound, the quiet one.
-    crateArrives(d.crateTier, 'CONVOY DELIVERED', 'deliver.wav')
+    crateArrives(d.crateTier, 'CONVOY DELIVERED', 'deliver')
   })
 
   engine.addSystem(() => {

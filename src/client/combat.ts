@@ -5,7 +5,7 @@ import { triggerSceneEmote, stopEmote } from '~system/RestrictedActions'
 import { getPlayer } from '@dcl/sdk/players'
 import { isMobile } from '@dcl/sdk/platform'
 import { Color4, Color3, Vector3, Quaternion } from '@dcl/sdk/math'
-import { replay } from './sfx'
+import { playOwn, replay } from './sfx'
 import { FESTIVE } from '../shared/festive'
 import { SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE, Carried, Prying } from '../shared/schemas'
 import { AutoFire, BOSS_TARGET, Reticle } from '../shared/auto-fire'
@@ -236,15 +236,14 @@ const BOSS_BODY_Y = 1.6
 /** The round bursts on the near face of the body, not at its centre. */
 const TARGET_FACE_M = 0.35
 let recul = 0
-let hitmark = 0 as unknown as Entity
-let emetteurDraw: Entity | null = null
-let emetteurRange: Entity | null = null
 
-/** The holster: the rub rising when the weapon comes out, falling when it goes back. */
-function jouerDraw(sortie: boolean): void {
-  const e = sortie ? emetteurDraw : emetteurRange
-  if (e === null) return
-  replay(e)
+/**
+ * The holster: the rub rising when the weapon comes out, falling when it goes back. Two files,
+ * because the two acts are told apart by ear (owner, 5 Sep: "ne fait pas penser a sortir / ranger").
+ */
+function playDraw(out: boolean): void {
+  if (out) playOwn('draw', 0.75)
+  else playOwn('holster', 0.7)
 }
 /** Addresses whose weapon is drawn right now, as relayed by the server. */
 const enJoue = new Set<string>()
@@ -468,19 +467,6 @@ export function setupCombat(): void {
   // Loud and a touch lower in pitch, still a toy's pop: raised to full volume for the phone ("un peu
   // faiblard", owner, 10 Sep), then back to 0.8 for the desktop ("un peu trop fort", 11 Sep).
   AudioSource.create(ancre, { audioClipUrl: 'assets/sounds/shot.wav', playing: false, loop: false, volume: 0.8, pitch: 0.9 })
-  hitmark = engine.addEntity()
-  Transform.create(hitmark, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  AudioSource.create(hitmark, { audioClipUrl: 'assets/sounds/hitmark.wav', playing: false, loop: false, volume: 0.7 })
-  // The holster. Its emitter was declared and never created, so `jouerDraw` returned on its
-  // first line and drawing stayed silent (owner, 5 Sep: "je n'entends aucun son quand je vise").
-  // Two files, because the two acts are told apart by ear: the rub rises as the thing comes
-  // out and falls as it goes back in (owner, 5 Sep: "ne fait pas penser a sortir / ranger").
-  emetteurDraw = engine.addEntity()
-  Transform.create(emetteurDraw, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  AudioSource.create(emetteurDraw, { audioClipUrl: 'assets/sounds/draw.wav', playing: false, loop: false, volume: 0.75 })
-  emetteurRange = engine.addEntity()
-  Transform.create(emetteurRange, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  AudioSource.create(emetteurRange, { audioClipUrl: 'assets/sounds/holster.wav', playing: false, loop: false, volume: 0.7 })
 
   /*
     Any move of the player puts the weapon away first.
@@ -517,7 +503,7 @@ export function setupCombat(): void {
     */
     if (d.reason !== 'missed') {
       combatView.lastHitAt = Date.now()
-      replay(hitmark)
+      playOwn('hitmark', 0.7)
     }
     /*
       A landed shot writes NOTHING on the interface. It never should have.
@@ -932,7 +918,7 @@ function placerZone(ou: Vector3): void {
 function degainer(on: boolean): void {
   if (combatView.aiming === on) return
   // Drawing and putting away were both silent: the emote played and nothing was heard.
-  jouerDraw(on)
+  playDraw(on)
   combatView.aiming = on
   setAiming(on)
   setArmeIcone(on, armeEnMain())

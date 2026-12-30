@@ -182,7 +182,7 @@ function easeOutBack(k: number): number {
 export function setupPotCoins(): void {
   tink = engine.addEntity()
   Transform.create(tink, { position: Vector3.create(0, -50, 0) })
-  AudioSource.create(tink, { audioClipUrl: 'assets/sounds/coin.wav', playing: false, loop: false, volume: volumeInitial(0.12, tink), pitch: 1.6 })
+  AudioSource.create(tink, { audioClipUrl: 'assets/sounds/tink.wav', playing: false, loop: false, volume: volumeInitial(0.12, tink), pitch: 1.6 })
 
   // The server banked the pot (button, touch, or a purchase that collected first): the coins go.
   room.onMessage('collected', () => {

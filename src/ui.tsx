@@ -15,6 +15,7 @@ import { intentEnAttente } from './client/intent'
 import { strip, row, topBand, noticeBand, active, BAND, THUMB, STACK_GAP, clientEdges, decalageCentre, setReference, zoneEcran, zoneRenderer, MENU_W, MENU_PAD } from './client/layout'
 import { forceDuTir, GEARS, CARRY_STOLEN_SHARE, PENDING_CAP_S } from './shared/schemas'
 import { Btn, CloseBtn, SoundBtn, MusicBtn, Pouce, Barre, SURF, pctAnime, cue, tic } from './client/ui-kit'
+import { OwnSound } from './client/takes'
 import { damageFlashAlpha, liveAmounts, liveCoins, heldBack, coinFlightSerial } from './client/juice'
 import { BUILD } from './client/build-stamp'
 import { view } from './client/setup'
@@ -144,7 +145,7 @@ export function setupUi() {
     if (!key && marker === null) return
     const a = nextAction()
     if (a === null || (!key && marker?.includes(a.id) !== true)) return
-    sonDuVerbe(a.icon); a.action()
+    playVerb(a.icon); a.action()
   })
 
   function choose(): void {
@@ -806,33 +807,33 @@ function poussee(): number { return Math.max(0, 1 - (Date.now() - gainA) / 260) 
 /*
   What each verb sounds like.
 
-  The pad clicks on every press, which says "registered"; this says WHAT. Six new cues from
-  `tools/sounds/build-verbs.py` and four the game already had, mapped by the verb the button
-  is carrying at that moment. A verb with no entry keeps the click alone, which is the honest
+  The pad clicks on every press, which says "registered"; this says WHAT, mapped by the verb the
+  button is carrying at that moment (tools/sounds/README.md has every file). A verb with no
+  entry keeps the click alone, which is the honest
   default rather than a wrong sound.
 */
-const SON_DU_VERBE: Record<string, [string, number]> = {
-  build: ['knock.wav', 0.85],
-  place: ['slot.wav', 0.8],
-  swap: ['slot.wav', 0.8],
-  give: ['put.wav', 0.8],
-  drop: ['put.wav', 0.7],
+const VERB_SOUND: Record<string, [OwnSound, number]> = {
+  build: ['knock', 0.85],
+  place: ['slot', 0.8],
+  swap: ['slot', 0.8],
+  give: ['put', 0.8],
+  drop: ['put', 0.7],
   // COLLECT and PICK UP are not here on purpose. Both are answered by the server with the
   // amount, and the amount's own sound (the coin for collecting, the soft take for a pile),
   // so a sound on the press was the same act heard twice a tenth of a second apart (owner,
   // 5 Sep, both verbs). The press keeps the click every button has.
-  steal: ['zap.wav', 0.8],
-  buy: ['till.wav', 0.7],
-  outbid: ['till.wav', 0.7],
-  fuse: ['hum.wav', 0.6],
-  recover: ['back.wav', 0.75],
-  lock: ['seal.wav', 0.7],
-  crate: ['hit.wav', 0.7]
+  steal: ['zap', 0.8],
+  buy: ['till', 0.7],
+  outbid: ['till', 0.7],
+  fuse: ['hum', 0.6],
+  recover: ['back', 0.75],
+  lock: ['seal', 0.7],
+  crate: ['hit', 0.7]
 }
-function sonDuVerbe(icone: string | undefined): void {
-  if (icone === undefined) return
-  for (const v of Object.keys(SON_DU_VERBE)) {
-    if (icone === ico(v as 'build')) { const [f, vol] = SON_DU_VERBE[v]; cue(f, vol); return }
+function playVerb(icon: string | undefined): void {
+  if (icon === undefined) return
+  for (const v of Object.keys(VERB_SOUND)) {
+    if (icon === ico(v as 'build')) { const [name, volume] = VERB_SOUND[v]; cue(name, volume); return }
   }
 }
 
@@ -1036,9 +1037,9 @@ const PadControls = () => {
         what the thumb will press once the beacon is reached.
 
         It carries no click of its own either. Every verb it can hold answers for itself:
-        eleven sound on the press through `SON_DU_VERBE`, collect and sell ring the coin with
-        the amount that floats up (`playCash`), a pile answers with take.wav, the lift with
-        lift.wav, and aiming with the shot. The click was the same act heard twice.
+        eleven sound on the press through `VERB_SOUND`, collect and sell ring the coin with
+        the amount that floats up (`playCash`), a pile answers with the soft take, the lift
+        with its own, and aiming with the shot. The click was the same act heard twice.
       */}
       {a !== null ? (
         <Pouce icone={combatView.aiming ? ico('fire') : (a.icon ?? ico('place'))} taille={pad.gros} silent

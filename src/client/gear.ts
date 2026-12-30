@@ -158,7 +158,7 @@ export function setupGear(): void {
     dit que l'argent est parti, la ligne dit ce qu'on a: il ne manque rien.
   */
   room.onMessage('gearBought', () => {
-    cue('till.wav', 0.7)
+    cue('till', 0.7)
   })
   room.onMessage('gearPlaced', (d) => {
     alerter(`${GEARS[d.gear].name} SET  ·  ${d.held} left`, '#4dd2ff', TOAST.result)
@@ -179,7 +179,7 @@ export function setupGear(): void {
     alerter(`TASED BY ${d.byName.toUpperCase()}  ·  ${Math.round(d.gelMs / 1000)}s`, '#ff6b6b', TOAST.warning)
   })
   room.onMessage('luckBought', (d) => {
-    cue('till.wav', 0.7)
+    cue('till', 0.7)
     alerter(`LUCKY CHARM  ·  x2 for ${Math.ceil(d.sec / 60)} min`, '#4dd2ff', TOAST.result)
   })
   room.onMessage('bombed', (d) => {

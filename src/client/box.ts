@@ -1,8 +1,9 @@
 import { plasticDe, caisse, FIT, TOY_DIR, spinLoop } from './toy'
 import { holster } from './combat'
-import { engine, Transform, MeshRenderer, MeshCollider, ColliderLayer, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, EasingFunction, Entity, AudioSource, timers, GltfContainer, TextShape, Billboard, BillboardMode } from '@dcl/sdk/ecs'
+import { engine, Transform, MeshRenderer, MeshCollider, ColliderLayer, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, EasingFunction, Entity, timers, GltfContainer, TextShape, Billboard, BillboardMode } from '@dcl/sdk/ecs'
 import { Color4, Vector3, Quaternion } from '@dcl/sdk/math'
-import { replay } from './sfx'
+import { playOwn } from './sfx'
+import { OwnSound } from './takes'
 import { crateBurst } from './vfx'
 import { getPlayer } from '@dcl/sdk/players'
 import { room } from '../shared/messages'
@@ -87,38 +88,23 @@ export const boxView = {
 }
 
 let crateMesh: Entity
-let hitSound: Entity
-let sonBurst: Entity
-let sonLand: Entity
-let sonMutation: Entity
-let sonReveal: Entity
-let sonRevealUncommon: Entity
-let sonRevealRare: Entity
-let sonRevealBig: Entity
-let sonRevealLegendary: Entity
-let sonRevealHuge: Entity
-let sonRevealSecret: Entity
 /** How many chips the opening throws. A single blow throws a handful, see `frapper`. */
 const ECLATS = 14
-let sonTic: Entity
-let sonTic2: Entity
-let dernierTic = 0
-let bascule = false
+let lastReelTick = 0
 
 /*
-  Two emitters, and a floor on the rate.
+  A floor on the rate.
 
-  One AudioSource restarted per card cannot be heard when the cards fly: each restart cuts the
-  one before it, so the start of a spin was silence and the end was a click (owner, 5 Sep).
-  Alternating two sources lets a blip finish while the next begins, and refusing to fire more
-  than once every 70 ms turns the opening rattle into a rhythm.
+  One source restarted per card cannot be heard when the cards fly: each restart cuts the one
+  before it, so the start of a spin was silence and the end was a click (owner, 5 Sep). Each take
+  has its own source, so a tick finishes while the next begins, and refusing to fire more than once
+  every 70 ms turns the opening rattle into a rhythm.
 */
-function ticRoulette(): void {
+function reelTick(): void {
   const t = Date.now()
-  if (t - dernierTic < 70) return
-  dernierTic = t
-  bascule = !bascule
-  jouer(bascule ? sonTic : sonTic2)
+  if (t - lastReelTick < 70) return
+  lastReelTick = t
+  playOwn('reel', 0.6)
 }
 let left = 0
 let reelS = 1
@@ -200,48 +186,6 @@ export function setupBox(): void {
     ]
   })
 
-  const emetteur = (clip: string, steal: number): Entity => {
-    const e = engine.addEntity()
-    Transform.create(e, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-    AudioSource.create(e, { audioClipUrl: clip, playing: false, loop: false, volume: steal })
-    return e
-  }
-  // Ledger volumes (tools/sounds/README.md): the smash is heard several times a reveal, and
-  // the burst's file peaks at full scale, so full volume on top of it is clipping.
-  hitSound = emetteur('assets/sounds/hit.wav', 0.75)
-  sonBurst = emetteur('assets/sounds/burst.wav', 0.9)
-  sonMutation = emetteur('assets/sounds/mutation.wav', 0.75)
-  sonLand = emetteur('assets/sounds/land.wav', 0.8)
-  /*
-    The reveal ladder, set from a measurement rather than by ear (owner, 11 Sep: "rare and
-    above is too loud"). Integrated loudness of each file to ITU-R BS.1770, times the volume
-    below, gave: common -19.6, rare -15.4, big -13.5, huge -15.0 LUFS. Two faults. The ladder
-    was INVERTED, big louder than the rarest tier, because the huge file is intrinsically
-    quieter and carried a higher multiplier. And the top of the family sat at the level of the
-    theft alarm (-13.2), so opening a good box was as loud as being robbed. The numbers below
-    give a monotonic climb of about 1.2 dB a tier, anchored on the common reveal, which nobody
-    has complained about: -19.6, -18.4, -17.3, -16.0, every one under the alarm. They also
-    bring each file's peak to -2.6 dBFS or lower, where they were reaching -1.6: the standard
-    (ASWG-R001, portable titles) caps true peak at -1 dBTP, and a phone speaker is exactly
-    where inter-sample peaks turn into harshness. To move the whole family, scale all four.
-
-    Three steps joined on 3 Nov, measured the same way and placed on the same climb: Uncommon
-    -19.0, Legendary -16.7, Secret -15.8 LUFS. Secret is held at 0.80, which keeps its peak at
-    -2.7 dBFS; it still sits above Mythic. Seven files now, scale all seven.
-  */
-  sonReveal = emetteur('assets/sounds/reveal.wav', 0.85)
-  sonRevealUncommon = emetteur('assets/sounds/reveal-uncommon.wav', 0.79)
-  sonRevealRare = emetteur('assets/sounds/reveal-rare.wav', 0.6)
-  sonRevealBig = emetteur('assets/sounds/reveal-big.wav', 0.55)
-  sonRevealLegendary = emetteur('assets/sounds/reveal-legendary.wav', 0.62)
-  sonRevealHuge = emetteur('assets/sounds/reveal-huge.wav', 0.8)
-  sonRevealSecret = emetteur('assets/sounds/reveal-secret.wav', 0.8)
-  sonTic = emetteur('assets/sounds/reel.wav', 0.6)
-  sonTic2 = emetteur('assets/sounds/reel.wav', 0.6)
-  // Le refus se dit au son, pas au texte: un etage plein est une chose qu'on entend une fois
-  // et qu'on comprend, la ou une plaque "FLOOR FULL" reste a lire a chaque tentative.
-  refuseSound = emetteur('assets/sounds/tick.wav', 0.35)
-
   /*
     Plus d'eclats en attente sous le sol.
 
@@ -319,7 +263,7 @@ export function setupBox(): void {
       boxView.progres = (1 - Math.pow(1 - t, 4)) * REEL_WIN
       // One tick per card crossing the line: the rhythm IS the deceleration.
       const pas = Math.floor(boxView.progres + 0.5)
-      if (pas !== boxView.dernierPas) { boxView.dernierPas = pas; ticRoulette() }
+      if (pas !== boxView.dernierPas) { boxView.dernierPas = pas; reelTick() }
       if (left <= 0) {
         boxView.roule = false
         boxView.phase = 'land'
@@ -328,8 +272,8 @@ export function setupBox(): void {
         boxView.sansRoulette = false
         boxView.gagneA = Date.now()
         // The stop has its own weight, under the sting that climbs out of it.
-        jouer(sonLand)
-        jouerReveal(boxView.resultat)
+        playOwn('land', 0.8)
+        playReveal(boxView.resultat)
         timers.setTimeout(ouvrirRevealToy, revealHold(boxView.resultat))
         // Long enough to read the name once, gone before it outstays the win: the
         // genre closes its reveals fast and lets the item in the hand carry the memory.
@@ -438,7 +382,7 @@ export function frapper(): void {
     projeter(Vector3.create(tk.position.x, tk.position.y + b.size * 0.2, tk.position.z),
       b.color, sol, 5, b.size * 0.75, b.size * 0.11, 620)
   }
-  jouer(hitSound)
+  playOwn('hit', 0.75)
   majCompteur()
 
   // The crate heats up as it is hit: the whole thing, lid, straps and body, glows harder.
@@ -463,7 +407,6 @@ export function frapper(): void {
 }
 
 let crateCount: Entity
-let refuseSound: Entity
 /**
  * Montre la revelation pour un code deja decide, sans tirage: la sortie du fuser.
  *
@@ -479,13 +422,14 @@ export function revealItem(code: number): void {
   boxView.resultatMutation = mutationDe(code)
   boxView.gagneA = Date.now()
   boxView.resultatJusqua = Date.now() + 2600
-  jouerReveal(boxView.resultat)
+  playReveal(boxView.resultat)
   // A fusion has no strip, so the piece has no spin to load in: it shows if it makes it.
   preparerRevealToy(code)
   timers.setTimeout(ouvrirRevealToy, revealHold(boxView.resultat))
 }
 
-export function refuseWithSound(): void { jouer(refuseSound) }
+/** A full floor is said by a sound and not by a plate, which would have to be read at every try. */
+export function refuseWithSound(): void { playOwn('tick', 0.35) }
 
 let lastPosition: Vector3 | null = null
 
@@ -493,22 +437,26 @@ let lastPosition: Vector3 | null = null
   The reveal is a LADDER, not one clip.
 
   Every rarity shared a single sting, which flattened the most emotional moment in the game:
-  a Secret sounded exactly like a Common. The genre's answer is that the higher the pull, the
-  the sound CHANGES with the step, not only its length: a wooden blip for the small pulls, a
-  bell for a Rare, a riser and a lasting ring for Epic and Legendary, and for the top a riser,
-  a low impact and a held chord (tools/sounds/build-reveal-tiers.py has the reasoning). One
-  clip per rarity since 3 Nov: four served seven, and three neighbouring pairs sounded alike.
+  a Secret sounded exactly like a Common. The sound CHANGES with the step, not only its length:
+  two marimba notes for a Common, a third for an Uncommon, a bell for a Rare, a harp run up to
+  bells and chimes for Epic and Legendary, and for the top the same over a low blow and a held
+  chord (tools/sounds/real/make.py). One per rarity since 3 Nov: four served seven, and three
+  neighbouring pairs sounded alike.
+
+  Each step is a little louder too: -22.0, -20.5, -18.5, -16.0, -14.6, -13.8 and -13.2 LUFS, the
+  loudest 400 ms at the volumes below. The founder found "rare and above too loud" on 11 Sep; the
+  steps have stayed within two decibels of what he kept that day. To move the family, scale all seven.
 */
-function jouerReveal(rarete: number): void {
-  const ladder = [sonReveal, sonRevealUncommon, sonRevealRare, sonRevealBig, sonRevealLegendary, sonRevealHuge, sonRevealSecret]
-  jouer(ladder[Math.max(0, Math.min(ladder.length - 1, rarete))])
+const REVEALS: [OwnSound, number][] = [
+  ['reveal', 0.85], ['reveal-uncommon', 0.79], ['reveal-rare', 0.6], ['reveal-big', 1],
+  ['reveal-legendary', 1], ['reveal-huge', 1], ['reveal-secret', 1]
+]
+function playReveal(rarity: number): void {
+  const [name, volume] = REVEALS[Math.max(0, Math.min(REVEALS.length - 1, rarity))]
+  playOwn(name, volume)
   // A mutated piece adds one layer over that sting, the same layer for all fourteen: the
   // ladder the ear reads stays the rarity's, and the shimmer says this one is not plain.
-  if (boxView.resultatMutation > 0) jouer(sonMutation)
-}
-
-function jouer(e: Entity): void {
-  replay(e)
+  if (boxView.resultatMutation > 0) playOwn('mutation', 0.75)
 }
 
 /**
@@ -571,7 +519,7 @@ function projeter(center: Vector3, color: string, sol: number, combien: number,
 
 function exploser(center: Vector3, crateId: number, color: string, sol: number): void {
   lastPosition = center
-  jouer(sonBurst)
+  playOwn('burst', 0.9)
   /*
     The release gets its peak (3 Nov). Each of the three blows had a flash and the burst that
     pays them off had none, so the gesture was louder than the result. Feedback belongs on the

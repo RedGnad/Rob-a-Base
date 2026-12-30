@@ -217,13 +217,13 @@ export function setupPiles(): void {
     word and not on the step, so it is heard once; everyone sees the coins fly to the taker. The
     pile is found by its place on the ground, which the server never moves sideways.
 
-    The soft `take.wav`, not the base's cash sound. The founder found the coin harsh on the most
+    The soft `take`, not the base's cash sound. The founder found the coin harsh on the most
     repeated pick of the game (5 Sep). The base's flight came to the piles on 10 Dec 2026 with its
     sound, and he chose the soft one again for the piles the same day ("oui son plus doux pour
     les tas").
   */
   room.onMessage('pickedUp', (d) => {
-    if (isMe(d.by)) { floatAmount(d.amount, false); cue('take.wav', 0.6) }
+    if (isMe(d.by)) { floatAmount(d.amount, false); cue('take', 0.6) }
     const now = Date.now()
     for (const [id, p] of piles) {
       if (p.flight !== null) continue

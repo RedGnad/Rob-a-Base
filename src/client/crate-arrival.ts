@@ -1,4 +1,5 @@
 import { cue } from './ui-kit'
+import { OwnSound } from './takes'
 import { prepareCrateReveal, ouvrirRevealToy, fermerRevealToy } from './reveal-toy'
 
 /*
@@ -40,7 +41,7 @@ const GAP_MS = 400
 /** More than this waiting is a burst nobody needs to watch one by one: the rest land silently. */
 const QUEUE_MAX = 4
 
-type Arrival = { crateId: number; reason: string; sound: string; notBefore: number }
+type Arrival = { crateId: number; reason: string; sound: OwnSound; notBefore: number }
 
 export const arrivalView = {
   current: null as (Arrival & { at: number; closed: boolean }) | null,
@@ -49,7 +50,7 @@ export const arrivalView = {
 const queue: Arrival[] = []
 
 /** A crate has come to the player: show it as soon as the screen is free. */
-export function crateArrives(crateId: number, reason: string, sound = 'reward.wav', delayMs = 0): void {
+export function crateArrives(crateId: number, reason: string, sound: OwnSound = 'reward', delayMs = 0): void {
   if (queue.length >= QUEUE_MAX) return
   queue.push({ crateId, reason, sound, notBefore: Date.now() + delayMs })
 }
@@ -69,7 +70,7 @@ export function tickArrival(free: boolean, rouletteRunning: boolean): void {
     if (t >= ARRIVAL_HOLD_MS + ARRIVAL_FLY_MS) {
       arrivalView.current = null
       arrivalView.landedAt = now
-      cue('land.wav', 0.5)
+      cue('land', 0.5)
     }
     return
   }

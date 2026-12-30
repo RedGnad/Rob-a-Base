@@ -228,7 +228,7 @@ function setupGardeFou(): void {
 export function rentrer(): void {
   const p = maBase()
   if (p === null) { alerter('YOU HAVE NO BASE YET', '#ffd166', TOAST.result); return }
-  cue('lift.wav', 0.55)
+  cue('lift', 0.55)
   moveTo('retour-base', p, Vector3.create(p.x, FLOOR_HEIGHT, p.z - 4))
 }
 
@@ -246,7 +246,7 @@ export function goToBaseOf(ownerId: string, name: string): void {
     const t = Transform.getOrNull(e)
     if (t === null) break
     const o = orientToBase(t.position.z, 0, BASE_SIDE / 2 + 1.5)
-    cue('lift.wav', 0.55)
+    cue('lift', 0.55)
     moveTo('revenge', Vector3.create(t.position.x + o.dx, 0, t.position.z + o.dz),
       Vector3.create(t.position.x, FLOOR_HEIGHT, t.position.z))
     return
@@ -256,6 +256,6 @@ export function goToBaseOf(ownerId: string, name: string): void {
 
 export function goToBelt(): void {
   const p = Vector3.create(CENTER.x, 0, CENTER.z - 4.5)
-  cue('lift.wav', 0.55)
+  cue('lift', 0.55)
   moveTo('tapis', p, Vector3.create(CENTER.x, 2.5, CENTER.z))
 }

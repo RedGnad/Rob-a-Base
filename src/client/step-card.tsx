@@ -309,7 +309,7 @@ function decide(loading: boolean): void {
   const next = pending.shift()
   if (next !== undefined) {
     party = { step: next.step, coins: next.coins, at: now, flown: false }
-    cue('reward.wav', 0.8)
+    cue('reward', 0.8)
     return
   }
   if (!tutoView.known) return

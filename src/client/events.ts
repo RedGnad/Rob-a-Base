@@ -1,6 +1,6 @@
-import { engine, Material, Entity, AudioSource, Transform, Tween, TextureWrapMode, TextureMovementType, PBMaterial_PbrMaterial, MeshRenderer } from '@dcl/sdk/ecs'
-import { Vector2, Vector3, Color3, Color4 } from '@dcl/sdk/math'
-import { replay } from './sfx'
+import { engine, Material, Entity, Tween, TextureWrapMode, TextureMovementType, PBMaterial_PbrMaterial, MeshRenderer } from '@dcl/sdk/ecs'
+import { Vector2, Color3, Color4 } from '@dcl/sdk/math'
+import { playOwn } from './sfx'
 import { Event, EVENT_THEMES, SCENE_SIDE, GrandRush, GRAND_RUSH_UTC_HOUR } from '../shared/schemas'
 import { mutation, CRATES, nomDuCode } from '../shared/loot-table'
 import { room } from '../shared/messages'
@@ -342,7 +342,6 @@ const LOOK: Record<number, { lueur: number; maille?: number; vitesse?: number }>
 let sol: Entity | null = null
 let solCouleur = ''
 let dernierTheme = -1
-let cloche: Entity | null = null
 
 export function setEventFloor(entity: Entity, base: string): void { sol = entity; solCouleur = base }
 
@@ -425,14 +424,6 @@ export function setupEvents(): void {
     if (d.code >= 0) alerterEnFile(`YOUR ${nomDuCode(d.code).toUpperCase()} GAINED A TRAIT`, '#ffd166', TOAST.result)
   })
 
-  // A sound with the announcement: the HUD guidelines want timers to have an audio cue, and a
-  // player looking at their base cannot see the belt line change colour.
-  cloche = engine.addEntity()
-  Transform.create(cloche, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  // A bell of its own: this played the common crate's two wooden notes, so a rush starting
-  // sounded like somebody opening a Basic Crate (ledger, 5 Sep).
-  AudioSource.create(cloche, { audioClipUrl: 'assets/sounds/bell.wav', playing: false, loop: false, volume: 0.8 })
-
   engine.addSystem(() => {
     const now = Date.now()
     let theme = -1, until = 0, grand = false, prochainGrand = 0
@@ -455,7 +446,11 @@ export function setupEvents(): void {
       // The first rush of the session explains itself once; the rest is the chip and the world.
       // And the Grand Rush with its prize says its rule every day.
       if (!rushCardSeen || prizeRushRunning()) { rushCardSeen = true; openRushCard(true) }
-      replay(cloche)
+      // A sound with the announcement: the HUD guidelines want timers to have an audio cue, and a
+      // player looking at their base cannot see the belt line change colour. A bell of its own: this
+      // played the common crate's two wooden notes, so a rush starting sounded like somebody opening
+      // a Basic Crate (ledger, 5 Sep).
+      playOwn('bell', 0.8)
       startRushAir(theme)
       const look = LOOK[theme] ?? LOOK[5]
       /*

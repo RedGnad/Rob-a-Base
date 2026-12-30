@@ -183,7 +183,7 @@ def knock():
 
 
 def put():
-    """PLACE and GIVE: a soft set-down, low and short, no click."""
+    """GIVE and DROP: a soft set-down, low and short, no click."""
     n = int(RATE * 0.16); out = [0.0] * n
     for i in range(n):
         t = i / RATE
@@ -231,63 +231,6 @@ def back():
     return out
 
 
-def take():
-    """PICKUP: lifting your OWN toy off its stand, which is a gentle act.
-
-    It was borrowing `zap`, the sentry's electric bolt, and stealing sounds like that on
-    purpose: taking your own piece back does not (owner, 5 Sep, "un peu aggressif, peu
-    agreable"). Two soft partials a fifth apart, quick in and quicker out, no noise burst at
-    all, at two thirds of the volume the other cues use.
-    """
-    n = int(RATE * 0.16)
-    out = [0.0] * n
-    for i in range(n):
-        t = i / RATE
-        e = math.exp(-t * 22) * min(1.0, t / 0.006)
-        out[i] = (0.6 * math.sin(2 * math.pi * 660 * t) + 0.3 * math.sin(2 * math.pi * 990 * t)) * e
-    return out
-
-
-def slot():
-    """PLACE: your toy going onto YOUR shelf, which is the reward the whole loop pays out.
-
-    It was borrowing `put`, a neutral set-down, and the moment a player earns everything for
-    is not neutral. But it is not the climax either: the reveal is, and a payoff louder than
-    the climax flattens both (owner, 5 Sep). So: the physical seat, low and short, and ONE
-    soft note over it rather than a two note fanfare. Satisfying, then out of the way.
-    """
-    n = int(RATE * 0.26)
-    out = [0.0] * n
-    for i in range(n):
-        t = i / RATE
-        s = 0.7 * math.sin(2 * math.pi * (140 - 30 * t / 0.26) * t) * math.exp(-t * 24)
-        if t >= 0.05:
-            u = t - 0.05
-            s += 0.32 * math.sin(2 * math.pi * 784.0 * u) * math.exp(-u * 14)
-            s += 0.10 * math.sin(2 * math.pi * 1568.0 * u) * math.exp(-u * 20)
-        out[i] = s
-    return out
-
-
-def reel():
-    """The strip passing a card: a wooden blip, softer and rounder than the interface click.
-
-    The reel borrowed `tick.wav`, the UI click, and at the start of a spin the cards fly past
-    faster than a sound can finish, so the ear got a rattle and then nothing (owner, 5 Sep:
-    "on n'a pas de sfx pendant que la roulette choisit"). This one is 60 ms, two soft partials,
-    no noise: it survives being played twenty times and it is pleasant when the strip slows to
-    one card a second, which is the part that matters.
-    """
-    n = int(RATE * 0.06)
-    out = [0.0] * n
-    for i in range(n):
-        t = i / RATE
-        e = math.exp(-t * 90) * min(1.0, t / 0.002)
-        out[i] = (0.7 * math.sin(2 * math.pi * 520 * t) + 0.3 * math.sin(2 * math.pi * 1040 * t)) * e
-    return out
-
-
-for _name, _fn, _v in (('knock.wav', knock, 0.85), ('put.wav', put, 0.8), ('take.wav', take, 0.55),
-                       ('slot.wav', slot, 0.85), ('reel.wav', reel, 0.6),
-                       ('till.wav', till, 0.8), ('hum.wav', hum, 0.75), ('back.wav', back, 0.8)):
+for _name, _fn, _v in (('knock.wav', knock, 0.85), ('put.wav', put, 0.8), ('till.wav', till, 0.8), ('hum.wav', hum, 0.75),
+                       ('back.wav', back, 0.8)):
     write(_name, _fn(), _v)

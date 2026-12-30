@@ -1,8 +1,8 @@
-import { engine, Entity, Transform, GltfContainer, AvatarAttach, AvatarAnchorPointType, AudioSource } from '@dcl/sdk/ecs'
+import { engine, Entity, Transform, GltfContainer, AvatarAttach, AvatarAnchorPointType } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { room } from '../shared/messages'
 import { myClientAddress } from './theft'
-import { replay, volumeInitial } from './sfx'
+import { playOwn } from './sfx'
 
 /*
   The immunity that follows a burst of hits, shown (founder, 20 Nov 2026).
@@ -38,7 +38,6 @@ const FLUTTER_MS = 1000
 
 type Bubble = { root: Entity; ball: Entity; id: string; from: number; until: number; kickAt: number }
 const bubbles: Bubble[] = []
-let ricochet: Entity | null = null
 
 function make(): Bubble {
   const root = engine.addEntity()
@@ -69,13 +68,9 @@ function start(id: string, ms: number): void {
 }
 
 /** A round was stopped: the sound of it, for whoever fired or was fired at. */
-export function playRicochet(): void { replay(ricochet) }
+export function playRicochet(): void { playOwn('knock', 0.55, 1.9) }
 
 export function setupImmunity(): void {
-  ricochet = engine.addEntity()
-  Transform.create(ricochet, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  AudioSource.create(ricochet, { audioClipUrl: 'assets/sounds/knock.wav', playing: false, loop: false, volume: volumeInitial(0.55, ricochet), pitch: 1.9 })
-
   room.onMessage('immune', (d) => { start(d.id.toLowerCase(), d.ms) })
   room.onMessage('shotBlocked', (d) => {
     const id = d.id.toLowerCase()

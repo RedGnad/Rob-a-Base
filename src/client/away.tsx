@@ -132,7 +132,7 @@ export function setupAway(): void {
     unqueue('SILO FULL')
     openAway()
     // The siren each replayed theft used to ring, rung once for the whole report.
-    if (awayView.lines.some((l) => l.kind === 0 || l.kind === 4)) { cue('alerte-vol.wav', 0.8); theftView.robbedAt = Date.now() }
+    if (awayView.lines.some((l) => l.kind === 0 || l.kind === 4)) { cue('alerte-vol', 0.8); theftView.robbedAt = Date.now() }
   })
 
   // Or it comes second, while this screen is up, or alone, after an absence long enough to open

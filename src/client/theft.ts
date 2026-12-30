@@ -1,5 +1,4 @@
-import { engine, AudioSource, Transform, timers } from '@dcl/sdk/ecs'
-import { Vector3 } from '@dcl/sdk/math'
+import { engine, timers } from '@dcl/sdk/ecs'
 import { room, SENTRY_STOP_REASON } from '../shared/messages'
 import { rarity, formatIncome, crate, MUTATIONS, skinDebloque, incomeAt } from '../shared/loot-table'
 import { skinsUnlockedBetween } from '../shared/skin-progress'
@@ -11,7 +10,7 @@ import { tutoView } from './tutorial'
 import { sendOrHold } from './intent'
 import { poseView } from './pose'
 import { TOAST } from './theme'
-import { setSfx, replay } from './sfx'
+import { setSfx, playOwn } from './sfx'
 import { setMusic } from './music'
 import { cue } from './ui-kit'
 import { PENDING_CAP_S, OFFLINE_RATE, baseIncomeMultiplier } from '../shared/schemas'
@@ -130,7 +129,6 @@ export function hiddenClock(): { dtMs: number; wallMs: number } {
   return { dtMs: Math.round(hiddenDtMs), wallMs: theftView.hudHiddenAt === 0 ? 0 : Date.now() - theftView.hudHiddenAt }
 }
 
-let sonneur = 0 as unknown as ReturnType<typeof engine.addEntity>
 
 const file: Array<{ t: string; c: string; ms: number }> = []
 let derniereAnnonceHL = 0
@@ -263,12 +261,6 @@ export function feedLine(): string | null {
 
 
 export function setupTheft(): void {
-  sonneur = engine.addEntity()
-  Transform.create(sonneur, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-  // The file is `alerte-vol.wav`; this pointed at a name that has never existed in the repo,
-  // so the one sound the genre insists on (a siren when you are robbed) never played.
-  AudioSource.create(sonneur, { audioClipUrl: 'assets/sounds/alerte-vol.wav', playing: false, loop: false, volume: 1 })
-
   room.onMessage('youWereRobbed', (d) => {
     const r = rarity(d.rarity)
     /*
@@ -290,7 +282,7 @@ export function setupTheft(): void {
     if (d.payback) alerterEnFile(`THAT WAS ${d.byName.toUpperCase()}'S REVENGE`, '#ffd166', TOAST.event)
     else alerterEnFile(`REVENGE OPEN ON ${d.byName.toUpperCase()}  ·  ${Math.round(REVENGE_MS / 3_600_000)}h`, '#ff6b6b', TOAST.event)
     theftView.robbedAt = Date.now()
-    replay(sonneur)
+    playOwn('alerte-vol', 1)
     console.log(`[CLIENT] VOL SUBI: ${d.byName} -> ${r.name}`)
   })
 
@@ -367,7 +359,7 @@ export function setupTheft(): void {
     if (d.taken > 0) alerter(`THEY DROPPED ${formatIncome(d.taken)}  ·  go get it`, '#4dd2ff', TOAST.warning, true)
   })
   room.onMessage('sentriesRepaired', (d) => {
-    cue('till.wav', 0.7)
+    cue('till', 0.7)
     // The quote is spent: the row shows MAX at once instead of waiting for the next wallet tick.
     theftView.repairCharges = 0
     theftView.repairFloors = 0
@@ -375,7 +367,7 @@ export function setupTheft(): void {
     alerter(`TURRETS REPAIRED  ·  +${d.charges} charge${d.charges === 1 ? '' : 's'}`, '#4dd2ff', TOAST.result)
   })
   room.onMessage('sentryBought', (d) => {
-    cue('till.wav', 0.7)
+    cue('till', 0.7)
     alerter(`FLOOR ${d.floor} DEFENDED  ·  ${d.charges} charges`, '#4dd2ff', TOAST.result)
   })
 
@@ -499,7 +491,7 @@ export function setupTheft(): void {
     indexView.vus = [...d.vus]
     // Un skin qui change s'entend comme un achat: c'est le meme acte, de la monnaie contre une
     // apparence. La toute premiere reception ne sonne pas, elle ne fait que decrire l'etat.
-    if (prefsAppliquees && d.skin !== indexView.skin) cue('till.wav', 0.7)
+    if (prefsAppliquees && d.skin !== indexView.skin) cue('till', 0.7)
     indexView.skin = d.skin
     if (!prefsAppliquees) {
       prefsAppliquees = true
@@ -550,16 +542,16 @@ export function setupTheft(): void {
     consultable, sans une phrase a lire (proprietaire, 7 Sep).
   */
   room.onMessage('dailyReward', (d) => {
-    cue('reward.wav', 0.85)
+    cue('reward', 0.85)
     console.log(`[CLIENT] recompense du log ${d.log}`)
   })
   room.onMessage('questReward', (d) => {
-    cue('reward.wav', 0.85)
+    cue('reward', 0.85)
     console.log(`[CLIENT] quete: caisse ${crate(d.crate).name}`)
   })
 
   room.onMessage('siloBought', (d) => {
-    cue('till.wav', 0.7)
+    cue('till', 0.7)
     alerter(`SILO ${d.silos}  ·  earns ${spokenDuration(d.capS / OFFLINE_RATE)} while away`, '#4dd2ff', TOAST.result)
     console.log(`[CLIENT] silo ${d.silos} achete pour ${d.cost}, plafond ${d.capS}s`)
   })
@@ -571,7 +563,7 @@ export function setupTheft(): void {
     l'absence, et une phrase est le seul endroit ou ce chiffre existe.
   */
   room.onMessage('floorBought', (d) => {
-    cue('till.wav', 0.7)
+    cue('till', 0.7)
     console.log(`[CLIENT] floor ${d.floors} achete pour ${d.cost}`)
   })
 

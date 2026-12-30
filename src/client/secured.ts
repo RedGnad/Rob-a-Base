@@ -36,7 +36,7 @@ export function setupSecured(): void {
     const code = Number(d.code)
     const r = rarity(rarityOf(code))
     alerter(`${d.payback ? 'REVENGE DONE' : 'GOT IT HOME'}  ·  ${r.name.toUpperCase()} IS YOURS`, r.color, TOAST.event)
-    cue('secured.wav', 0.85)
+    cue('secured', 0.85)
     pending = { code, until: Date.now() + WAIT_MS }
   })
 

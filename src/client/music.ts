@@ -1,6 +1,6 @@
-import { engine, AudioSource, Entity, Transform } from '@dcl/sdk/ecs'
+import { engine, AudioSource, Entity } from '@dcl/sdk/ecs'
 import { loadingView } from './loading'
-import { keepApart } from './sfx'
+import { keepApart, putAtTheEar } from './sfx'
 
 /*
   The music of the world (founder, 29 Dec 2026: « Oui il nous faut une musique ! », « Et une option
@@ -54,7 +54,7 @@ function start(now: number): void {
   if (emitter === null) {
     emitter = engine.addEntity()
     // A sound with no Transform never plays, a global one included (docs, AudioSource).
-    Transform.create(emitter)
+    putAtTheEar(emitter)
     keepApart(emitter)
   }
   AudioSource.createOrReplace(emitter, { audioClipUrl: TRACK, playing: true, loop: false, global: true, volume: 0 })

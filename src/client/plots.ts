@@ -3,7 +3,7 @@ import { buildSuperFx, foldTower } from './super-base'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
 import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
-import { replay } from './sfx'
+import { playOwn, replay } from './sfx'
 import {
   Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, rampFoot, rampTop, amongShelves, RAMP_RUN, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
@@ -38,8 +38,7 @@ function goUpOneFloor(v: View): void {
     RESTARTS on every call rather than being refused as a repeat: spamming the lift is a
     legitimate way to climb, and every press has to answer.
   */
-  const ici = Transform.getOrNull(engine.PlayerEntity)
-  if (ici !== null) jouerA(liftEmitter, ici.position)
+  playOwn('lift', 0.7)
   // The base's WORLD position is the racine's; the plinth is its child at local (0,0,0), so
   // reading the plinth teleported the player to the scene origin, the far corner of the map
   // (tester, 28 Aug: "go home sends me to a corner").
@@ -1851,7 +1850,6 @@ const SIGN_OFFSET_STACKED = 0.385 + SIGN_PLATE_BEHIND
   hears a base seal or a sentry fire without a line of text.
 */
 let zapEmitter: Entity | null = null
-let liftEmitter: Entity | null = null
 let sealEmitter: Entity | null = null
 function emitter(clip: string, volume: number): Entity {
   const e = engine.addEntity()
@@ -2051,9 +2049,8 @@ export function setupPlots(): void {
   setupPrixSocles()
   setupSentries()
   // Volumes from the ledger in tools/sounds/README.md: the seal measured among the three
-  // loudest files at full volume, the lift is pressed three times to climb a base.
+  // loudest files at full volume.
   zapEmitter = emitter('assets/sounds/zap.wav', 0.8)
-  liftEmitter = emitter('assets/sounds/lift.wav', 0.7)
   sealEmitter = emitter('assets/sounds/seal.wav', 0.7)
   room.onMessage('sentryShot', (d) => tirDeSentinelle(d.ownerId, d.floor, Vector3.create(d.x, d.y, d.z)))
   room.onMessage('sentryForced', (d) => forcedTurret(d.ownerId, d.floor))

@@ -34,7 +34,7 @@ import { setupDecor } from './decor'
 import { setupTravel } from './travel'
 import { noteServerClock, serverClockOffset } from './clock'
 import { setupVenue } from './venue'
-import { setupJuiceSound } from './juice'
+import { setupOwnSounds } from './sfx'
 import { setupVfx } from './vfx'
 import { setupLights } from './lights'
 import { setupConvoy } from './convoy'
@@ -156,7 +156,7 @@ export function startClient(): void {
 
   SkyboxTime.createOrReplace(engine.RootEntity, { fixedTime: 43200 })
 
-  setupJuiceSound()
+  setupOwnSounds()
   setupMusic()
   setupVfx()
   setupSuperMoment()

@@ -1,6 +1,4 @@
-import { engine, Transform, AudioSource, Entity } from '@dcl/sdk/ecs'
-import { Vector3 } from '@dcl/sdk/math'
-import { replay } from './sfx'
+import { playOwn } from './sfx'
 
 /*
   Damage flash: a brief red pulse over the world when the player is hit.
@@ -202,33 +200,11 @@ export function liveCoins(): Array<{ key: string; x: number; y: number; size: nu
 
   Juice is a stack, and the references list sound alongside flash and floating text rather
   than after them. Taking a hit and cashing in were both silent: the only impact sound in the
-  game plays when YOU fire, never when you are hit. These reuse the clips already shipped, so
-  nothing is added to the download.
-
-  Emitters hang off the player, created once at setup: an AudioSource needs an entity, and one
-  per cue is cheaper than one per event. The cash cue is a purpose-built coin arpeggio rather
-  than the crate-smash clip it first borrowed: a payout and a burst are different events, and
-  reusing one for the other is heard immediately (owner, 3 Sep).
+  game plays when YOU fire, never when you are hit. The hit borrows the crate's blow; the cash
+  has the coins of its own, because a payout and a burst are different events and reusing one
+  for the other is heard immediately (owner, 3 Sep).
 */
-let hurtCue: Entity | null = null
-let cashCue: Entity | null = null
-
-export function setupJuiceSound(): void {
-  const emitter = (clip: string, volume: number): Entity => {
-    const e = engine.addEntity()
-    Transform.create(e, { parent: engine.PlayerEntity, position: Vector3.create(0, 1, 0) })
-    AudioSource.create(e, { audioClipUrl: clip, playing: false, loop: false, volume })
-    return e
-  }
-  hurtCue = emitter('assets/sounds/hit.wav', 0.9)
-  cashCue = emitter('assets/sounds/coin.wav', 0.6)
-}
-
-function play(e: Entity | null): void {
-  replay(e)
-}
-
 /** Something took money or goods off you. */
-export function playHurt(): void { play(hurtCue) }
+export function playHurt(): void { playOwn('hit', 0.9) }
 /** Money landed in your pocket. */
-export function playCash(): void { play(cashCue) }
+export function playCash(): void { playOwn('coin', 0.6) }
