@@ -15,6 +15,7 @@ import { room } from '../shared/messages'
 import { PRESTIGE_CASH_SHARE, SUPER_BASE_PRESTIGE, superStoreys, addCoins } from '../shared/economy'
 import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, repairNeed, wearDue, wearFloors } from '../shared/absence'
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES, SUPER_FAR_TRIANGLES } from '../shared/far-blocks'
+import { NEWCOMER_MS } from '../shared/newcomer'
 import { banFromBase, bannedUntil, liftBansOf } from './bans'
 import { isArriving } from './arrivals'
 import { musicOffFor } from '../shared/sound-prefs'
@@ -62,8 +63,8 @@ type Base = {
   awayLedger?: AwayLedger
   /** Who this base is closed to, and until when: the bans of server/bans.ts, kept through a restart. */
   keptOut?: KeptOut[]
-  /** Its owner is still new (under 20 minutes of play, has robbed nobody): see `newcomerSafe`. Copied from the profile. */
-  newcomer: boolean
+  /** Until when it is closed to everybody else because its owner has just arrived, 0 for never: shared/newcomer.ts. Copied from the profile. */
+  newcomerUntil: number
   /** The tower has folded into a super base (prestige 11 and up, shared/economy.ts). Copied from the profile. */
   superBase: boolean
 }
@@ -130,8 +131,8 @@ type Profil = {
   firstBoxCheap?: boolean
   /** A theft or a gift made before the Steal step, which counts as that step (shared/tutorial.ts, `stealAhead`). */
   stoleEarly?: boolean
-  /** Set on a brand-new account only, until 20 minutes of play or its first theft: see `newcomerSafe`. */
-  newcomer?: boolean
+  /** Set on a brand-new account only: until when its base is closed to everybody else. Gone with its first theft (shared/newcomer.ts). */
+  newcomerUntil?: number
   questDay?: number
   /*
     Les trois quetes tirees pour la journee, ECRITES au moment du tirage.
@@ -300,15 +301,15 @@ function publish(b: Base, ici?: Set<string>): void {
       sentry and crossing a prestige did not, so those two would have shown correctly until
       the owner logged off and then quietly reverted.
     */
-    const avant = `${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}|${b.superBase}`
+    const avant = `${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomerUntil}|${b.superBase}`
     b.floorsBought = pr.floorsBought ?? 0
     b.rebirths = pr.rebirths ?? 0
     b.given = pr.given ?? 0
     b.received = pr.received ?? 0
     b.skin = pr.skin ?? 0
-    b.newcomer = pr.newcomer === true
+    b.newcomerUntil = pr.newcomerUntil ?? 0
     b.superBase = pr.superBase === true
-    if (`${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomer}|${b.superBase}` !== avant) {
+    if (`${b.floorsBought}|${b.sentryFloors.join(',')}|${b.rebirths}|${b.given}|${b.received}|${b.skin}|${b.newcomerUntil}|${b.superBase}` !== avant) {
       dirtyBases.add(b.address)
     }
   }
@@ -337,63 +338,42 @@ function publish(b: Base, ici?: Set<string>): void {
   const off = abandoned(b.address)
   c.sentries = off ? 0 : totalCharges(b.sentryFloors)
   c.sentryFloors = off ? [] : [...b.sentryFloors]
-  c.newcomer = newcomerSafe(b.address)
+  c.newcomerUntil = b.newcomerUntil
   c.superBase = b.superBase === true
 }
 
 /*
-  A new player cannot be robbed (founder, 1 Dec 2026).
-
-  Nothing protected them: a newcomer's one piece could be taken off its stand in the middle of the
-  tutorial, with its income and the price of their first box. So a brand-new account's shelves are
-  out of reach, a shot takes neither their own piece nor their coins, and the sign says so.
-
-  It ends on play time, on the newcomer's own first theft, or after a day away, the way the games
-  of the genre end theirs (read 21 Dec 2026 on their official help pages):
-  - Time. Travian: Legends protects a new village for days set by the world's speed (5 on x1, 2 on
-    x5) and cannot be ended early; Travian Kingdoms for 7, 4 or 3 days. Neither gives a figure for
-    a game of short visits, so ours is the first visit: twenty minutes of play. The first visits
-    of the newcomers of 16 to 20 Dec 2026 lasted 10, 11, 12, 16, 30 and 64 minutes; twenty covers
-    four of six, fifteen would have cut the fourth short (founder, 21 Dec 2026: « 15 ou 20 »).
-    It was the beginner's forty-five minutes (`DEBUTANT_S`) until then, which still sets the
-    beginner's quests.
-  - Their own attack. Grepolis: a protected player may attack, and attacking another player ends
-    the protection. Here a theft does, so nobody robs from behind a shield the victim cannot answer.
-  - Inactivity. Travian Kingdoms removes it from a player inactive for 3 days. Here a day of
-    absence, after which an abandoned base is a target like another.
-  A first purchase used to end it too (1 Dec 2026). No reference does, and the tutorial's Buy step
-  comes around the third minute: on 20 Dec 2026 a phone newcomer bought their first box, was robbed
-  of its Diamond Epic 38 seconds later during the prize hour, and left seven minutes after. The
-  founder, 21 Dec 2026: protection should follow play time, not the first purchase.
+  A new player's base is closed to everybody else for its first half hour (shared/newcomer.ts, the
+  rule, its reasons and the founder's words). Here a date on the profile, copied on the base so it
+  holds while its owner is away and through a restart; the clients read the date themselves, so the
+  field falls on time with nobody sending anything. A shot takes neither a newcomer's own piece nor
+  their coins during that time, wherever they stand.
 */
-const NEWCOMER_AWAY_MS = DAY_MS
-/** The play time a newcomer's shelves stay out of reach, unless they rob first. */
-export const NEWCOMER_PLAY_S = 20 * 60
-export function newcomerSafe(address: string): boolean {
+/** How long this player's base stays closed to everybody else because they have just arrived, 0 once it is open. */
+export function newcomerLeftMs(address: string): number {
   const p = profiles.get(address)
-  const flag = p !== undefined ? p.newcomer === true : bases.get(address)?.newcomer === true
-  return flag && absenceDe(address) < NEWCOMER_AWAY_MS
+  const until = p !== undefined ? p.newcomerUntil ?? 0 : bases.get(address)?.newcomerUntil ?? 0
+  return Math.max(0, until - Date.now())
 }
+export function newcomerSafe(address: string): boolean { return newcomerLeftMs(address) > 0 }
 export function endNewcomer(address: string, why: string): void {
   const p = profiles.get(address)
-  if (p === undefined || p.newcomer !== true) return
-  p.newcomer = undefined
+  if (p?.newcomerUntil === undefined) return
+  p.newcomerUntil = undefined
   dirtyProfiles.add(address)
   const b = bases.get(address)
   if (b !== undefined) publish(b)
   void room.send('newcomerOver', {}, { to: [address] })
   log(`${nameOf(address)} can be robbed from now on (${why})`)
 }
-/** A day of absence passes with nobody acting on it: the sign follows. Called once a minute. */
-function refreshNewcomers(): void {
-  for (const b of bases.values()) {
-    const c = Plot.getOrNull(b.entity)
-    if (c !== null && c.newcomer !== newcomerSafe(b.address)) publish(b)
-  }
+/** Tells a newcomer who is here that their half hour has just run out. Called once a second for each player present. */
+export function expireNewcomer(address: string): void {
+  const until = profiles.get(address)?.newcomerUntil
+  if (until !== undefined && until <= Date.now()) endNewcomer(address, 'half an hour after they arrived')
 }
 
-type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; wornAt: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomer: boolean; superBase: boolean }
-const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, wornAt: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomer: false, superBase: false }
+type Vitrine = { floorsBought: number; sentries: number; sentryFloors: number[]; sentryTier: number; wornAt: number; rebirths: number; given: number; received: number; vols: number; skin: number; mines: PlacedGear[]; newcomerUntil: number; superBase: boolean }
+const VITRINE_VIDE: Vitrine = { floorsBought: 0, sentries: 0, sentryFloors: [], sentryTier: 0, wornAt: 0, rebirths: 0, given: 0, received: 0, vols: 0, skin: 0, mines: [], newcomerUntil: 0, superBase: false }
 /** The shopfront of a base its owner carries in hand (folded while empty): put back by `placeBase`. */
 const vitrineEnMain = new Map<string, Vitrine>()
 /**
@@ -444,7 +424,7 @@ function createBase(
   try {
   const e = engine.addEntity()
   Transform.create(e, { position: Vector3.create(x, 0, z) })
-  Plot.create(e, { floors: 1, rebirths: 0, index: 0, ownerId: address, ownerName: name, items: arrange(items), ownerPresent: false, lockedUntil: 0, fieldUntil: 0, newcomer: false })
+  Plot.create(e, { floors: 1, rebirths: 0, index: 0, ownerId: address, ownerName: name, items: arrange(items), ownerPresent: false, lockedUntil: 0, fieldUntil: 0, newcomerUntil: 0 })
   syncEntity(e, [Plot.componentId, Transform.componentId])
   const b: Base = { address, name, items: [...items], x, z, entity: e, lastSeen, ...vitrine }
   bases.set(address, b)
@@ -1019,7 +999,7 @@ function baseDepuisBlob(key: string, value: unknown): BaseBlob | null {
         // A record from before the wear (23 Dec 2026) starts its clock at the first count after it is read.
         sentryFloors: defensesDe(v), sentryTier: v.sentryTier ?? 0, wornAt: typeof v.wornAt === 'number' ? v.wornAt : 0, vols: v.vols ?? 0,
         rebirths: v.rebirths ?? 0, given: v.given ?? 0, received: v.received ?? 0, skin: v.skin ?? 0, mines: Array.isArray(v.mines) ? v.mines : [],
-        newcomer: v.newcomer === true, superBase: v.superBase === true
+        newcomerUntil: typeof v.newcomerUntil === 'number' ? v.newcomerUntil : 0, superBase: v.superBase === true
       }
     }
   } catch (e) {
@@ -1037,7 +1017,7 @@ function vitrineDe(b: Base): Vitrine {
   return {
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, wornAt: b.wornAt,
     rebirths: b.rebirths, given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines,
-    newcomer: b.newcomer, superBase: b.superBase === true
+    newcomerUntil: b.newcomerUntil, superBase: b.superBase === true
   }
 }
 
@@ -1045,7 +1025,7 @@ function blobDeBase(b: Base): string {
   return JSON.stringify({
     name: b.name, items: b.items, lastSeen: b.lastSeen, x: b.x, z: b.z,
     floorsBought: b.floorsBought, sentries: b.sentries, sentryFloors: b.sentryFloors, sentryTier: b.sentryTier, wornAt: b.wornAt, rebirths: b.rebirths,
-    given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomer: b.newcomer, superBase: b.superBase === true,
+    given: b.given, received: b.received, vols: b.vols, skin: b.skin ?? 0, mines: b.mines, newcomerUntil: b.newcomerUntil, superBase: b.superBase === true,
     lockedUntil: Plot.getOrNull(b.entity)?.lockedUntil ?? 0,
     awayLedger: b.awayLedger, keptOut: b.keptOut ?? []
   })
@@ -1101,7 +1081,12 @@ export async function welcome(address: string): Promise<void> {
   if (stocke === null) profile.firstCrateFloor = true
   // One Basic Box at 800: a new account has it, and keeps it across visits until it is used.
   if (stocke === null || stocke.firstBoxCheap === true) profile.firstBoxCheap = true
-  if (stocke === null) profile.newcomer = true
+  // Nobody else enters its base for its first half hour (shared/newcomer.ts).
+  if (stocke === null) profile.newcomerUntil = Date.now() + NEWCOMER_MS
+  // Run out while they were away: nothing to announce on the way back in.
+  else if ((profile.newcomerUntil ?? 0) <= Date.now()) delete profile.newcomerUntil
+  // Accounts from before 30 Dec 2026 hold a flag and no date: theirs is long over.
+  delete (profile as { newcomer?: boolean }).newcomer
   // Arriver, c'est agir: la production part tout de suite, la regle anti-AFK compte depuis ici.
   profile.agiA = Date.now()
   profiles.set(address, profile)
@@ -2886,14 +2871,11 @@ export function startPlots(): void {
   void (async () => { try { await loadBases() } finally { pret = true } })()
 
   let acc = 0
-  let sinceNewcomers = 0
   engine.addSystem((dt: number) => {
     acc += dt
     if (acc < 1) return
     const seconds = acc
     acc = 0
-    sinceNewcomers += seconds
-    if (sinceNewcomers >= 60) { sinceNewcomers = 0; refreshNewcomers() }
     const ici = presents()
     // Une seule passe sur les avatars, partagee par tous les profils: la chercher par joueur
     // rendait la boucle quadratique pour une donnee que le moteur donne d'un coup.

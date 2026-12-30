@@ -98,7 +98,7 @@ import { pressed } from './client/press'
 import { pressedMarker } from './client/monde'
 import { ico, ICONES_VERBES } from './client/icones'
 import { carryView, placeDown, swapDown, dropCarried, vendre } from './client/carry'
-import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, protectedOwner, shelfSale } from './client/plots'
+import { baseIci, padEnFace, agirSurPad, elevatorInReach, monterIci, lockPostInReach, swapTarget, shelfSale } from './client/plots'
 import { hudGoal, goalText, goalPct } from './client/goal'
 import { combatView, holster } from './client/combat'
 import { TurretHero, turretHeroLive } from './client/turret-hero'
@@ -1564,8 +1564,6 @@ function hint(): string {
   if (verb.id === 'swap-item' && !carryView.vole) {
     return swapTarget()?.elsewhere === true ? 'floor full: go up, sell it or swap it' : 'base full: sell it or swap it'
   }
-  const safe = carryView.code < 0 ? protectedOwner() : ''
-  if (safe !== '') return `${safe} is new here: not robbable yet`
   // Une production arretee est la chose la plus actionnable qui soit, et l'ancienne version
   // ne la disait nulle part: c'est ce silence qui l'a fait retirer, pas la borne elle-meme.
   // Not "pot": testers read it as the fuser (17 Nov 2026). The lexicon page will set the words.

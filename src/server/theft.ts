@@ -13,7 +13,7 @@ const BUILD_RANGE = 7
 import { room, SENTRY_STOP_REASON } from '../shared/messages'
 import { noter } from './records'
 import {
-advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, repairSentriesFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSoundPrefs, setWelcomed, setSuperWelcomed, reclamerQuotidienne, declareName, newcomerSafe, endNewcomer
+advanceQuest, claimQuestReward, cratesOf, pushQuests, baseDe, useSentryCharge, sentriesOf, buySentryFor, repairSentriesFor, presents, positionObjet, inReach, etatPrevisible, incomePerSecond, spend, incomePerItem, absenceDe, sentriesOnFloor, compterVol, choisirSkin, setSoundPrefs, setWelcomed, setSuperWelcomed, reclamerQuotidienne, declareName, newcomerSafe, newcomerLeftMs, endNewcomer
 } from './plots'
 import { dropAt } from './coins'
 import { stepDone, pushTutorial } from './onboarding'
@@ -636,7 +636,7 @@ export function startTheft(): void {
         refus(thief, 'steal', `${c.name} is closed to you for ${shortDuration(ferme - maintenant)}`)
         continue
       }
-      if (newcomerSafe(c.address)) { refus(thief, 'steal', `${c.name} is new here, not robbable yet`); continue }
+      if (newcomerSafe(c.address)) { refus(thief, 'steal', `${c.name} is new here, safe for ${shortDuration(newcomerLeftMs(c.address))}`); continue }
       if (occupe(c.items) === 0) { refus(thief, 'steal', `${c.name} has nothing to take`); continue }
 
 

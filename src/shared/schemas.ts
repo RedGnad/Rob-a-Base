@@ -47,8 +47,8 @@ export const Plot = engine.defineComponent('basetycoon::plot', {
   lockedUntil: Schemas.Int64,
   /** Until when the force field stands because this base is closed to one player at least (server/bans.ts): seen by all, solid only for them. */
   fieldUntil: Schemas.Int64,
-  /** The owner is new here and cannot be robbed yet (server/plots.ts, `newcomerSafe`). */
-  newcomer: Schemas.Boolean
+  /** Until when the base is closed to everybody but its owner, who has just arrived (shared/newcomer.ts). In the past or 0: open. */
+  newcomerUntil: Schemas.Int64
 })
 
 export const Loot = engine.defineComponent('basetycoon::loot', {

@@ -136,7 +136,7 @@ When nobody else is online, a solo player can still do everything, stealing and 
 
 **Drop-in / drop-out**
 
-A newcomer is playing in five seconds: build on the free square in front of them, and if the square was just taken the server puts the base on the nearest free one and says so, never a refusal. A brand-new account cannot be robbed for its first 20 minutes of play, until it robs someone, or after a day of absence, and its sign says so. When a player leaves, their tower stays up, keeps earning and stays robbable. Nothing breaks if anyone leaves mid-theft: the item is either carried home or dropped and recoverable.
+A newcomer is playing in five seconds: build on the free square in front of them, and if the square was just taken the server puts the base on the nearest free one and says so, never a refusal. A brand-new account's base is closed to everybody else for thirty minutes from the arrival, whether its owner is here or not, or until they rob someone: it stands inside the blue force field, and touching it says whose base it is and how long is left. A gift can still be handed over from the edge. When a player leaves, their tower stays up, keeps earning and stays robbable. Nothing breaks if anyone leaves mid-theft: the item is either carried home or dropped and recoverable.
 
 **Visible play (the bystander test)**
 
@@ -333,7 +333,7 @@ Build: live on basewar.dcl.eth since 13 December 2026 (build `398d`). Everything
 | Make the first action obvious within five seconds | The player arrives facing the belt and the plaza, beside a free square under an animated BUILD HERE, with a beacon, an arrow over their head and the action button reading BUILD BASE. | Live |
 | Guide placing, opening, shelving and collecting | One card per step, each with a picture of the game, one sentence and its reward; a hand points at the button to press; on success the reward sound plays and the coins fly to the counter. Six steps: open, shelve, collect, buy, steal or gift, lock, worth 3,600 coins in all. Building the base is guided but no longer a step of its own. | Live |
 | Make the relationship between items, rarity and income clear | Every shelved item shows its income above it and stands on gold steps from 10, 100, 1,000 and 10,000 coins per second; its pedestal keeps its rarity colour. | Live |
-| Introduce robbing and defending once the economy is understood | Steal comes after buy, lock comes last. A brand-new account cannot be robbed for its first 20 minutes of play, until it robs someone, or after a day of absence (protection timed as in Travian, ended by one's own attack as in Grepolis), and its sign reads NEW HERE · SAFE. | Live |
+| Introduce robbing and defending once the economy is understood | Steal comes after buy, lock comes last. A brand-new account's base is closed to everybody else for thirty minutes from the arrival, or until its owner robs someone (protection timed as in Travian, ended by one's own attack as in Grepolis). Everybody else sees it inside the blue force field; its owner does not, and reads NEW HERE · SAFE on their own sign. | Live |
 | Communicate how to expand and acquire better defences | A corner plate names the next goal: the next storey, the prestige it waits for, or the first sentry right after a theft. The prestige screen lists what each prestige opens. | Live |
 | Short, action-led instructions | One sentence per card, no text screens. A step card for the fuser opens the first time a player holds three items of one rarity. | Live |
 | Works without the creator and during a multiplayer session | In the 25 November playtest (build `e406`), of 15 new accounts, 12 placed a base, 10 opened a crate, 9 shelved an item and 7 collected. The step cards came after the 9 December playtest. | To measure at the next playtest |
@@ -363,7 +363,7 @@ Build: live on basewar.dcl.eth since 13 December 2026 (build `398d`). Everything
 | Scope item | What changed | Status |
 |---|---|---|
 | Lock easy to discover and activate | Lock is the last guided step; at the door post the action button reads LOCK BASE. | Live |
-| Differentiate shield, force field, sentries and traps | The seal (nobody but the owner) is red glass with a thick frame; the force field (one thief kept out) is a thin blue lattice; a sentry is a toy cannon; a trap waits hidden in its owner's base. | Live |
+| Differentiate shield, force field, sentries and traps | The seal (nobody but the owner) is red glass with a thick frame; the force field (one thief kept out, or everybody during a newcomer's first half hour) is a thin blue lattice; a sentry is a toy cannon; a trap waits hidden in its owner's base. | Live |
 | Sentries recognisable as defences | A toy cannon on a tower's foot, in three tiers: GUARD, TURRET, BATTERY (3, 8 and 20 charges). | Live |
 | Better feedback when shooting, clear when a shot stops a robbery or pays | A hit flashes and bursts on the target; a hit player shielded for a moment shows a capsule; the shot that breaks a theft or knocks the item loose has its own sound and burst and pushes the thief back; coins it knocks loose land on the floor. | Live |
 | Impact of shooting satisfying for the defender | | To judge at the playtest |

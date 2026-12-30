@@ -83,6 +83,7 @@ import { armSentry, forgetSentry, muzzleOf, aimAt, setupSentries, burstSentry, h
 import { fieldFlicker } from '../shared/forced-turret'
 import { room } from '../shared/messages'
 import { shortDuration } from '../shared/duration'
+import { closedTo, closureLine } from '../shared/newcomer'
 import { moveTo } from './deplacer'
 import { serverNow } from './clock'
 import { clicMonde } from './monde'
@@ -835,6 +836,9 @@ function syncSuperLight(v: View, p: { skin: number; superBase: boolean }, whole:
   everybody else walks in as usual and a raid by several players goes on. It turns solid only
   once the player stands OUTSIDE the base: a thief still inside with a piece in hand is neither
   walled in nor teleported out with the loot. They can leave; they cannot come back.
+
+  A new player's base wears the same field for their first half hour, closed to everybody but them
+  (`newcomerUntil` on the Plot, shared/newcomer.ts), by the same rule at the wall.
 */
 const keptOut = new Map<string, number>()
 /*
@@ -877,7 +881,7 @@ function findRaidPoint(): RaidPoint | null {
   const spots: Array<RaidSpot & { x: number; z: number }> = []
   for (const [e, p] of engine.getEntitiesWith(Plot)) {
     const id = p.ownerId.toLowerCase()
-    if (id === mine || p.newcomer || Number(p.lockedUntil) > now || (keptOut.get(id) ?? 0) > Date.now()) continue
+    if (id === mine || Number(p.newcomerUntil) > now || Number(p.lockedUntil) > now || (keptOut.get(id) ?? 0) > Date.now()) continue
     const storey = openStorey(p.items, p.sentryFloors, SLOTS_PER_FLOOR, VIDE)
     const t = storey < 0 ? null : Transform.getOrNull(e)
     if (t === null) continue
@@ -901,10 +905,9 @@ function findRaidPoint(): RaidPoint | null {
   const up = !stillBelow(chosen.storey, height) ? null : world(onRamp || atFoot ? rampTop(Math.floor(height + 0.15)) : spot)
   return { at: world(spot), up }
 }
-function keptOutOf(ownerId: string, baseX: number, baseZ: number, floors: number): boolean {
+/** Whether the wall of a base closed to this player holds them: it does once they stand outside, and not before. */
+function heldOutside(ownerId: string, baseX: number, baseZ: number, floors: number): boolean {
   const key = ownerId.toLowerCase()
-  const until = keptOut.get(key) ?? 0
-  if (until <= Date.now()) { keptOutside.delete(key); return false }
   const me = Transform.getOrNull(engine.PlayerEntity)
   if (me === null) return false
   const half = BASE_SIDE / 2 + SHIELD_MARGIN
@@ -2303,7 +2306,8 @@ export function setupPlots(): void {
       if (txt !== null) {
         const lock = Math.max(0, Math.ceil((p.lockedUntil - Date.now()) / 1000))
         const state = (lock > 0 ? `\nLOCKED ${lock >= 3600 ? gateClock(lock) : `${lock}s`}` : (p.ownerPresent ? '' : '\n(away)'))
-          + (p.newcomer ? '\nNEW HERE  ·  SAFE' : '')
+          // Their own plate only: everybody else sees the field (shared/newcomer.ts).
+          + (monBase && Number(p.newcomerUntil) > Date.now() ? '\nNEW HERE  ·  SAFE' : '')
         const ledger = (p.given > 0 || p.received > 0)
           ? `\n${p.received} received  ·  ${p.given} given`
           : ''
@@ -2538,12 +2542,17 @@ export function setupPlots(): void {
         force field (shield.glb, the glowing lattice) stands for everyone to see, while
         `fieldUntil` says so, and only that player bumps into it, from outside: colliders are
         each client's own, so everybody else walks through and a raid by several goes on.
+
+        A new player's base in its first half hour is closed to everybody but them, by that same
+        field (founder, 30 Dec 2026: the blue one, not the red). They alone do not see it.
       */
       const now = Date.now()
       const sealed = p.lockedUntil > now
       // After a server restart only the one it is closed to is told (`bannedFrom`), and still has to see the wall.
-      const field = !sealed && (Number(p.fieldUntil) > now || (!monBase && (keptOut.get(p.ownerId.toLowerCase()) ?? 0) > now))
-      const keptHere = field && !monBase && keptOutOf(p.ownerId, t.position.x, t.position.z, p.floors)
+      const closure = closedTo(monBase, Number(p.newcomerUntil), keptOut.get(p.ownerId.toLowerCase()) ?? 0, now)
+      const field = !sealed && (Number(p.fieldUntil) > now || closure !== null)
+      if (closure === null) keptOutside.delete(p.ownerId.toLowerCase())
+      const keptHere = field && closure !== null && heldOutside(p.ownerId, t.position.x, t.position.z, p.floors)
       /*
         A forced turret (shared/forced-turret.ts): for under a second the lattice is not the base's
         state but a field out of power, up for a blink, lower each time, then gone. Only what is
@@ -2580,8 +2589,7 @@ export function setupPlots(): void {
         else if (!keptHere && MeshCollider.has(v.door)) MeshCollider.deleteFrom(v.door)
       }
       if (keptHere) {
-        warnAtWall(p.ownerId, t.position.x, t.position.z, p.floors, () =>
-          `${p.ownerName.toUpperCase()}'S BASE  ·  closed to you ${shortDuration((keptOut.get(p.ownerId.toLowerCase()) ?? now) - now)}`)
+        warnAtWall(p.ownerId, t.position.x, t.position.z, p.floors, () => closureLine(p.ownerName, closure, shortDuration(closure.until - now)))
       } else if (sealed && !monBase) {
         warnAtWall(p.ownerId, t.position.x, t.position.z, p.floors, () => `SEALED  ·  opens in ${shortDuration(Number(p.lockedUntil) - now)}`)
       }
@@ -2774,20 +2782,15 @@ export function setupPlots(): void {
 export const PAD_REACH = 2.4
 export function padEnFace(): { ownerId: string; k: number; mine: boolean; nom: string; guarded: boolean } | null {
   const pad = padAhead()
-  // A new player's shelf offers no STEAL: the server would refuse it, and the hint says why (`protectedOwner`).
+  // A new player's shelf offers no STEAL, to whoever stood inside when they arrived: the server would refuse it.
   return pad === null || pad.newcomer ? null : pad
-}
-/** The new player whose protected shelf the player faces, or ''. The hint line reads it. */
-export function protectedOwner(): string {
-  const pad = padAhead()
-  return pad !== null && pad.newcomer ? pad.owner : ''
 }
 /** One's own piece under the eye while no pedestal of the base is free: what SELL offers without lifting it. */
 export function shelfSale(): { slot: number; code: number } | null {
   const pad = padAhead()
   return pad !== null && pad.mine && pad.full ? { slot: pad.k, code: pad.code } : null
 }
-function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: boolean; code: number; k: number; mine: boolean; nom: string; guarded: boolean } | null {
+function padAhead(): { ownerId: string; newcomer: boolean; full: boolean; code: number; k: number; mine: boolean; nom: string; guarded: boolean } | null {
   const t = Transform.getOrNull(engine.PlayerEntity)
   if (t === null) return null
   let base: { p: ReturnType<typeof Plot.get>; x: number; z: number } | null = null
@@ -2820,7 +2823,7 @@ function padAhead(): { ownerId: string; owner: string; newcomer: boolean; full: 
   if (choisi < 0) return null
   const mine = base.p.ownerId.toLowerCase() === myClientAddress()
   return {
-    ownerId: base.p.ownerId, owner: base.p.ownerName, newcomer: base.p.newcomer && !mine,
+    ownerId: base.p.ownerId, newcomer: !mine && Number(base.p.newcomerUntil) > serverNow(),
     full: occupe(base.p.items) >= base.p.floors * SLOTS_PER_FLOOR, code: base.p.items[choisi], k: choisi,
     mine,
     // A sentry on this storey fires within the second: the tutorial's hand does not invite there.
