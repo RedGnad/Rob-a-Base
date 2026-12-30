@@ -96,7 +96,7 @@ heard at is the loudest 400 ms with it.
 | mutation | 1 | event | 1.30 s | 4876 Hz | 0.75 | -17.5 | small wind chimes over E7 G7 A7 on glockenspiel, laid on the reveal |
 | knock | 3 | frequent | 0.52 s | 1375 Hz | 0.85 | -24.0 | BUILD: a hammer on steel, an anvil ringing C6 over G5 |
 | back | 1 | act | 0.66 s | 655 Hz | 0.75 | -17.0 | a force field falling, G5 E5 C5 on vibraphone, a metal foot set down |
-| hum | 1 | act | 0.98 s | 697 Hz | 0.6, 0.45 from the machine | -17.1 | cogs, steam, C5 G4 C5 E5 on vibraphone |
+| hum | 1 | act | 0.98 s | 1099 Hz | 0.6, 0.45 from the machine | -19.6 | cogs and steam, C5 then E5 struck softly on vibraphone |
 | zap | 2 | act | 0.34 s | 1308 Hz | 0.8 | -17.5 | a high voltage spark, a stun gun, a laser |
 | draw | 1 | act | 0.38 s | 1633 Hz | 0.75 | -26.0 | a pistol leaving a leather holster, a revolver cocked |
 | holster | 1 | act | 0.44 s | 1316 Hz | 0.7 | -24.1 | a jacket's cloth, a revolver's cylinder turning |

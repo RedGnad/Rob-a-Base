@@ -414,12 +414,12 @@ cue('mutation', leave(room(warm(lay(1.30, [
     (0, note(GLOCKENSPIEL, E7, .02, .16, 2), .30), (.05, note(GLOCKENSPIEL, G7, .02, .18, 2), .28),
     (.10, note(GLOCKENSPIEL, A7, .03, .26, 2), .28)]), 4300, 700), .12, 1.30), .5), -17.5)
 
-# The fuser taking something in: its cogs take, steam goes, and the bars climb with it.
+# The fuser taking something in: its cogs take, steam goes, and two soft bars sound under it. Five of them
+# climbed over the machine at first (founder, 30 Dec 2026: « il faut juste un peu calmer le carillon »).
 cue('hum', room(mellow(lay(.98, [
     (0, fall(pitch(PLATE, .70), .02, .08), .75), (0, fall(pitch(CYLINDER, .58), .30, .06), .85),
-    (.02, fall(pitch(CHUFF, .95), .16, .10), .85), (.26, swell(HISS, .10, .16, .13), .42)]
-    + [(at, note(VIBES, hz, .03, .20), .36) for at, hz in ((0, C5), (.095, G4), (.18, C5), (.255, E5))]
-    + [(0, note(VIBES, C4, .03, .22), .34)]), 5200, 110), .08, .98), -17.0)
+    (.02, fall(pitch(CHUFF, .95), .16, .10), 1.0625), (.26, swell(HISS, .10, .16, .13), .525),
+    (0, note(VIBES, C5, .03, .20, 18), .1512), (.255, note(VIBES, E5, .03, .20, 18), .1512)]), 5200, 110), .08, .98), -19.6)
 
 
 # ---------------------------------------------------------------- the files
