@@ -169,7 +169,7 @@ test('no ring of a super base goes into the ground, and one turns near it from t
 })
 
 test('the rings over the roof and round the floors come in crossed pairs', async () => {
-  const { ringPlan, ringDip, superNearDraws } = await import('../../src/shared/far-blocks.ts')
+  const { ringPlan, ringDip, superLightDraws } = await import('../../src/shared/far-blocks.ts')
   assert.deepEqual([1, 2, 3, 4, 5, 6, 12].map((n) => ringPlan(n, 4).length), [2, 3, 5, 5, 7, 7, 13])
   for (let n = 1; n <= MAX_FLOORS; n++) {
     const plan = ringPlan(n, 4)
@@ -181,6 +181,46 @@ test('the rings over the roof and round the floors come in crossed pairs', async
       assert.ok(a.y - b.y > 0 && a.y - b.y < Math.min(ringDip(a.look), ringDip(b.look)), `${n} floors, pair ${i / 2}`)
     }
     // The rings, the shards of both rings, and four planes of lightning (super-shards.test.ts counts the shards).
-    assert.equal(superNearDraws(n), plan.length + (7 + n - 1) + (5 + n - 1) + 4)
+    assert.equal(superLightDraws(n), plan.length + (7 + n - 1) + (5 + n - 1) + 4)
   }
+})
+
+test('the light of a super base is shown nearest first, and one that does not fit does not stop the next', async () => {
+  const { wholeLights } = await import('../../src/shared/far-blocks.ts')
+  const light = (id: number, rank: number, draws: number) => ({ id, rank, draws, tris: 0 })
+  const ids = (allowance: number) => wholeLights([light(1, 60, 27), light(2, 20, 27), light(3, -1, 40), light(4, 40, 45), light(5, 90, 18)], allowance).map((l) => l.id)
+  // Room for all: the one the player stands at, then by distance.
+  assert.deepEqual(ids(200), [3, 2, 4, 1, 5])
+  // 40 for the first and 27 for the nearest leave 33: the one at 40 m asks 45 and waits, the one at 60 m fits.
+  assert.deepEqual(ids(100), [3, 2, 1])
+  // Nothing to spend: the player's own, and those within reach, are lit all the same.
+  assert.deepEqual(ids(0), [3])
+})
+
+test('the super bases of the 30 Dec street are all lit whole on a phone, and a street of super bases stays bounded', async () => {
+  const { superLightDraws, wholeLights, LIGHT_DRAWS, DESKTOP_LIGHT_DRAWS } = await import('../../src/shared/far-blocks.ts')
+  const street = (floors: number[]) => floors.map((n, i) => ({ id: i, rank: 10 * i, draws: superLightDraws(n), tris: 0 }))
+  const spent = (floors: number[], allowance: number) => wholeLights(street(floors), allowance).reduce((n, l) => n + l.draws, 0)
+  // Four, three and two floors that day.
+  assert.equal(wholeLights(street([4, 3, 2]), LIGHT_DRAWS).length, 3)
+  const full = new Array(22).fill(4)
+  assert.equal(wholeLights(street(full), LIGHT_DRAWS).length, 5)
+  assert.equal(wholeLights(street(full), DESKTOP_LIGHT_DRAWS).length, 17)
+  for (const floors of [full, new Array(22).fill(MAX_FLOORS)]) {
+    assert.ok(spent(floors, LIGHT_DRAWS) <= LIGHT_DRAWS && spent(floors, DESKTOP_LIGHT_DRAWS) <= DESKTOP_LIGHT_DRAWS)
+  }
+  // The tallest super base is lit whole on a phone too.
+  assert.ok(superLightDraws(MAX_FLOORS) <= LIGHT_DRAWS)
+})
+
+test('what the light weighs does not depend on the base being near: its runes alone come with the towers', async () => {
+  const { superLightTriangles, superRuneTriangles, superLightDraws, SUPER_FAR_TRIANGLES } = await import('../../src/shared/far-blocks.ts')
+  for (let n = 1; n <= MAX_FLOORS; n++) {
+    const shards = (7 + n - 1) + (5 + n - 1)
+    assert.equal(superLightTriangles(n), 12 * shards + 4 * (superLightDraws(n) - shards))
+    // The super dress of the towers, against the plain one: what the runes add to a near base.
+    assert.equal(superRuneTriangles(n), 320 * n)
+  }
+  // The whole light of every base on a street of super bases stays a detail beside the towers.
+  assert.ok(22 * (SUPER_FAR_TRIANGLES + superLightTriangles(4)) < 10_000)
 })

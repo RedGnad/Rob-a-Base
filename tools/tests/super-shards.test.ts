@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shardRest, shardsAt, yaw, nearestCrystal, strike, aim, axisClearance, TOWER_REACH, SHARD_SPEEDS, type P3, type Q4 } from '../../src/shared/super-shards.ts'
-import { shardCounts, superNearDraws, ringPlan, RING_RADIUS } from '../../src/shared/far-blocks.ts'
+import { shardCounts, superLightDraws, ringPlan, RING_RADIUS } from '../../src/shared/far-blocks.ts'
 
 const FLOOR_HEIGHT = 4
 const CORNER = 7.1
@@ -31,7 +31,7 @@ test('each floor after the first adds a shard a ring, and the draw budget counts
   for (let n = 1; n <= 12; n++) {
     const [first, second] = rest(n)
     assert.deepEqual([first.length, second.length], [7 + n - 1, 5 + n - 1])
-    assert.equal(superNearDraws(n), ringPlan(n, 1).length + first.length + second.length + 4)
+    assert.equal(superLightDraws(n), ringPlan(n, 1).length + first.length + second.length + 4)
   }
 })
 

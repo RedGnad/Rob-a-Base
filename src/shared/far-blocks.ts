@@ -66,16 +66,25 @@ export function signDraws(ownerName: string, rebirths: number): number {
 }
 
 /*
-  A super base's light (src/client/super-base.ts), all primitives, each its own draw: far, its
-  four crystals, four pillars and the rune circle; near, also its gold rings (one over the roof
-  and one round every second floor, two on a single floor), seven shards and the two planes of
-  its lightning (drawn a few frames at a time, counted as if always).
+  A super base's light (src/client/super-base.ts), all primitives, each its own draw. It comes in
+  two parts, and neither depends on how much of the base itself is drawn:
+
+  - its frame, the four crystals, the four pillars and the rune circle, always there and billed by
+    the server with the base (`SUPER_FAR_DRAWS`);
+  - its rings, its shards and its lightning, billed by each client apart from the base's detail
+    (`superLightDraws`) and within an allowance of its own (`LIGHT_DRAWS`), nearest first.
+
+  The second part came with the base's full detail until 30 Dec 2026, so it existed only within six
+  metres of the walls, and the rings already stand 4.8 m outside them: one had to be under the light
+  to see it. The founder, on a computer, beside the super bases of two other players: « j'etait sur
+  ordinateur et juste a coté des bases et pourtant j'ai rien vu des effets ».
+
   The pillars are planes since 23 Dec 2026 (they were cylinders, 200 triangles each).
   The triangles are an upper bound: a box is counted at 12, a plane at 4.
 */
 export const SUPER_FAR_DRAWS = 9
 /*
-  The golden rings of a near super base (founder, 25 Dec 2026, on his own base at prestige 13).
+  The golden rings of a super base (founder, 25 Dec 2026, on his own base at prestige 13).
 
   A base of one floor wears two rings 1.34 m apart, tilted against each other, so they cross:
   the look he validated on 23 Dec. From two floors up there was one ring over the roof and one
@@ -126,20 +135,51 @@ export function shardCounts(floors: number): [number, number] {
   return [7 + more, 5 + more]
 }
 
-/** What a near super base's light adds to its far light: the rings, the shards, two planes of lightning over the roof and two between the shards. */
-export function superNearDraws(floors: number): number {
+/** A super base's light beyond its frame: the rings, the shards, two planes of lightning over the roof and two between the shards (drawn a few frames at a time, counted as if always). */
+export function superLightDraws(floors: number): number {
   const [first, second] = shardCounts(floors)
   return ringPlan(floors, 1).length + first + second + 4
 }
 export const SUPER_FAR_TRIANGLES = 100
-/** The shards and planes of a near super base's light, and the runes cut in its towers: eight runes a floor, four boxes each, the hidden face left out. */
-export function superNearTriangles(floors: number): number {
+/** The triangles of the same part of the light: its shards and its planes. */
+export function superLightTriangles(floors: number): number {
   const [first, second] = shardCounts(floors)
   const shards = first + second
-  return 12 * shards + 4 * (superNearDraws(floors) - shards) + 8 * 4 * 10 * floors
+  return 12 * shards + 4 * (superLightDraws(floors) - shards)
+}
+export type SuperLight = { id: number; rank: number; draws: number; tris: number }
+/*
+  What the lights of all the super bases may draw together, on a phone and on a computer.
+
+  An allowance of their own, and not what the bases leave under `DRAW_BUDGET`: bought out of the
+  same purse, the light of the far super bases went out each time a phone player leaned on a wall and
+  that base came in full, on a street of a dozen super bases (30 Dec 2026, the client's own code run
+  on such a street). A choice, not a measure: five super bases of four floors on a phone, seventeen
+  on a computer, on a day when the street held three.
+*/
+export const LIGHT_DRAWS = 160
+export const DESKTOP_LIGHT_DRAWS = 460
+/**
+ * The super bases that show the whole of their light: nearest first, for as long as `allowance` draw
+ * calls follow. A rank below zero (the player's own base, and those within reach) is served whatever
+ * is left. One that does not fit does not stop the next.
+ */
+export function wholeLights(lights: readonly SuperLight[], allowance: number): SuperLight[] {
+  const shown: SuperLight[] = []
+  let draws = 0
+  for (const light of [...lights].sort((a, b) => a.rank - b.rank)) {
+    if (light.rank >= 0 && draws + light.draws > allowance) continue
+    draws += light.draws
+    shown.push(light)
+  }
+  return shown
+}
+/** The runes cut in a super base's towers, which come with its full detail: eight runes a floor, four boxes each, the hidden face left out. */
+export function superRuneTriangles(floors: number): number {
+  return 8 * 4 * 10 * floors
 }
 
-/** Everything a far base draws: one call per part, per piece on its shelves, per sign model, and a super base's light. */
+/** Everything the street bills a base: one call per part, per piece on its shelves, per sign model, and the frame of a super base's light. */
 export function farBaseDraws(floors: number, pieces: number, sign: number, superBase = false): number {
   return FAR_BASE_FIXED_DRAWS + farStoreyDraws(floors) + pieces + sign + (superBase ? SUPER_FAR_DRAWS : 0)
 }

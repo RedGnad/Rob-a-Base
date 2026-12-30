@@ -37,7 +37,11 @@ import { puff } from './impact'
   les skins »). Built from primitives and one texture: `GltfNodeModifiers` has never been
   confirmed on the phone (see `modelesDe` in toy.ts), and these shapes need no file per colour.
   No particle emitter: the phone refuses a scene past ten and vfx.ts already holds seven.
-  A far base keeps its pillars, crystals and runes, the part seen from across the street.
+
+  The whole of it shows from any distance, on every super base (founder, 30 Dec 2026, who stood
+  beside two of them and saw no ring, no shard and no lightning: they came only within six metres
+  of the walls). On a street that cannot afford it all, the farthest keep the frame alone: pillars,
+  crystals and runes (`superLightDraws` in shared/far-blocks.ts says what the rest costs).
 */
 const ARCANE = '#8c38ff'
 const RUNES = 'assets/textures/super-runes.png'
@@ -165,7 +169,7 @@ engine.addSystem(boltSystem)
   Two rings of shards turn against each other. They are turned here, each tick, from the clock,
   and not by a tween: a bolt has to land on two crystals, so this code must know where every
   shard is, and a tween's angle belongs to the renderer. The clock is the wall clock, so a light
-  rebuilt (a floor bought, a base come near) finds its shards where they were.
+  rebuilt (a floor bought, a skin chosen) finds its shards where they were.
 
   A bolt goes from one shard to the crystal nearest to it at that moment, a shard of either ring
   or one of the four big crystals, and follows them while it shows. Its timing is its own: a
@@ -322,14 +326,14 @@ function crystal(parent: Entity, at: Vector3, width: number, height: number, hex
 
 /**
  * The super base's light, as children of one holder under the base's root, which is returned:
- * removing the holder with its children removes all of it.
+ * removing the holder with its children removes all of it. Without `whole`, its frame alone.
  */
-export function buildSuperFx(racine: Entity, floors: number, skin: number, far: boolean): Entity {
+export function buildSuperFx(root: Entity, floors: number, skin: number, whole: boolean): Entity {
   const hex = superLight(skin)
   const holder = engine.addEntity()
   // During a fold the light waits for the last storey to go, then grows in (see `foldTower`).
-  const at = revealOf(racine)
-  Transform.create(holder, { parent: racine, scale: at > Date.now() ? Vector3.create(0.01, 0.01, 0.01) : Vector3.One() })
+  const at = revealOf(root)
+  Transform.create(holder, { parent: root, scale: at > Date.now() ? Vector3.create(0.01, 0.01, 0.01) : Vector3.One() })
   if (at > Date.now()) reveals.push({ holder, at })
   const roof = floors * FLOOR_HEIGHT + 0.64
   const crystalY = roof + 2.9
@@ -370,7 +374,7 @@ export function buildSuperFx(racine: Entity, floors: number, skin: number, far: 
     transparencyMode: 2, castShadows: false
   })
 
-  if (!far) {
+  if (whole) {
     boltRig(holder, crystalY, hex)
     // The golden rings, tilted one way then the other and turning against each other.
     const gold = skin > 0 ? hex : GOLD
@@ -427,8 +431,8 @@ const ghosts: Ghost[] = []
 const foldsAt = new Map<string, number>()
 const reveals: Array<{ holder: Entity; at: number }> = []
 const placeKey = (x: number, z: number): string => `${Math.round(x)},${Math.round(z)}`
-function revealOf(racine: Entity): number {
-  const t = Transform.getOrNull(racine)
+function revealOf(root: Entity): number {
+  const t = Transform.getOrNull(root)
   return t === null ? 0 : (foldsAt.get(placeKey(t.position.x, t.position.z)) ?? 0)
 }
 

@@ -89,7 +89,7 @@ import { clicMonde } from './monde'
 import { pickUp } from './carry'
 import { HUE, TOAST, lisible } from './theme'
 import { isMobile } from '@dcl/sdk/platform'
-import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES, SUPER_FAR_DRAWS, superNearDraws, SUPER_FAR_TRIANGLES, superNearTriangles } from '../shared/far-blocks'
+import { farPlan, farStoreyDraws, singleStoreyDraws, farBaseTriangles, nearExtraTriangles, wallDistance, FAR_BASE_FIXED_DRAWS, DRAW_BUDGET, DECOR_DRAWS, TRIANGLE_BUDGET, DESKTOP_TRIANGLE_BUDGET, DECOR_TRIANGLES, SUPER_FAR_DRAWS, SUPER_FAR_TRIANGLES, superLightDraws, superLightTriangles, superRuneTriangles, wholeLights, LIGHT_DRAWS, DESKTOP_LIGHT_DRAWS, SuperLight } from '../shared/far-blocks'
 
 type Floor = {
   /** Ce qui est dessine: quatre maillages fusionnes, un materiau chacun. */
@@ -121,12 +121,12 @@ type View = {
   racine: Entity
   /** The base's lock date the last time it was read: a jump forward is the door sealing, which is heard. */
   lockSeen: number
-  /** The skin last painted, and how many storeys it was painted on. */
-  skin: number; peints: number
+  /** The skin last painted, how many storeys it was painted on, and whether they wore a super base's dress. */
+  skin: number; peints: number; superDress: boolean
   /** What a skin adds beyond the walls: the disc on the ground and the crown over the roof. */
   halo: Entity | null; couronne: Entity | null
-  /** A super base's light (super-base.ts), and what it was built for: super or not, far or near. */
-  superFx: Entity | null; superVu: boolean; superLoin: boolean
+  /** A super base's light (super-base.ts), what it was built for (roof, colour, extent), and whether it shows whole. */
+  superFx: Entity | null; superKey: string; superWhole: boolean
 }
 
 /** World-label colours, built here rather than read from the shared token object: that one
@@ -390,8 +390,9 @@ function baseCost(
   // so it adds draws here and its materials once for the whole field (see the pre-pass).
   const enseigne = p.ownerName === '' ? 0 : 1 + glyphCount3D(signSegments(p))
   // Far, the storeys are joined blocks; near, each storey is its own four models (the top one draws no climb).
-  // A super base's light: one material and one draw per primitive (super-base.ts).
-  const sf = p.superBase ? SUPER_FAR_DRAWS : 0, sn = p.superBase ? superNearDraws(etages) : 0
+  // The frame of a super base's light: one material and one draw per primitive (super-base.ts). The rest of
+  // that light is billed apart, whatever the level of the base (see the pass that buys it).
+  const sf = p.superBase ? SUPER_FAR_DRAWS : 0
   const loin: Cost = { mats: 2 + sf, draws: FAR_BASE_FIXED_DRAWS + farStoreyDraws(etages) + pieces + enseigne + sf, tris: farBaseTriangles(etages, rarities) + (p.superBase ? SUPER_FAR_TRIANGLES : 0) }
   if (!pres) return loin
   const single = singleStoreyDraws(etages) - 1 - farStoreyDraws(etages)
@@ -411,8 +412,8 @@ function baseCost(
     if (n > 0) { stepped++; steps += n }
   }
   return {
-    mats: loin.mats + extras + rays + sn, draws: loin.draws + single + extras + heads + rays + pieces + lit + stepped + sn,
-    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps) + (p.superBase ? superNearTriangles(etages) : 0)
+    mats: loin.mats + extras + rays, draws: loin.draws + single + extras + heads + rays + pieces + lit + stepped,
+    tris: loin.tris + nearExtraTriangles(etages, cones, pieces, lit, steps) + (p.superBase ? superRuneTriangles(etages) : 0)
   }
 }
 
@@ -777,13 +778,9 @@ function accentPour(p: { ownerId: string; skin: number }): string {
   Lava from the plaza edge and not only up close. Painted once per skin and once per storey:
   a storey built after the skin was chosen arrives with the accent but plain glass.
 */
-function repeindre(v: View, p: { ownerId: string; skin: number; superBase: boolean }): void {
-  if (v.skin === p.skin && v.peints === v.floors.length && v.superVu === p.superBase && v.superLoin === v.loin) return
-  // The super base's light follows its roof, its colour and how near it is: rebuilt whenever one of them changes.
-  if (v.superFx !== null) engine.removeEntityWithChildren(v.superFx)
-  v.superFx = p.superBase ? buildSuperFx(v.racine, v.floors.length, p.skin, v.loin) : null
-  v.superVu = p.superBase
-  v.superLoin = v.loin
+function repaint(v: View, p: { ownerId: string; skin: number; superBase: boolean }): void {
+  if (v.skin === p.skin && v.peints === v.floors.length && v.superDress === p.superBase) return
+  v.superDress = p.superBase
   v.skin = p.skin
   v.peints = v.floors.length
   /*
@@ -814,6 +811,19 @@ function repeindre(v: View, p: { ownerId: string; skin: number; superBase: boole
       if (g !== null && g.src !== chemin) g.src = chemin
     }
   }
+}
+
+/**
+ * A super base's light follows its roof and its colour, and how much of it the street can afford.
+ * Never how near the base's own detail is: walking up to a base rebuilds nothing of it.
+ */
+function syncSuperLight(v: View, p: { skin: number; superBase: boolean }, whole: boolean): void {
+  const key = p.superBase ? `${v.floors.length}|${p.skin}|${whole}` : ''
+  if (key === v.superKey) return
+  if (v.superFx !== null) engine.removeEntityWithChildren(v.superFx)
+  v.superFx = p.superBase ? buildSuperFx(v.racine, v.floors.length, p.skin, whole) : null
+  v.superKey = key
+  v.superWhole = p.superBase && whole
 }
 
 /*
@@ -1525,7 +1535,7 @@ function createView(x: number, z: number, mods: { accent: string; climb: string;
   const items: Entity[] = []
   for (let k = 0; k < SLOTS_PER_FLOOR; k++) items.push(createPedestal(racine, k))
   parentCourant = null
-  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, blocks: [], blocksFor: loin ? 'unbuilt' : '', blocksLive: true, blocksMods: mods, blocksLeaving: [], leavingSince: 0, blocksHidden: [], vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, halo: null, couronne: null, superFx: null, superVu: false, superLoin: loin, racine, lockSeen: -1 }
+  const v: View = { plinth, label, gain, door, glass, plaque, enseigne, plaqueGlyphes: null, loin, blocks: [], blocksFor: loin ? 'unbuilt' : '', blocksLive: true, blocksMods: mods, blocksLeaving: [], leavingSince: 0, blocksHidden: [], vuLabel: '', vuBouclier: '', vuEnseigne: '', ascenseur, lift, vuLift: '', gateBars, gateTime, vuPorte: '', floors, items, signature: '', sigItems: null, sigSentries: null, ownerId: '', skin: -1, peints: 0, superDress: false, halo: null, couronne: null, superFx: null, superKey: '', superWhole: false, racine, lockSeen: -1 }
   shieldModels(v)
   if (!loin) garnirBase(v)
   return v
@@ -2103,7 +2113,9 @@ export function setupPlots(): void {
     const distances = new Map<number, number>()
     const reach = new Map<number, number>()
     const triangleBudget = isMobile() ? TRIANGLE_BUDGET : DESKTOP_TRIANGLE_BUDGET
-    const rangs: Array<{ id: number; rang: number; pres: Cost; loin: Cost; garde: boolean }> = []
+    const ranked: Array<{ id: number; rank: number; near: Cost; far: Cost; kept: boolean }> = []
+    // The super bases' rings, shards and lightning, bought apart from the bases themselves.
+    const lights: SuperLight[] = []
     // Every baked piece file on the field costs its material once, near or far; so does every
     // pad colour (a pad and its pool: two), plus the plain pad.
     const variantes = new Set<number>()
@@ -2128,23 +2140,32 @@ export function setupPlots(): void {
         }
       }
       if (p.ownerName !== '') for (const f of glyphFiles3D(signSegments(p), !p.ownerPresent)) glyphes.add(f)
-      const sienne = p.ownerId.toLowerCase() === moiAdr
-      const dejaPres = views.get(id)?.loin === false
-      rangs.push({
+      const forced = p.ownerId.toLowerCase() === moiAdr || toWalls <= LOD_REACH
+      const seen = views.get(id)
+      const alreadyNear = seen?.loin === false
+      ranked.push({
         id,
         // Forced full (yours, or within reach) ranks first, so it is billed before anything else.
-        rang: sienne || toWalls <= LOD_REACH ? -1 : dejaPres ? d * LOD_FIDELITE : d,
-        pres: baseCost(p, true),
-        loin: baseCost(p, false),
-        garde: dejaPres
+        rank: forced ? -1 : alreadyNear ? d * LOD_FIDELITE : d,
+        near: baseCost(p, true),
+        far: baseCost(p, false),
+        kept: alreadyNear
       })
+      if (p.superBase) {
+        const storeys = Math.max(1, Math.min(p.floors, MAX_FLOORS))
+        lights.push({
+          id, rank: forced ? -1 : seen?.superWhole === true ? d * LOD_FIDELITE : d,
+          draws: superLightDraws(storeys), tris: superLightTriangles(storeys)
+        })
+      }
     }
-    rangs.sort((a, b) => a.rang - b.rang)
+    ranked.sort((a, b) => a.rank - b.rank)
 
     /*
-      Tout le monde commence reduit, puis on rachete le detail complet du plus proche au plus
-      loin tant que le budget suit. Une base qu'on ne peut pas s'offrir n'arrete pas la boucle:
-      une base basse derriere une tour peut encore rentrer, et la refuser gaspillerait la place.
+      Every base starts reduced. The one that is yours and those within reach are then taken in full
+      whatever the budget, the light of the super bases is bought, and last the full detail of the
+      others, nearest first for as long as the budget follows. What does not fit never ends a pass: a
+      low base behind a tower may still go in, and refusing it would waste the room.
     */
     // + 1: the sign's plate, one shared file.
     let mats = DECOR_MATERIALS + variantes.size + 1 + socles.size + flaques.size + glyphes.size + 1 + (potCoinCount() + pileCoinCount() > 0 ? 1 : 0)
@@ -2152,18 +2173,33 @@ export function setupPlots(): void {
     // each (pot-coins.ts, piles.ts).
     let draws = DECOR_DRAWS + potCoinCount() + pileCoinCount()
     let tris = DECOR_TRIANGLES
-    for (const r of rangs) { mats += r.loin.mats; draws += r.loin.draws; tris += r.loin.tris }
-    const complets = new Set<number>()
-    for (const r of rangs) {
-      const dm = r.pres.mats - r.loin.mats
-      const dd = r.pres.draws - r.loin.draws
-      const dt = r.pres.tris - r.loin.tris
-      if (r.rang < 0 || (mats + dm <= MATERIAL_BUDGET + (r.garde ? LOD_SLACK : 0) && draws + dd <= DRAW_BUDGET && tris + dt <= triangleBudget)) {
-        mats += dm
-        draws += dd
-        tris += dt
-        complets.add(r.id)
-      }
+    for (const r of ranked) { mats += r.far.mats; draws += r.far.draws; tris += r.far.tris }
+    const inFull = new Set<number>()
+    const takeInFull = (r: (typeof ranked)[number]): void => {
+      mats += r.near.mats - r.far.mats
+      draws += r.near.draws - r.far.draws
+      tris += r.near.tris - r.far.tris
+      inFull.add(r.id)
+    }
+    for (const r of ranked) if (r.rank < 0) takeInFull(r)
+    /*
+      The light, the same from the street as from under it (founder, 30 Dec 2026; see `SUPER_FAR_DRAWS`).
+      Billed in draws, which a frame does pay, and in triangles. Not in materials: that ceiling is
+      the warning of the phone's preview panel, which stops nothing in the published world, and the
+      street of that day stood past it before any of this light.
+    */
+    const litWhole = new Set<number>()
+    for (const light of wholeLights(lights, isMobile() ? LIGHT_DRAWS : DESKTOP_LIGHT_DRAWS)) {
+      draws += light.draws
+      tris += light.tris
+      litWhole.add(light.id)
+    }
+    for (const r of ranked) {
+      if (r.rank < 0) continue
+      const dm = r.near.mats - r.far.mats
+      const dd = r.near.draws - r.far.draws
+      const dt = r.near.tris - r.far.tris
+      if (mats + dm <= MATERIAL_BUDGET + (r.kept ? LOD_SLACK : 0) && draws + dd <= DRAW_BUDGET && tris + dt <= triangleBudget) takeInFull(r)
     }
 
     for (const [ent, p] of engine.getEntitiesWith(Plot, Transform)) {
@@ -2192,7 +2228,7 @@ export function setupPlots(): void {
         complete garde un rang de tolerance avant d'etre degradee: sans lui, faire un pas en
         avant et un pas en arriere reconstruirait un batiment entier deux fois.
       */
-      const veutLoin = !monBaseLod && (reach.get(id) ?? 0) > LOD_REACH && !complets.has(id)
+      const veutLoin = !monBaseLod && (reach.get(id) ?? 0) > LOD_REACH && !inFull.has(id)
       if (v !== undefined && v.loin !== veutLoin) retailler(v, veutLoin, modelesDe(p))
       if (!v) {
         v = createView(t.position.x, t.position.z, modelesDe(p), accentPour(p), veutLoin)
@@ -2241,7 +2277,7 @@ export function setupPlots(): void {
       */
       /*
         `skin` belongs here, and its absence was a bug the owner could see: choosing a base
-        skin repainted NOTHING (1 Sep). `repeindre` sits behind this flag, so a change the
+        skin repainted NOTHING (1 Sep). `repaint` sits behind this flag, so a change the
         signature does not mention can never reach it, and the skin only appeared later, by
         accident, when a floor or an item happened to move.
       */
@@ -2406,13 +2442,13 @@ export function setupPlots(): void {
           while (v.items.length < v.floors.length * SLOTS_PER_FLOOR) v.items.push(createPedestal(v.racine, v.items.length))
         }
         /*
-          The paint and the super base's light, AFTER the storeys exist. This call stood above the
-          loop that appends them, so a view just built (an arrival, a server replaced) dressed one
-          storey: the crystals, pillars and rings of a two-storey super base stood at the height of
-          one until the next structural change (founder, 25 Dec 2026, on his own base after a
-          deploy). The same order the sentries below were given on 4 Sep.
+          The paint, and after this pass the super base's light, once the storeys exist. The light
+          was built above the loop that appends them, so a view just built (an arrival, a server
+          replaced) dressed one storey: the crystals, pillars and rings of a two-storey super base
+          stood at the height of one until the next structural change (founder, 25 Dec 2026, on his
+          own base after a deploy). The same order the sentries below were given on 4 Sep.
         */
-        repeindre(v, p)
+        repaint(v, p)
         /*
           The roof crown climbs with the building. It is placed at skin time, at the roof of
           the floors standing THEN, and a floor bought afterwards left it where it was: on the
@@ -2475,6 +2511,7 @@ export function setupPlots(): void {
           for (const m of [et.montee, et.ramp, ...et.rails]) montrer(m, monte)
         }
       }
+      syncSuperLight(v, p, litWhole.has(id))
 
       // Meme regle pour le bouclier: sa taille ne change qu'a la seconde ou il se leve.
       /*
