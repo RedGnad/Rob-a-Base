@@ -12,6 +12,7 @@ import { sendOrHold } from './intent'
 import { poseView } from './pose'
 import { TOAST } from './theme'
 import { setSfx, replay } from './sfx'
+import { setMusic } from './music'
 import { cue } from './ui-kit'
 import { PENDING_CAP_S, OFFLINE_RATE, baseIncomeMultiplier } from '../shared/schemas'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
@@ -503,6 +504,7 @@ export function setupTheft(): void {
     if (!prefsAppliquees) {
       prefsAppliquees = true
       setSfx(d.sfxOff !== true)
+      setMusic(d.musicOff !== true)
     }
   })
 

@@ -5,6 +5,7 @@ import ReactEcs, { UiEntity, Label } from '@dcl/sdk/react-ecs'
 import { TYPE, C, TAP, SKIN, RAD, largeurTexte } from './theme'
 import { Glyphs, glyphWidth } from './glyphs'
 import { sfxView, setSfx, volumeInitial, replay } from './sfx'
+import { musicView, setMusic } from './music'
 import { noterServi } from './clics'
 import { clientBinds, raise } from './press'
 import { room } from '../shared/messages'
@@ -116,40 +117,51 @@ export function tic(): void {
 }
 
 /**
- * The sound switch in the menu's header: a speaker, struck through when off.
+ * The two sound switches in the menu's header: a speaker for the effects and a note for the music,
+ * each struck through when off.
  *
- * It is a utility beside CLOSE, the same width, and it says its state by its glyph rather
+ * They are utilities beside CLOSE, the same width, and they say their state by their glyph rather
  * than by a word: a control that must be read is a control on the wrong side of the bar.
- * Pressing it is heard once, on the way to silence, and once on the way back.
+ * Pressing the speaker is heard once, on the way to silence, and once on the way back.
  */
-export const SoundBtn = (props: { size: number; right: number }) => {
-  const cle = `sound|${props.size}`
-  const enfonce = Date.now() - (presse.get(cle) ?? 0) < PRESSE_MS
+const SwitchBtn = (props: { name: string; size: number; right: number; on: boolean; icon: string; onFlip: () => void }) => {
+  const key = `${props.name}|${props.size}`
+  const pressed = Date.now() - (presse.get(key) ?? 0) < PRESSE_MS
   return (
     <UiEntity
       uiTransform={{
         width: props.size, height: TAP.height, margin: { right: props.right },
         justifyContent: 'center', alignItems: 'center', pointerFilter: 'block'
       }}
-      uiBackground={sfxView.on ? SKIN.secondary : SKIN.inset}
+      uiBackground={props.on ? SKIN.secondary : SKIN.inset}
       onMouseDown={() => {
-        noterServi(cle)
-        presse.set(cle, Date.now())
+        noterServi(key)
+        presse.set(key, Date.now())
         if (sfxView.on) tic()
-        setSfx(!sfxView.on)
-        if (sfxView.on) tic()
-        void room.send('setPrefs', { sfxOff: !sfxView.on })
+        else registerPress()
+        props.onFlip()
+        void room.send('setPrefs', { sfxOff: !sfxView.on, musicOff: !musicView.on })
       }}
     >
       <UiEntity
         uiTransform={{
           width: Math.round(TAP.height * 0.46), height: Math.round(TAP.height * 0.46),
-          margin: { top: enfonce ? 3 : 0 }
+          margin: { top: pressed ? 3 : 0 }
         }}
-        uiBackground={{ texture: { src: `assets/ui/${sfxView.on ? 'ui-sound' : 'ui-mute'}.png` }, textureMode: 'stretch' }} />
+        uiBackground={{ texture: { src: `assets/ui/${props.icon}.png` }, textureMode: 'stretch' }} />
     </UiEntity>
   )
 }
+
+export const SoundBtn = (props: { size: number; right: number }) => (
+  <SwitchBtn name="sound" size={props.size} right={props.right} on={sfxView.on} icon={sfxView.on ? 'ui-sound' : 'ui-mute'}
+    onFlip={() => { setSfx(!sfxView.on); if (sfxView.on) tic() }} />
+)
+
+export const MusicBtn = (props: { size: number; right: number }) => (
+  <SwitchBtn name="music" size={props.size} right={props.right} on={musicView.on} icon={musicView.on ? 'ui-music' : 'ui-music-off'}
+    onFlip={() => setMusic(!musicView.on)} />
+)
 
 /**
  * The surfaces, all of them, so no screen invents its own again.

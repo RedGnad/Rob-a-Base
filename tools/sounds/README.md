@@ -25,6 +25,16 @@ frequency, share of energy above 2 kHz, on a 160 band log spectrum).
 
 The key is **C major**: C, D, E, G, A across the octaves. Every tonal cue below sits on it.
 
+## The music
+
+| File | Piece | Tool | Length | Loudness | Range | Peak | Volume | Heard at |
+|---|---|---|---|---|---|---|---|---|
+| music.ogg | "Call to Adventure", Kevin MacLeod, CC BY 4.0 | level-music.py | 244.5 s | -15.6 LUFS | 6.5 LU (16.1 before) | -1.7 dBFS | 0.19 | -30 LUFS |
+
+It stays under every effect (-27 to -17 LUFS, loudest 400 ms) and has its own switch
+(`src/client/music.ts`). It changes key every few bars, so rule 3 cannot tie the cues to it: they
+keep C major among themselves.
+
 ## Classes
 
 | Class | Heard | Shape it is allowed |

@@ -21,6 +21,7 @@ import { startRaid } from './raid'
 import { startAdmin } from './admin'
 import { startTrace } from './trace'
 import { startFrameRate } from './frame-rate'
+import { startPhoneLanguage } from './phone-language'
 import { startRestart } from './restart'
 
 /*
@@ -60,6 +61,7 @@ export function startServer(): void {
   startAdmin()
   startTrace()
   startFrameRate()
+  startPhoneLanguage()
   runConvoys()
   sweepConvoys()
   startCombat()

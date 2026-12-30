@@ -14,7 +14,7 @@ import { FusionPanel, fuserPanelView } from './client/fusion-ui'
 import { intentEnAttente } from './client/intent'
 import { strip, row, topBand, noticeBand, active, BAND, THUMB, STACK_GAP, clientEdges, decalageCentre, setReference, zoneEcran, zoneRenderer, MENU_W, MENU_PAD } from './client/layout'
 import { forceDuTir, GEARS, CARRY_STOLEN_SHARE, PENDING_CAP_S } from './shared/schemas'
-import { Btn, CloseBtn, SoundBtn, Pouce, Barre, SURF, pctAnime, cue, tic } from './client/ui-kit'
+import { Btn, CloseBtn, SoundBtn, MusicBtn, Pouce, Barre, SURF, pctAnime, cue, tic } from './client/ui-kit'
 import { damageFlashAlpha, liveAmounts, liveCoins, heldBack, coinFlightSerial } from './client/juice'
 import { BUILD } from './client/build-stamp'
 import { view } from './client/setup'
@@ -494,37 +494,23 @@ const MenuWindow = () => {
     complaint: a card for three objectives should not take over the screen.
   */
   /*
-    The header, divided out of the width this window really has rather than the one it wanted.
-    Five gaps: one after the purse and one after each of the first three tabs, plus the one
-    before CLOSE, which is what the fourth tab's own margin provides.
+    The header, divided out of the width this window really has rather than the one it wanted: four
+    tabs, then four square utilities (help, effects, music, close), with a gap after each.
+
+    A tab takes its own word and the same air on both sides, where the four used to share one
+    width. The music's switch (founder, 29 Dec 2026) is a fourth utility, and on the narrowest sheet
+    a phone gives (800) equal tabs would have left TRAVEL 5 units of air a side: a word jammed into
+    its plate, refused on 7 Sep. Sized by their words, all four keep 12, where TRAVEL had 13.
+
+    No purse here (18 Nov 2026): the balance stays in the hero counter, which the menu no longer
+    hides. And CLOSE is a utility, not a destination: it took as much of the bar as a tab and read as
+    a fifth one, so it and the three beside it take half that.
   */
-  const dedans = strip(MENU_W).width - MENU_PAD * 2
-  const ecart = Math.round(dedans * 0.018)
-  /*
-    Fifteen percent, from nineteen. Measured, not guessed: at nineteen a tab was 143 wide and
-    the word TRAVEL needs 136 of them, which leaves three and a half units of air on each side
-    and reads as a word jammed into its plate (owner, 7 Sep). The purse never needs that room:
-    the longest sum this game can show is six characters. Four units of the width move from the
-    purse to the tabs, and every tab gains ten.
-  */
-  /*
-    No purse in the header any more (18 Nov 2026). It was a small gold number with no icon and no
-    word beside the GOALS tab, and a tester at the 17 Nov playtest said the shop did not show their
-    balance although it was there. The balance now stays where it always is, the hero counter at
-    the top of the screen, which no longer hides when the menu opens; the header's width goes back
-    to the tabs.
-  */
-  const bourse = 0
-  // CLOSE is utility, not a destination: it took as much of the bar as a whole tab and
-  // read as a fifth one. Half the width and a single letter give the four real tabs the
-  // room, which is the hierarchy lesson applied to our own header.
-  const fermer = Math.round(dedans * 0.075)
-  // The sound switch, the same width as CLOSE: two utilities at the end of the bar, one gap
-  // more between them.
-  const son = fermer
-  // HOW TO PLAY, the same width again: the title card on demand (testers, 9 Dec 2026).
-  const aide = fermer
-  const onglet = Math.floor((dedans - bourse - fermer - son - aide - ecart * 7) / 4)
+  const inner = strip(MENU_W).width - MENU_PAD * 2
+  const gap = Math.round(inner * 0.018)
+  const utility = Math.round(inner * 0.075)
+  const words = TABS.map((o) => glyphWidth(TAB_LABEL[o], TYPE.body))
+  const air = (inner - utility * 4 - gap * 8 - words.reduce((sum, w) => sum + w, 0)) / (TABS.length * 2)
 
   const besoin = questsView.open ? HAUTEUR_GOALS
     : indexView.open ? HAUTEUR_INDEX
@@ -592,15 +578,16 @@ const MenuWindow = () => {
           edge of its own panel. Shares of the measured width cannot do that at any size, and
           the glyphs still get their box in pixels, which is the one thing they need.
         */}
-        {(['goals', 'shop', 'index', 'travel'] as const).map((o) => (
-          <Btn key={o} width={onglet} right={ecart} primary={activeTab() === o}
+        {TABS.map((o, i) => (
+          <Btn key={o} width={Math.floor(words[i] + 2 * air)} right={gap} primary={activeTab() === o}
             onClick={() => { noterEvenement(`tab-${o}`); chooseTab(o) }}
             badge={o === 'goals' && questsToClaim() > 0}
             label={TAB_LABEL[o]} />
         ))}
-        <HelpBtn size={aide} right={ecart} />
-        <SoundBtn size={son} right={ecart} />
-        <CloseBtn size={fermer} onClick={closeMenu} />
+        <HelpBtn size={utility} right={gap} />
+        <SoundBtn size={utility} right={gap} />
+        <MusicBtn size={utility} right={gap} />
+        <CloseBtn size={utility} onClick={closeMenu} />
       </UiEntity>
 
       {/*
@@ -639,7 +626,8 @@ const MenuWindow = () => {
   was INDEX, the reference's word, which told a tester nothing about changing his base's skin
   (founder, 23 Dec 2026), and SKINS fits the narrowest tab a phone gives where COLLECTION would not.
 */
-const TAB_LABEL: Record<'goals' | 'shop' | 'index' | 'travel', string> = { goals: 'GOALS', shop: 'SHOP', index: 'SKINS', travel: 'TRAVEL' }
+const TABS = ['goals', 'shop', 'index', 'travel'] as const
+const TAB_LABEL: Record<typeof TABS[number], string> = { goals: 'GOALS', shop: 'SHOP', index: 'SKINS', travel: 'TRAVEL' }
 
 /**
  * The controls, for a machine that has no touch cluster to lend us.
@@ -880,7 +868,7 @@ const PRECHAUFFE = [
   // while a panel is drawing arrives a beat late, and the player sees an empty square where
   // the crate should be (owner, 1 Sep). Anything the interface can show has to be listed
   // here the moment it is created, which is the whole job of this list.
-  'ui-crate', 'ui-floor', 'ui-shield', 'ui-prestige', 'ui-luck', 'ui-close', 'ui-sound', 'ui-mute', 'vignette',
+  'ui-crate', 'ui-floor', 'ui-shield', 'ui-prestige', 'ui-luck', 'ui-close', 'ui-sound', 'ui-mute', 'ui-music', 'ui-music-off', 'vignette',
   'ui-gear-0', 'ui-gear-1', 'ui-gear-2', 'ui-gear-3', 'ui-gear-4', 'ui-gear-5', 'ui-gear-6', 'ui-gear-7',
   'burst',
   // The pad's own discs, which the verb list does not cover: they are named directly rather

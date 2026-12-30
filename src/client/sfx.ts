@@ -20,15 +20,22 @@ import { engine, AudioSource, Entity } from '@dcl/sdk/ecs'
  *
  * The choice is the player's, so it travels with the profile: the client sends `setPrefs`,
  * the server stores it, and the `index` message brings it back on every visit.
+ *
+ * The music is not an effect and has its own switch (music.ts): its emitter is kept apart.
  */
 export const sfxView = { on: true }
 
 const volumes = new Map<Entity, number>()
+const apart = new Set<Entity>()
+
+/** An emitter this switch passes over. */
+export function keepApart(e: Entity): void { apart.add(e) }
 
 export function setSfx(on: boolean): void {
   if (sfxView.on === on) return
   sfxView.on = on
   for (const [e] of engine.getEntitiesWith(AudioSource)) {
+    if (apart.has(e)) continue
     const a = AudioSource.getMutableOrNull(e)
     if (a === null) continue
     if (!on) {

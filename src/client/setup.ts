@@ -24,6 +24,7 @@ import { setupSlots } from './slots'
 import { setupQuests } from './quests-ui'
 import { setupTutorial } from './tutorial'
 import { setupEarlyTheft } from './early-theft'
+import { setupMusic } from './music'
 import { setupStepCard } from './step-card'
 import { setupPrestige } from './prestige-ui'
 import { setupRestart } from './restart'
@@ -57,6 +58,7 @@ import { setupPreload } from './preload'
 import { setupIntent } from './intent'
 import { setupClics } from './clics'
 import { setupFrameRate } from './frame-rate'
+import { setupPhoneLanguage } from './phone-language'
 import { setupLoading } from './loading'
 
 export const view = {
@@ -145,6 +147,7 @@ export function startClient(): void {
   setupIntent()
   setupClics()
   setupFrameRate()
+  setupPhoneLanguage()
   setupLoading()
   setupTouchHud()
   if (!isMobile()) setupPointerLock()
@@ -154,6 +157,7 @@ export function startClient(): void {
   SkyboxTime.createOrReplace(engine.RootEntity, { fixedTime: 43200 })
 
   setupJuiceSound()
+  setupMusic()
   setupVfx()
   setupSuperMoment()
   setupLights()

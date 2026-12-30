@@ -17,6 +17,7 @@ import { ABANDONED_MS, AwayLedger, DAY_MS, awayStage, countAwayLoss, repairNeed,
 import { farBaseDraws, farStoreyDraws, signDraws, farBaseTriangles, FAR_STOREY_TRIANGLES, STREET_FAR_DRAWS, STREET_FAR_TRIANGLES, SUPER_FAR_TRIANGLES } from '../shared/far-blocks'
 import { banFromBase, bannedUntil, liftBansOf } from './bans'
 import { isArriving } from './arrivals'
+import { musicOffFor } from '../shared/sound-prefs'
 import { TUTORIAL_VERSION, WELCOME_VERSION, SUPER_WELCOME_VERSION, ECLIPSE_STEP, ECLIPSE_STEP_INCOME_S, stepIndex } from '../shared/tutorial'
 
 const BASE_KEY = (a: string) => `base:${a}`
@@ -165,6 +166,8 @@ type Profil = {
   skin?: number
   /** Sound effects switched off from the menu. Absent means on. */
   sfxOff?: boolean
+  /** The music switched off from the menu. Absent until the player touches a sound switch (shared/sound-prefs.ts). */
+  musicOff?: boolean
   /** The title card has been seen, before it had versions: read as version 1 (shared/tutorial.ts). */
   welcomed?: boolean
   /** The last version of the title card this player has seen; the card shows once per version. */
@@ -2094,11 +2097,12 @@ export function marquerTousVus(address: string): number {
   return tous.length
 }
 
-/** Sound effects on or off, the player's own choice, kept with the profile. */
-export function setSfxOff(address: string, off: boolean): void {
+/** Effects and music, on or off, the player's own choices, kept with the profile. */
+export function setSoundPrefs(address: string, sfxOff: boolean, musicOff: boolean): void {
   const p = profiles.get(address)
-  if (!p || (p.sfxOff === true) === off) return
-  p.sfxOff = off
+  if (!p || ((p.sfxOff === true) === sfxOff && p.musicOff === musicOff)) return
+  p.sfxOff = sfxOff
+  p.musicOff = musicOff
   dirtyProfiles.add(address)
 }
 
@@ -3015,7 +3019,7 @@ export function startPlots(): void {
       }, { to: [address] })
       void room.send('inventory', { crates: [...(p.crates ?? [])] }, { to: [address] })
       void room.send('gearHeld', { counts: gearsOf(address) }, { to: [address] })
-      void room.send('index', { vus: [...(p.vus ?? [])], skin: p.skin ?? 0, sfxOff: p.sfxOff === true }, { to: [address] })
+      void room.send('index', { vus: [...(p.vus ?? [])], skin: p.skin ?? 0, sfxOff: p.sfxOff === true, musicOff: musicOffFor(p.musicOff, p.sfxOff) }, { to: [address] })
       void room.send('fusionState', { codes: [...(p.fusion ?? [])], made: -1 }, { to: [address] })
       pushQuests(address)
     }

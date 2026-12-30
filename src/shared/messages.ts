@@ -35,10 +35,10 @@ export const MESSAGES = {
   rebirthDone: Schemas.Map({ prestige: Schemas.Int, multiplier: Schemas.Int, kept: Schemas.Array(Schemas.Int) }),
 
 
-  index: Schemas.Map({ vus: Schemas.Array(Schemas.Int), skin: Schemas.Int, sfxOff: Schemas.Boolean }),
+  index: Schemas.Map({ vus: Schemas.Array(Schemas.Int), skin: Schemas.Int, sfxOff: Schemas.Boolean, musicOff: Schemas.Boolean }),
   setSkin: Schemas.Map({ mutation: Schemas.Int }),
   /** The player's own settings, kept with the profile: for now, whether sound effects are off. */
-  setPrefs: Schemas.Map({ sfxOff: Schemas.Boolean }),
+  setPrefs: Schemas.Map({ sfxOff: Schemas.Boolean, musicOff: Schemas.Boolean }),
   /** The title card was seen: it never shows again for this player. */
   welcomeSeen: Schemas.Map({ seen: Schemas.Boolean }),
   /** The super base's card of four pictures has been closed (client/super-welcome.tsx). */
@@ -201,6 +201,8 @@ export const MESSAGES = {
 
   /** The offline cap, bought one silo at a time (see `siloCost` in shared/economy.ts). */
   /** TEMPORARY, for the V1 playtest: a client's frame rate over the last minute (src/client/frame-rate.ts). */
+  // The language a phone is set to, said once on a first visit (client/phone-language.ts). Temporary.
+  phoneLanguage: Schemas.Map({ tag: Schemas.String }),
   frameRate: Schemas.Map({ average: Schemas.Float, worst: Schemas.Float, phone: Schemas.Boolean, build: Schemas.String, minute: Schemas.Int }),
   /** TEMPORARY: the interface trace, one line per received press (src/client/clics.ts). */
   uiTrace: Schemas.Map({

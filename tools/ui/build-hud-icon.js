@@ -548,6 +548,46 @@ function soundIcon(muted) {
   return png(S, S, px)
 }
 
+/** An ellipse, free to be tilted: the head of a note. */
+function oval(x, y, cx, cy, rx, ry, deg) {
+  const a = (deg * Math.PI) / 180
+  const dx = x - cx, dy = y - cy
+  const px = dx * Math.cos(a) + dy * Math.sin(a)
+  const py = -dx * Math.sin(a) + dy * Math.cos(a)
+  const k = Math.sqrt((px / rx) ** 2 + (py / ry) ** 2)
+  return Math.min(1, Math.max(0, 0.5 - (k - 1) * Math.min(rx, ry)))
+}
+
+/**
+ * The music switch, beside the speaker: two notes under one beam, struck through when off.
+ *
+ * The stems are the stroke of the speaker's waves, the pair fills the same height as the speaker,
+ * and the strike is its strike, clear ring included: two switches that read as one family.
+ */
+function musicIcon(off) {
+  const px = Buffer.alloc(SIZE * SIZE * 4)
+  const S = SIZE
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const fx = x + 0.5, fy = y + 0.5
+      let a = oval(fx, fy, S * 0.335, S * 0.685, S * 0.092, S * 0.070, -20)
+      a = Math.max(a, oval(fx, fy, S * 0.630, S * 0.628, S * 0.092, S * 0.070, -20))
+      a = Math.max(a, bar(fx, fy, S * 0.398, S * 0.492, S * 0.0275, S * 0.195, S * 0.02))
+      a = Math.max(a, bar(fx, fy, S * 0.693, S * 0.435, S * 0.0275, S * 0.195, S * 0.02))
+      a = Math.max(a, tilted(fx, fy, S * 0.5455, S * 0.300, S * 0.178, S * 0.052, S * 0.02, -11))
+      if (off) {
+        const clear = tilted(fx, fy, S * 0.5, S * 0.5, S * 0.34, S * 0.11, S * 0.08, 45)
+        a = a * (1 - clear)
+        a = Math.max(a, tilted(fx, fy, S * 0.5, S * 0.5, S * 0.30, S * 0.055, S * 0.05, 45))
+      }
+      const o = (y * S + x) * 4
+      px[o] = ENCRE[0]; px[o + 1] = ENCRE[1]; px[o + 2] = ENCRE[2]
+      px[o + 3] = Math.round(Math.min(1, a) * 255)
+    }
+  }
+  return png(S, S, px)
+}
+
 const fichiers = []
 // Les satellites restent blancs quoi qu'il arrive: ils sont sur la plaque BLEUE, ou le blanc
 // mesure 3,76 contre 1, au-dessus du plancher de 3 que ce depot s'impose dans theme.ts.
@@ -559,6 +599,8 @@ fichiers.push(['icon-holster.png', gunIcon(true)])
 fichiers.push(['ui-close.png', closeIcon()])
 fichiers.push(['ui-sound.png', soundIcon(false)])
 fichiers.push(['ui-mute.png', soundIcon(true)])
+fichiers.push(['ui-music.png', musicIcon(false)])
+fichiers.push(['ui-music-off.png', musicIcon(true)])
 // Les verbes du bouton contextuel, dans les deux encres. Le marteau de BUILD n'est pas ici:
 // The BUILD glyph is not drawn here: see tools/ui/build-mallet-icon.py.
 for (const [nom, dessin] of VERBES) {

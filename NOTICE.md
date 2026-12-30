@@ -4,6 +4,16 @@ Everything in `assets/` (models, sounds, textures, icons, avatar clips) is gener
 the scripts in `tools/`, with the exceptions listed below. The pistol, `assets/Models/gun.glb`, comes from the open Decentraland
 model catalog (`models.dclregenesislabs.xyz`).
 
+## Music
+
+`assets/sounds/music.ogg` is "Call to Adventure" by Kevin MacLeod (https://incompetech.com, 2013),
+licensed under Creative Commons: By Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/). Downloaded on 30 December 2026 from
+`incompetech.com/music/royalty-free/mp3-royaltyfree/Call%20to%20Adventure.mp3`. Changed: the levels
+are evened out so the quiet passages are heard under the game, the silence at the end is cut, and
+the file is re-encoded (`tools/sounds/level-music.py`). The credit players see is the last line of
+the world's description (`scene.json`).
+
 ## Jump and glider glyphs
 
 `tools/ui/vendor/joypad/double-jump-normal.svg` and `glide-normal.svg` are copied verbatim
