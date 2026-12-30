@@ -490,6 +490,8 @@ export const GEAR_MIN_PRICE = 240
  * is what a turret's charge is priced on; the other gear ignores it.
  */
 export const TRAP_GEAR = 0
+export const BOMB_GEAR = 4
+export const MINE_GEAR = 7
 export function gearPrice(gear: number, incomePerItem = 0): number {
   const g = GEARS[gear]
   if (g === undefined) return 0

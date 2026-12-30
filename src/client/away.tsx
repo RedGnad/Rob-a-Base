@@ -419,7 +419,7 @@ export const AwayPanel = (props: { hidden: boolean }) => {
                 textAlign="middle-left" textWrap="wrap" />
               {revenge !== undefined && (
                 <UiEntity uiTransform={{ width: BUTTON_W, height: TAP.height - 12, margin: { left: 12 } }}>
-                  <Btn label={`REVENGE  ${revengeLeft(revenge.until)}`} width={BUTTON_W} height={TAP.height - 12}
+                  <Btn id={revenge.id} label={`REVENGE  ${revengeLeft(revenge.until)}`} width={BUTTON_W} height={TAP.height - 12}
                     skin="danger" onClick={() => takeRevenge(revenge.id)} />
                 </UiEntity>
               )}

@@ -3,7 +3,7 @@ import { TOY, plasticDe } from './toy'
 import { sendOrHold } from './intent'
 import { engine, Transform, MeshRenderer, Material, Entity, AvatarModifierArea, AvatarModifierType, PlayerIdentityData } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
-import { Trap, GEARS, Cloaked, Bomb, CENTER } from '../shared/schemas'
+import { Trap, GEARS, TRAP_GEAR, MINE_GEAR, BOMB_GEAR, Cloaked, Bomb, CENTER } from '../shared/schemas'
 import { room } from '../shared/messages'
 import { formatIncome } from '../shared/loot-table'
 import { myClientAddress, alerter, pushToFeed } from './theft'
@@ -26,6 +26,8 @@ import { puff } from './impact'
 export const gearView = {
   /** Pocket counts by gear id, mirrored from the server on every wallet tick. */
   held: new Array<number>(GEARS.length).fill(0),
+  /** Mine that are out on the floor, by gear id: with the pocket, what the cap counts (shared/gear-cap.ts). */
+  placed: new Array<number>(GEARS.length).fill(0),
   /** Which placeable gear is being set right now, or -1: the marker is up while it is not -1. */
   placing: -1,
   /** True while my own cloak is on, so the HUD can say so. */
@@ -193,9 +195,11 @@ export function setupGear(): void {
   engine.addSystem(() => {
     const moi = myClientAddress()
     const vivants = new Set<number>()
+    gearView.placed.fill(0)
     for (const [e, t] of engine.getEntitiesWith(Trap)) {
       const id = e as unknown as number
       const mienne = t.owner.toLowerCase() === moi
+      if (mienne) gearView.placed[t.mine ? MINE_GEAR : TRAP_GEAR] += 1
       // A mine is drawn for the one player who set it. To everyone else it is floor.
       if (t.mine && !mienne) continue
       vivants.add(id)
@@ -215,6 +219,7 @@ export function setupGear(): void {
     // Bombs: a dark plate with a short life, everyone sees it coming for three seconds.
     for (const [e, b] of engine.getEntitiesWith(Bomb)) {
       const id = e as unknown as number
+      if (b.owner.toLowerCase() === moi) gearView.placed[BOMB_GEAR] += 1
       vivants.add(id)
       if (vues.has(id)) continue
       const tr = Transform.getOrNull(e)

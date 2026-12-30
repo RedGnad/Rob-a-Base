@@ -5,6 +5,7 @@ import {
   GEARS, Trap, TRAP_TRIGGER_RANGE, MINE_FREEZE_MS, gearPrice, luckCost, LUCK_MS,
   Cloaked, CLOAK_MS, CLOAK_COOLDOWN_MS, Bomb, BOMB_FUSE_MS, BOMB_RADIUS
 } from '../shared/schemas'
+import { atGearCap } from '../shared/gear-cap'
 import { room } from '../shared/messages'
 import { log } from './log'
 import {
@@ -73,7 +74,7 @@ export function startGear(): void {
       return
     }
     // The cap counts pocket AND floor together, as the reference does: five, wherever they are.
-    if (gearsOf(a)[gear] + placedTraps(a, gear) >= g.max) {
+    if (atGearCap(g.max, gearsOf(a)[gear], placedTraps(a, gear))) {
       void room.send('actionRejected', { action: 'gear', reason: `you already have ${g.max} ${g.name.toLowerCase()}s out or in your pocket`, antiCheat: false }, { to: [a] })
       return
     }

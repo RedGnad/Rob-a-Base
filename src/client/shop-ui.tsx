@@ -6,6 +6,7 @@ import { formatIncome } from '../shared/loot-table'
 import { PRESTIGE_CASH_SHARE } from '../shared/economy'
 import { SENTRY_TIERS, SUPER_SENTRY_TIER, sentryCap, MAX_FLOORS, SILO_MAX, SILO_STEP_S, prestigeTier, REBIRTH_MAX, prixParCharge, GEARS, gearPrice, LUCK_MS, OFFLINE_RATE } from '../shared/schemas'
 import { spokenDuration } from '../shared/duration'
+import { atGearCap } from '../shared/gear-cap'
 import { gearView, acheterGear, buyLuckCharm, wield, togglePlacing as basculerPosePiege, canPlace, estPosable, tirerLaCape } from './gear'
 import { carryView } from './carry'
 import { view } from './setup'
@@ -77,6 +78,8 @@ const Famille = (props: { titre: string; note?: string }) => (
 
 const Rang = (props: {
   key?: string
+  /** Names the row for its button's press: a word that never changes, where the title counts silos or seconds. */
+  id: string
   titre: string
   detail: string
   icone?: string
@@ -131,7 +134,7 @@ const Rang = (props: {
       uiTransform={{ width: '18%', height: RANG }} textAlign="middle-center" textWrap="nowrap" />
     <UiEntity uiTransform={{ width: '24%', height: TAP.menu, justifyContent: 'flex-end', alignItems: 'center' }}>
       {/* A lock must not dress as a button: LOCKED, OWNED and MAX take the quiet chip. */}
-      <Btn label={props.bouton} width={200} height={TAP.menu} primary={props.possible && !etat}
+      <Btn id={props.id} label={props.bouton} width={200} height={TAP.menu} primary={props.possible && !etat}
         skin={etat ? 'disabled' : undefined}
         onClick={() => {
           if (props.possible && !etat) props.onClick()
@@ -201,7 +204,7 @@ export const ShopContent = () => {
         every time the shop is.
       */}
       <Famille titre="PRESTIGE" />
-      <Rang
+      <Rang id="prestige"
         titre={sommet ? `PRESTIGE ${REBIRTH_MAX}` : `PRESTIGE ${theftView.prestige + 1}`}
         icone="ui-prestige.png"
         detail={sommet ? 'the last rung of the ladder'
@@ -213,7 +216,7 @@ export const ShopContent = () => {
         onClick={() => { closeMenu(); openPrestige() }} />
 
       <Famille titre="BUILD" />
-      <Rang
+      <Rang id="floor"
         titre={etage > 0 ? '+1 FLOOR' : 'FLOORS MAXED'}
         icone="ui-floor.png"
         detail={etage <= 0 ? `${MAX_FLOORS} floors is the cap`
@@ -235,7 +238,7 @@ export const ShopContent = () => {
         in minutes of production, and "banks 60 min away" read as an hour of absence when the
         shelves, at their offline rate, fill it in 2 h 51 (V1 scope, 1 Dec 2026).
       */}
-      <Rang
+      <Rang id="silo"
         titre={silo > 0 ? `+1 SILO  (${theftView.silos}/${SILO_MAX})` : `SILOS MAXED  (${SILO_MAX}/${SILO_MAX})`}
         icone="ui-silo.png"
         detail={`earns ${spokenDuration(theftView.offlineCapS / OFFLINE_RATE)} while away${silo > 0 ? `, then ${spokenDuration((theftView.offlineCapS + SILO_STEP_S) / OFFLINE_RATE)}` : ''}`}
@@ -261,7 +264,7 @@ export const ShopContent = () => {
         const prix = prixTourelle(i)
         const plein = ici !== null && ici.charges >= sentryCap(Math.max(theftView.sentryTier, i))
         return (
-          <Rang key={t.name}
+          <Rang key={t.name} id={t.name}
             titre={t.name}
             icone="ui-shield.png"
             detail={t.tithe > 0
@@ -279,7 +282,7 @@ export const ShopContent = () => {
         a charge, and its price is the server's own quote. It sits BELOW the tiers so the first
         screen keeps its cut (see `HAUTEUR_SHOP`).
       */}
-      <Rang key="repair"
+      <Rang key="repair" id="repair"
         titre="REPAIR ALL"
         icone="ui-shield.png"
         detail={theftView.repairCharges > 0
@@ -305,6 +308,9 @@ export const ShopContent = () => {
         // Worn gear is bought once and then simply held: the row says so instead of offering it again.
         const porte = !posable && held > 0
         const peutPoserCe = canPlace(g.id)
+        // One in the pocket is set before another is bought, and with all of them out there is nothing to buy.
+        const toSet = posable && held > 0
+        const full = posable && !toSet && atGearCap(g.max, held, gearView.placed[g.id] ?? 0)
         // The two weapons (slap id 2, taser id 5) are WIELDED from here: tap to hold, tap again for the gun.
         const armeDeG = g.id === 2 ? 'slap' as const : g.id === 5 ? 'taser' as const : null
         const estArme = armeDeG !== null && held > 0
@@ -318,14 +324,14 @@ export const ShopContent = () => {
         const estCape = g.id === 3 && held > 0
         const tenue = estArme && gearView.armeChoisie === armeDeG
         return (
-          <Rang key={g.name}
+          <Rang key={g.name} id={g.name}
             titre={estCape ? `${g.name}  \u00b7  ${gearView.cloaked ? 'INVISIBLE' : 'READY'}` : estArme ? `${g.name}  ·  ${tenue ? 'WIELDING' : 'OWNED'}` : porte ? `${g.name}  ·  WORN` : held > 0 ? `${g.name}  x${held}` : g.name}
             icone={`ui-gear-${g.id}.png`}
             detail={debloque ? (COURT[g.id] ?? g.verb) : `needs prestige ${g.prestige}`}
-            bouton={!debloque ? 'LOCKED' : estCape ? 'GO INVISIBLE' : estArme ? (tenue ? 'HOLD GUN' : 'WIELD') : porte ? 'OWNED' : peutPoserCe ? 'SET' : 'BUY'}
-            prix={estCape || estArme || porte || peutPoserCe ? 0 : prix}
-            possible={debloque && (estCape ? !gearView.cloaked && carryView.code < 0 : estArme || (!porte && (posable && held > 0 ? peutPoserCe : argent >= prix)))}
-            refus={estCape ? (gearView.cloaked ? 'already invisible' : 'not while carrying something') : posable && held > 0 && !peutPoserCe ? 'stand where it can be set' : `need ${formatIncome(prix)} coins`}
+            bouton={!debloque ? 'LOCKED' : estCape ? 'GO INVISIBLE' : estArme ? (tenue ? 'HOLD GUN' : 'WIELD') : porte ? 'OWNED' : toSet ? 'SET' : full ? 'MAX' : 'BUY'}
+            prix={estCape || estArme || porte || toSet || full ? 0 : prix}
+            possible={debloque && (estCape ? !gearView.cloaked && carryView.code < 0 : estArme || (!porte && (toSet ? peutPoserCe : !full && argent >= prix)))}
+            refus={estCape ? (gearView.cloaked ? 'already invisible' : 'not while carrying something') : toSet ? 'not while carrying something' : `need ${formatIncome(prix)} coins`}
             onClick={() => {
               if (estCape) { tirerLaCape(); closeMenu() }
               else if (estArme) { wield(tenue ? 'shoot' : (armeDeG as 'slap' | 'taser')); closeMenu() }
@@ -335,7 +341,7 @@ export const ShopContent = () => {
         )
       })}
       {/* Luck is the one thing here that is bought by the quarter hour, so its row shows the clock. */}
-      <Rang key="luck"
+      <Rang key="luck" id="luck"
         titre={theftView.luckSec > 0 ? `LUCKY CHARM  ·  ${mmss(theftView.luckSec)} LEFT` : 'LUCKY CHARM'}
         icone="ui-luck.png"
         detail={`x2 mutations, ${Math.round(LUCK_MS / 60000)} min`}

@@ -284,7 +284,7 @@ export const FusionPanel = () => {
                 )}
               </UiEntity>
               <UiEntity uiTransform={{ width: BUTTON_COL, height: buttonH, justifyContent: 'flex-end' }}>
-                <Btn label={!enough ? `${needs} NEEDED` : `FUSE  ${formatIncome(price)}`}
+                <Btn id={r.name} label={!enough ? `${needs} NEEDED` : `FUSE  ${formatIncome(price)}`}
                   width={BUTTON_COL - 10} height={buttonH} primary={enough && canPay}
                   onClick={() => {
                     // A press that cannot act says why: a silent button is pressed again (owner, 4 Sep).

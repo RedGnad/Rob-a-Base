@@ -8,6 +8,7 @@ import { sfxView, setSfx, volumeInitial, replay } from './sfx'
 import { musicView, setMusic } from './music'
 import { noterServi } from './clics'
 import { clientBinds, raise } from './press'
+import { pressKey } from './press-key'
 import { room } from '../shared/messages'
 
 /**
@@ -538,6 +539,8 @@ function pipInset(height: number): number {
 
 export const Btn = (props: {
   key?: string
+  /** The row this control sits in, when other rows on screen carry the same word (press-key.ts). */
+  id?: string
   label: string
   width: number
   primary?: boolean
@@ -564,7 +567,7 @@ export const Btn = (props: {
   const height = Math.round((props.height ?? TAP.height) * k)
   const width = Math.round(props.width * k)
   const actif = props.onClick !== undefined || props.bind !== undefined
-  const cle = `${props.label}|${props.width}`
+  const cle = pressKey(props.label, props.width, props.id)
   const enfonce = actif && (toucheEnfoncee(props.bind) || Date.now() - (presse.get(cle) ?? 0) < PRESSE_MS)
   /*
     ONE SHAPE, THREE VALUES. That is the whole language of a control.

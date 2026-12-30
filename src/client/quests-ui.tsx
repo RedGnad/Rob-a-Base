@@ -245,7 +245,7 @@ function QuestRow(props: { i: number; key?: string }): ReactEcs.JSX.Element {
       {pris && !pressing(`q${i}`) ? (
         <Btn label="CLAIMED" width={187} height={TAP.menu} size={TYPE.caption} skin="disabled" icon="ui-crate.png" />
       ) : fini ? (
-        <Btn label="CLAIM" width={187} height={TAP.menu} size={TYPE.caption} skin="success" icon="ui-crate.png"
+        <Btn id={`q${i}`} label="CLAIM" width={187} height={TAP.menu} size={TYPE.caption} skin="success" icon="ui-crate.png"
           scale={claimScale(`q${i}`)} iconLift={claimLift(`q${i}`)} flash={claimFlash(`q${i}`)}
           onClick={pris || pressing(`q${i}`) ? undefined : () => press(`q${i}`, () => claim(i))} />
       ) : (
@@ -332,7 +332,7 @@ export function QuestsContent(): ReactEcs.JSX.Element | null {
           {questsView.pris[3] === 1 && !pressing('q3') ? (
             <Btn label="CLAIMED" width={187} height={TAP.menu} size={TYPE.caption} skin="disabled" icon="ui-crate.png" />
           ) : (
-            <Btn label={allDone ? 'CLAIM' : 'LOCKED'} width={187} height={TAP.menu} size={TYPE.caption} icon="ui-crate.png"
+            <Btn id="q3" label={allDone ? 'CLAIM' : 'LOCKED'} width={187} height={TAP.menu} size={TYPE.caption} icon="ui-crate.png"
               skin={allDone ? 'success' : 'disabled'}
               scale={allDone ? claimScale('q3') : 1} iconLift={allDone ? claimLift('q3') : 0} flash={claimFlash('q3')}
               onClick={allDone && questsView.pris[3] !== 1 && !pressing('q3') ? () => press('q3', () => claim(3)) : undefined} />
