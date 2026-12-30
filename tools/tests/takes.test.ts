@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { TAKES, OWN_SOUNDS, filesOf, nextTake, pitchOf } from '../../src/client/takes.ts'
+import { SOUNDS, TAKES, clipsOf, filesOf, nextTake, pitchOf } from '../../src/client/takes.ts'
 
 const root = join(import.meta.dirname, '..', '..')
 /** The game's code, without the list under test. */
@@ -36,19 +36,40 @@ test('the draw holds at both ends of the dice', () => {
 })
 
 test('a tune never strays in pitch, a knock strays by three per cent at most', () => {
-  for (const name of OWN_SOUNDS) for (const roll of [0, 0.5, 1]) assert.ok(Math.abs(pitchOf(name, roll) - 1) <= 0.0301, name)
+  for (const name of SOUNDS) for (const roll of [0, 0.5, 1]) assert.ok(Math.abs(pitchOf(name, roll) - 1) <= 0.0301, name)
   for (const name of ['coin', 'take', 'slot', 'reveal', 'reveal-secret', 'bell'] as const) assert.equal(pitchOf(name, 1), 1)
   assert.notEqual(pitchOf('hit', 0), pitchOf('hit', 1))
 })
 
 test('every sound asked for has its files, and every file is asked for', () => {
-  const wanted = new Set(OWN_SOUNDS.flatMap(filesOf))
+  const wanted = new Set(SOUNDS.flatMap(filesOf))
   for (const [path] of sources.matchAll(/assets\/sounds\/[a-z-]+\.(?:wav|ogg)/g)) wanted.add(path)
   for (const path of wanted) assert.ok(existsSync(join(root, path)), `${path} is missing`)
   const there = readdirSync(join(root, 'assets/sounds')).filter((f) => !f.startsWith('.')).map((f) => `assets/sounds/${f}`)
   assert.deepEqual(there.filter((path) => !wanted.has(path)), [])
 })
 
-test('every own sound is played somewhere', () => {
-  for (const name of OWN_SOUNDS) assert.ok(sources.includes(`'${name}'`), `${name} is declared and never played`)
+/** Seconds in a file. WAV: the samples' bytes over the bytes a second. Ogg Vorbis: the last page's sample count over the rate its first header gives. */
+function seconds(path: string): number {
+  const file = readFileSync(join(root, path))
+  if (path.endsWith('.wav')) return (file.length - 44) / file.readUInt32LE(28)
+  return Number(file.readBigUInt64LE(file.lastIndexOf('OggS') + 6)) / file.readUInt32LE(file.indexOf('\x01vorbis') + 12)
+}
+
+test('a weapon held at its fastest is heard on every shot', () => {
+  for (const [name, constant] of [['shot', 'SHOT_COOLDOWN_MS'], ['slap', 'SLAP_COOLDOWN_MS'], ['taser', 'TASER_COOLDOWN_MS']] as const) {
+    const everyMs = Number(sources.match(new RegExp(`${constant} = (\\d+)`))?.[1])
+    assert.ok(everyMs > 0, constant)
+    const played = Number(sources.match(new RegExp(`\\['${name}', [\\d.]+(?:, ([\\d.]+))?\\]`))?.[1] ?? 1)
+    const clips = clipsOf(name)
+    const freeAt = clips.map(() => 0)
+    plays(clips.length).forEach((take, shot) => {
+      assert.ok(freeAt[take] <= shot * everyMs, `${name}: shot ${shot} falls on an emitter still sounding`)
+      freeAt[take] = shot * everyMs + seconds(clips[take]) * 1000 / (played * pitchOf(name, 0))
+    })
+  }
+})
+
+test('every sound is played somewhere', () => {
+  for (const name of SOUNDS) assert.ok(sources.includes(`'${name}'`), `${name} is declared and never played`)
 })

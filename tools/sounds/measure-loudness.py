@@ -20,9 +20,8 @@ source = '\n'.join(open(f, encoding='utf-8').read() for f in glob.glob(os.path.j
 played = {}
 for pattern, where in (
         (r"(?:playOwn|cue)\('([a-z-]+)', ([0-9.]+)", 'own'),
-        (r"\['([a-z-]+)', ([0-9.]+)\]", 'own'),                                             # the tables: verbs, reveals
-        (r"sounds/([a-z-]+)\.wav'[^\n]*?volume: (?:volumeInitial\()?([0-9.]+)", 'world'),
-        (r"emitter\('assets/sounds/([a-z-]+)\.wav', ([0-9.]+)", 'world')):
+        (r"\['([a-z-]+)', ([0-9.]+)(?:, [0-9.]+)?\]", 'own'),                                             # the tables: verbs, reveals, weapons
+        (r"placeSound\('([a-z-]+)', ([0-9.]+)", 'world')):
     for name, volume in re.findall(pattern, source):
         played.setdefault(name, set()).add((float(volume), where))
 

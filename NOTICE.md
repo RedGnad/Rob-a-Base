@@ -17,11 +17,14 @@ the world's description (`scene.json`).
 ## Effects made from recordings
 
 The numbered files of `assets/sounds/` (`hit-1.ogg`, `coin-2.ogg`, `reveal-huge-1.ogg` ...) are cut, retuned
-and mixed by `tools/sounds/real/make.py` from recordings released under Creative Commons Zero (CC0),
+and mixed by `tools/sounds/real/make.py` from recordings and effects released under Creative Commons Zero (CC0),
 downloaded on 30 December 2026: instruments of the Versilian Community Sample Library
-(https://github.com/sgossner/VCSL), a wooden crate broken open by kevinkace, coins by Rocotilos and by
-Flem0527 (https://freesound.org). Credit is not required; it is given here because the sounds are
-theirs. Every file is named in `tools/sounds/real/SOURCES.md`.
+(https://github.com/sgossner/VCSL) and of VSCO 2 Community Edition (https://github.com/sgossner/VSCO-2-CE), sounds of
+Kenney's Impact Sounds and Sci-fi Sounds (https://kenney.nl) and of rubberduck's "100 CC0 metal and wood SFX"
+(https://opengameart.org), and, from https://freesound.org, sounds by kevinkace, Rocotilos, Flem0527,
+elliott.klein, The_Chemical_Workshop, nioczkus, brandondelehoy, modusmogulus, AnthonyChan0, magnuswaker,
+Dredile, Guy_Personface, wubitog, birdOfTheNorth, p1xol, pfranzen and kasparsj. Credit is not required; it is
+given here because the sounds are theirs. Every file is named in `tools/sounds/real/SOURCES.md`.
 
 ## Jump and glider glyphs
 

@@ -1,4 +1,4 @@
-import { AudioSource, engine, Entity, Physics, Transform } from '@dcl/sdk/ecs'
+import { engine, Physics, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { room } from '../shared/messages'
 import { itemColor, rarityOf, mutationDe } from '../shared/loot-table'
@@ -6,7 +6,7 @@ import { myClientAddress } from './theft'
 import { combatView } from './combat'
 import { stealBurst } from './vfx'
 import { puff } from './impact'
-import { replay } from './sfx'
+import { placeSound, playAt } from './sfx'
 import { cue } from './ui-kit'
 
 /*
@@ -22,9 +22,9 @@ import { cue } from './ui-kit'
 const PUSH = 11
 /** A round fired from this close or nearer pushes with its full weight; it is never a launch pad. */
 const PUSH_RADIUS = 40
-let speaker: Entity | null = null
 
 export function setupRescue(): void {
+  const voice = placeSound('rescue', 0.8)
   room.onMessage('rescue', (d) => {
     const at = Vector3.create(d.x, d.y + 1.1, d.z)
     const hex = itemColor(rarityOf(d.code), mutationDe(d.code))
@@ -35,14 +35,7 @@ export function setupRescue(): void {
       combatView.savedAt = Date.now()
       cue('rescue', 0.85)
     } else {
-      if (speaker === null) {
-        speaker = engine.addEntity()
-        Transform.create(speaker, {})
-        AudioSource.create(speaker, { audioClipUrl: 'assets/sounds/rescue.wav', playing: false, loop: false, volume: 0.8 })
-      }
-      const t = Transform.getMutableOrNull(speaker)
-      if (t !== null) t.position = at
-      replay(speaker)
+      playAt(voice, at)
     }
     if (d.id.toLowerCase() === me) {
       const body = Transform.getOrNull(engine.PlayerEntity)

@@ -1,10 +1,10 @@
-import { engine, Transform, GltfContainer, AudioSource, Entity } from '@dcl/sdk/ecs'
+import { engine, Transform, GltfContainer, Entity } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { room } from '../shared/messages'
 import { PENDING_CAP_S } from '../shared/schemas'
 import { theftView, pendingShown } from './theft'
 import { sendOrHold } from './intent'
-import { replay, volumeInitial } from './sfx'
+import { Voice, placeSound, playAt } from './sfx'
 import { currentStep } from './tutorial'
 import { COIN_MODEL, COIN_THICKNESS, COIN_SPIN_TURNS_PER_S, STAGGER_MS, STAGGER_MAX_MS, coinSpin, flightPose } from './coin-flight'
 
@@ -91,7 +91,7 @@ let lastFlight = 0
 /** The first collect of the session happened: the collect step's early coin is over. */
 let collectedOnce = false
 let lastTink = 0
-let tink: Entity | null = null
+let tink: Voice | null = null
 let lastSync = 0
 
 /** A coin's diameter before the pot's growth: a rarer piece makes a bigger coin, as it does when it rises. */
@@ -152,8 +152,7 @@ export function potCoinLanded(key: number): void {
   if (me === null || tink === null || now - lastTink < TINK_EVERY_MS) return
   if (Math.hypot(me.position.x - w.x, me.position.z - w.z) > TINK_RANGE_M) return
   lastTink = now
-  Transform.getMutable(tink).position = Vector3.create(w.x, w.y, w.z)
-  replay(tink)
+  playAt(tink, Vector3.create(w.x, w.y, w.z), 1.6)
 }
 
 /** Every waiting coin takes off for the player, nearest first. */
@@ -180,9 +179,7 @@ function easeOutBack(k: number): number {
 }
 
 export function setupPotCoins(): void {
-  tink = engine.addEntity()
-  Transform.create(tink, { position: Vector3.create(0, -50, 0) })
-  AudioSource.create(tink, { audioClipUrl: 'assets/sounds/tink.wav', playing: false, loop: false, volume: volumeInitial(0.12, tink), pitch: 1.6 })
+  tink = placeSound('tink', 0.12)
 
   // The server banked the pot (button, touch, or a purchase that collected first): the coins go.
   room.onMessage('collected', () => {

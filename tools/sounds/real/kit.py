@@ -36,6 +36,15 @@ def take(name, pre=0.004, at=0.05):
     return x / np.abs(x).max()
 
 
+def cut(name, a, b, into=0.002, out=0.02):
+    """A stretch of a longer recording, in seconds, with its ends rounded and its peak at 1."""
+    x = pcm(os.path.join(RECORDINGS, name))[int(a * RATE):int(b * RATE)]
+    i, o = int(into * RATE), int(out * RATE)
+    x[:i] *= np.linspace(0, 1, i)
+    x[-o:] *= np.linspace(1, 0, o)
+    return x / np.abs(x).max()
+
+
 def pitch(x, ratio):
     """Faster or slower, tone and speed together: what a sampler does between two recorded notes."""
     t = np.arange(0, len(x) - 1, ratio)
@@ -50,6 +59,23 @@ def fall(x, hold_s, tau):
     """Holds, then falls with the given time constant: a tail that leaves instead of being cut."""
     t = np.arange(len(x)) / RATE
     return x * np.where(t < hold_s, 1, np.exp(-(t - hold_s) / tau))
+
+
+def swell(x, up, hold_s, tau):
+    """Comes up, stays, leaves: an energy that switches on."""
+    t = np.arange(len(x)) / RATE
+    return x * np.where(t < up, np.sin(np.pi / 2 * np.minimum(1, t / up)) ** 2,
+                        np.where(t < up + hold_s, 1, np.exp(-(t - up - hold_s) / tau)))
+
+
+def glide(x, first, last, seconds):
+    """Played faster and faster, or slower and slower: the pitch goes from one ratio to the other."""
+    u = np.arange(int(seconds * RATE)) / (seconds * RATE)
+    at = np.cumsum(first * (last / first) ** u)
+    at = at[at < len(x) - 2]
+    i = at.astype(int)
+    f = at - i
+    return x[i] * (1 - f) + x[i + 1] * f
 
 
 def rise(x, ms):
@@ -119,6 +145,13 @@ def end(x, ms=12):
     y = x.copy()
     y[-n:] *= np.linspace(1, 0, n) ** 2
     return y
+
+
+def leave(x, seconds):
+    """The last part of a ring goes away on a curve."""
+    t = np.arange(len(x)) / RATE
+    T = len(x) / RATE
+    return x * np.where(t < T - seconds, 1, np.cos((t - T + seconds) / seconds * np.pi / 2).clip(0) ** 2)
 
 
 def loud(x):

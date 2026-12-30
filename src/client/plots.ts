@@ -1,9 +1,9 @@
 import { TOY, plastic, plasticDe, acrylic, montable, remonter, demonter, spinLoop, rarityShape, clearShape, toyPedestal, podiumHeight, clearPedestal, PEDESTAL_THICKNESS, toyLight, clearLight, LIGHT_MIN_GLOW, demolir, accentDe, modelesDe, estMetal, metalMaterial, toyRays, clearRays, spawnRays, toyFloat, itemFile, shelfFile, poolTier } from './toy'
 import { buildSuperFx, foldTower } from './super-base'
 import { PRODUCTION_PER_RARITY } from '../shared/economy'
-import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, AudioSource, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
+import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRenderer, MeshCollider, GltfContainer, GltfContainerLoadingState, LoadingState, VisibilityComponent, Material, TextShape, Billboard, BillboardMode, Entity, PointerEvents, PointerEventType, InputAction, inputSystem, Tween, TweenSequence, ColliderLayer, EasingFunction, TweenLoop } from '@dcl/sdk/ecs'
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
-import { playOwn, replay } from './sfx'
+import { Voice, placeSound, playAt, playOwn } from './sfx'
 import {
   Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, rampFoot, rampTop, amongShelves, RAMP_RUN, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
@@ -1845,24 +1845,12 @@ const SIGN_OFFSET = 0.295 + SIGN_PLATE_BEHIND
 const SIGN_OFFSET_STACKED = 0.385 + SIGN_PLATE_BEHIND
 
 /*
-  Two sounds the base makes, from two emitters moved to where the thing happens: the
+  Two sounds the base makes, played from where the thing happens: the
   sentry's zap at its cone, the seal at the door. Positional, so a player across the plaza
   hears a base seal or a sentry fire without a line of text.
 */
-let zapEmitter: Entity | null = null
-let sealEmitter: Entity | null = null
-function emitter(clip: string, volume: number): Entity {
-  const e = engine.addEntity()
-  Transform.create(e, { position: Vector3.create(0, -50, 0) })
-  AudioSource.create(e, { audioClipUrl: clip, playing: false, loop: false, volume })
-  return e
-}
-function jouerA(e: Entity | null, at: Vector3): void {
-  if (e === null) return
-  const t = Transform.getMutableOrNull(e)
-  if (t !== null) t.position = Vector3.create(at.x, at.y, at.z)
-  replay(e)
-}
+let zapVoice: Voice | null = null
+let sealVoice: Voice | null = null
 
 /** A base's world point from a local offset, through the base's own facing. */
 function pointDeBase(racine: Entity, dx: number, y: number, dz: number): Vector3 | null {
@@ -1906,7 +1894,7 @@ function tirDeSentinelle(ownerId: string, floor: number, at: Vector3): void {
       duration: 260,
       easingFunction: EasingFunction.EF_EASEOUTQUAD
     })
-    jouerA(zapEmitter, from)
+    playAt(zapVoice, from)
     return
   }
 }
@@ -1937,7 +1925,7 @@ function forcedTurret(ownerId: string, floor: number): void {
     // Hung, the parts fall to the storey's floor; standing on the corner tower, none sinks into it.
     burstSentry(v.racine, st.position, k, yaw, hang, hang ? FLOOR_HEIGHT - 0.4 : 0)
     const middle = pointDeBase(v.racine, st.position.x, st.position.y + (hang ? -0.7 : 0.7) * k, st.position.z)
-    if (middle !== null) { turretBurst(middle); jouerA(zapEmitter, middle) }
+    if (middle !== null) { turretBurst(middle); playAt(zapVoice, middle) }
     return
   }
 }
@@ -2050,8 +2038,8 @@ export function setupPlots(): void {
   setupSentries()
   // Volumes from the ledger in tools/sounds/README.md: the seal measured among the three
   // loudest files at full volume.
-  zapEmitter = emitter('assets/sounds/zap.wav', 0.8)
-  sealEmitter = emitter('assets/sounds/seal.wav', 0.7)
+  zapVoice = placeSound('zap', 0.8)
+  sealVoice = placeSound('seal', 0.7)
   room.onMessage('sentryShot', (d) => tirDeSentinelle(d.ownerId, d.floor, Vector3.create(d.x, d.y, d.z)))
   room.onMessage('sentryForced', (d) => forcedTurret(d.ownerId, d.floor))
   room.onMessage('bannedFrom', (d) => { keptOut.set(d.ownerId.toLowerCase(), Date.now() + d.leftMs) })
@@ -2226,7 +2214,7 @@ export function setupPlots(): void {
       else if (p.lockedUntil > v.lockSeen + 1000 && p.lockedUntil > serverNow() + 500) {
         v.lockSeen = p.lockedUntil
         const porte = pointDeBase(v.racine, 0, 1.2, BASE_SIDE / 2)
-        if (porte !== null) jouerA(sealEmitter, porte)
+        if (porte !== null) playAt(sealVoice, porte)
         // The glass keeps everyone but the owner out, so whoever is inside when it seals is put out at the door.
         if (p.ownerId.toLowerCase() !== myClientAddress()) expulser(Vector3.create(t.position.x, 0, t.position.z), p.floors)
       } else if (p.lockedUntil < v.lockSeen) v.lockSeen = p.lockedUntil

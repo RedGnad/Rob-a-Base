@@ -35,5 +35,5 @@ __pycache__/
 !tools/**/*.js
 AGENTS.md
 
-# The recordings the effects are made from: 21 MB, listed in tools/sounds/real/SOURCES.md.
+# The recordings the effects are made from: 44 MB, listed in tools/sounds/real/SOURCES.md.
 tools/sounds/real/recordings/

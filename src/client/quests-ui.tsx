@@ -66,7 +66,7 @@ function claimDaily(): void { sendOrHold(() => { void room.send('claimDaily', {}
   - at rest, only the FIRST claimable control moves: it breathes six percent once a second and
     its crate hops with it. Claim it and the next one takes the motion;
   - on the press, the control squashes to 90 percent, pops to 112 and settles (squash and
-    stretch, as BUILD HERE does), under a white flash; the server's answer plays reward.wav;
+    stretch, as BUILD HERE does), under a white flash; the server's answer plays the reward;
   - the crate leaves the button, swells 30 percent and falls in a curve towards the bottom of
     the screen, where the OPEN button will hold it;
   - when the HUD is back, that button's icon swells 30 percent for a quarter of a second.

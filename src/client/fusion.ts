@@ -1,4 +1,4 @@
-import { engine, Transform, MeshRenderer, MeshCollider, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Entity, ColliderLayer, Tween, TweenSequence, EasingFunction, GltfContainer, AudioSource, timers } from '@dcl/sdk/ecs'
+import { engine, Transform, MeshRenderer, MeshCollider, Material, PointerEvents, PointerEventType, InputAction, inputSystem, Entity, ColliderLayer, Tween, TweenSequence, EasingFunction, GltfContainer, timers } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Fusion, FUSION_POS, FUSION_NEEDS, FUSION_ECHELLE, FUSION_RANGE, CENTER, fusionNeeds } from '../shared/schemas'
 import { room } from '../shared/messages'
@@ -10,7 +10,7 @@ import { openFuser, closeFuser, fuserPanelView, fuserOffer, refreshFuserOffer } 
 import { clicMonde } from './monde'
 import { pushToFeed } from './theft'
 import { fuseBurst, startFuserSteam, steamPuff, steamBreath } from './vfx'
-import { replay, volumeInitial } from './sfx'
+import { placeSound, playPlaced } from './sfx'
 
 /**
  * The fusion machine, client side: a small steam machine across the walk from the merchant, with three
@@ -229,16 +229,14 @@ export function setupFuser(): void {
   startFuserSteam(machinePoint(CHIMNEY_TOP))
 
   // Its voice comes from it, so a passer-by turns towards it.
-  const voice = engine.addEntity()
-  Transform.create(voice, { parent: racine, position: Vector3.create(0, 1.4, 0) })
-  AudioSource.create(voice, { audioClipUrl: 'assets/sounds/hum.wav', playing: false, loop: false, volume: volumeInitial(0.45, voice) })
+  const voice = placeSound('hum', 0.45, racine, 1.4)
 
   let near = false
   let wokeAt = -WAKE_REST_MS
   const wake = (): void => {
     const share = fedShare()
     const fed = funnelsFull(share)
-    replay(voice)
+    playPlaced(voice)
     steamBreath(machinePoint(CHIMNEY_TOP))
     // The needle kicks one mark up and falls back to what has really been fed.
     const rest = Quaternion.fromEulerDegrees(0, 0, needleDeg(share))

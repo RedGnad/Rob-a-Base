@@ -1,10 +1,10 @@
 import { FESTIVE } from '../shared/festive'
 import {
   engine, Transform, MeshRenderer, MeshCollider, Material, TextShape, Billboard, BillboardMode,
-  PointerEvents, PointerEventType, InputAction, AudioSource, Entity, ColliderLayer, Animator, GltfContainer
+  PointerEvents, PointerEventType, InputAction, Entity, ColliderLayer, Animator, GltfContainer
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
-import { playOwn, replay, volumeInitial } from './sfx'
+import { placeSound, playOwn, playPlaced } from './sfx'
 import { puff } from './impact'
 import { Raid, RAID_RAGE_AT, RAID_SWIPE_RANGE } from '../shared/schemas'
 import { room } from '../shared/messages'
@@ -286,9 +286,7 @@ export function setupRaid(): void {
   }
 
   // The slam is heard from the boss, so only the players near it hear it loud.
-  const slamVoice = engine.addEntity()
-  Transform.create(slamVoice, { parent: root })
-  AudioSource.create(slamVoice, { audioClipUrl: 'assets/sounds/slam.wav', playing: false, loop: false, volume: volumeInitial(0.9, slamVoice) })
+  const slamVoice = placeSound('slam', 0.9, root)
   /*
     The wind-up is heard as well as seen: a growl rising to the impact, so a player can dodge
     without looking at the floor, and sound is the cheapest layer of feedback there is (Jonasson
@@ -296,9 +294,7 @@ export function setupRaid(): void {
     seconds (`tools/sounds/build-raid.py`), so it always ends on the slam: deeper when calm,
     higher and quicker in rage.
   */
-  const windVoice = engine.addEntity()
-  Transform.create(windVoice, { parent: root })
-  AudioSource.create(windVoice, { audioClipUrl: 'assets/sounds/windup.wav', playing: false, loop: false, volume: volumeInitial(0.8, windVoice) })
+  const windVoice = placeSound('windup', 0.8, root)
 
   /*
     The slam's shock wave: a ring that leaves the boss's feet and stops on the edge of the disc
@@ -331,9 +327,7 @@ export function setupRaid(): void {
     windLocal = Date.now()
     windMs = Math.max(100, d.ms)
     windAt = { x: d.x, z: d.z }
-    const voice = AudioSource.getMutableOrNull(windVoice)
-    if (voice !== null) voice.pitch = 0.65 / (windMs / 1000)
-    replay(windVoice)
+    playPlaced(windVoice, 0.65 / (windMs / 1000))
     // Enraged, the fill burns orange: the same disc, coming quicker.
     if (d.rage !== fillRage) { fillRage = d.rage; Material.setPbrMaterial(fill, fillLook(d.rage)) }
     // Said once a session, to whoever stands in it: the disc is the rule, the words teach it.
@@ -498,7 +492,7 @@ export function setupRaid(): void {
         if (!burst) {
           burst = true
           bossDeathBurst(drawn.x, HEIGHT, drawn.z)
-          replay(slamVoice)
+          playPlaced(slamVoice)
         }
         exit = 'none'
       } else if (exit === 'leave') {
@@ -566,7 +560,7 @@ export function setupRaid(): void {
       landed = true
       impactLocal = now
       bossLandBurst(drawn.x, drawn.z)
-      replay(slamVoice)
+      playPlaced(slamVoice)
     }
 
     setRage(r.hp > 0 && r.hp <= r.hpMax * RAID_RAGE_AT)
@@ -581,7 +575,7 @@ export function setupRaid(): void {
         if (raging !== waveRage) { waveRage = raging; Material.setPbrMaterial(wave, waveLook(raging)) }
         hideZone()
         bossSlamBurst(drawn.x, drawn.z, raging)
-        replay(slamVoice)
+        playPlaced(slamVoice)
       }
     }
 

@@ -1,11 +1,12 @@
 import { playRicochet } from './immunity'
 import { plasticDe } from './toy'
-import { engine, Transform, MeshRenderer, Material, Entity, GltfContainer, InputAction, inputSystem, PointerEventType, AudioSource, AvatarAttach, AvatarAnchorPointType, PlayerIdentityData, CameraMode, CameraType, CameraModeArea, AvatarMask, timers, MaterialTransparencyMode, MeshCollider, ColliderLayer, pointerEventsSystem } from '@dcl/sdk/ecs'
+import { engine, Transform, MeshRenderer, Material, Entity, GltfContainer, InputAction, inputSystem, PointerEventType, AvatarAttach, AvatarAnchorPointType, PlayerIdentityData, CameraMode, CameraType, CameraModeArea, AvatarMask, timers, MaterialTransparencyMode, MeshCollider, ColliderLayer, pointerEventsSystem } from '@dcl/sdk/ecs'
 import { triggerSceneEmote, stopEmote } from '~system/RestrictedActions'
 import { getPlayer } from '@dcl/sdk/players'
 import { isMobile } from '@dcl/sdk/platform'
 import { Color4, Color3, Vector3, Quaternion } from '@dcl/sdk/math'
-import { playOwn, replay } from './sfx'
+import { playOwn } from './sfx'
+import { OwnSound } from './takes'
 import { FESTIVE } from '../shared/festive'
 import { SHOT_RANGE, SHOT_COOLDOWN_MS, inShotCone, LOOT_OWNER_LOCK_MS, SLAP_RANGE, SLAP_COOLDOWN_MS, TASER_COOLDOWN_MS, RAID_HIT_RANGE, Carried, Prying } from '../shared/schemas'
 import { AutoFire, BOSS_TARGET, Reticle } from '../shared/auto-fire'
@@ -325,16 +326,15 @@ function equiperArme(g: Gun | null, type: ArmeType): void {
   for (const e of g.parts) engine.removeEntity(e)
   g.parts = modeleArme(g.poignee, type, g !== vue)
   g.type = type
-  // The sound follows the weapon: a paddle thwacks, a taser crackles, only a gun reports.
-  const s = AudioSource.getMutableOrNull(g.racine)
-  if (s !== null) s.audioClipUrl = SON_ARME[type]
 }
 
-/** What each weapon sounds like on the tap. */
-const SON_ARME: Record<ArmeType, string> = {
-  shoot: 'assets/sounds/shot.wav',
-  slap: 'assets/sounds/slap.wav',
-  taser: 'assets/sounds/taser.wav'
+/**
+ * What each weapon sounds like on the tap: a paddle thwacks, a taser crackles, only a gun reports.
+ * Raised to full volume for the phone ("un peu faiblard", founder, 10 Sep), then back to 0.8 for the
+ * desktop ("un peu trop fort", 11 Sep). The gun and the taser play a touch lower than their files.
+ */
+const WEAPON_SOUND: Record<ArmeType, [name: OwnSound, volume: number, pitch?: number]> = {
+  shoot: ['shot', 0.8, 0.9], slap: ['slap', 0.8], taser: ['taser', 0.8, 0.9]
 }
 
 /** Reads before it writes, so calling it every frame costs nothing when nothing changed. */
@@ -457,16 +457,6 @@ export function setupCombat(): void {
       transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND, castShadows: false
     })
   })
-
-  /*
-    A report of its own. The gun fired the crate-smash clip at half volume: a shot sounded
-    like a thud on wood, and testers said the weapon felt like nothing (3 Sep). And a
-    second, separate cue when the round LANDS, on the player, so fire and hit are told apart
-    by ear: the hit marker's tick, the genre's convention.
-  */
-  // Loud and a touch lower in pitch, still a toy's pop: raised to full volume for the phone ("un peu
-  // faiblard", owner, 10 Sep), then back to 0.8 for the desktop ("un peu trop fort", 11 Sep).
-  AudioSource.create(ancre, { audioClipUrl: 'assets/sounds/shot.wav', playing: false, loop: false, volume: 0.8, pitch: 0.9 })
 
   /*
     Any move of the player puts the weapon away first.
@@ -1154,9 +1144,13 @@ function tirer(now: number): boolean {
       if (portee > 0.01) lancerTraceur(debut, Vector3.scale(trait, 1 / portee), portee, false, anchor !== null, FESTIVE)
     }
   }
-  if (vue !== null) {
-    replay(vue.racine)
-  }
+  /*
+    A report of its own. The gun fired the crate-smash clip at half volume: a shot sounded
+    like a thud on wood, and testers said the weapon felt like nothing (3 Sep). And a
+    second, separate cue when the round LANDS, so fire and hit are told apart by ear: the hit
+    marker's tick, the genre's convention.
+  */
+  if (vue !== null) playOwn(...WEAPON_SOUND[vue.type])
   return true
 }
 

@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """
-Two acts of the game that made no sound at all: taking the lift, and drawing the weapon.
+Four verbs of the loop: the lift, a delivery, GIVE and DROP, BUY and OUTBID.
 
-The pad's buttons were silent (the panels click, the thumb pad did not), and two of the
-verbs behind them had no audible answer either: pressing GO UP teleported the player a floor
-higher in silence, and F drew the gun in silence. Game audio's first rule is that an input
-without a reply reads as an input that did not register, which is exactly what the owner
-asked about (5 Sep: "est-ce que chaque input contextuel a un son en feedback ?").
+Game audio's first rule is that an input without a reply reads as an input that did not register,
+which is what the founder asked about (5 Sep: "est-ce que chaque input contextuel a un son en feedback ?").
 
-  lift.wav     a short rising whoosh with a soft thud at the top: the ride and the arrival
-  draw.wav     a rub of cloth rising, then the latch: something leaving a holster
-  holster.wav  the push, the same rub falling, a padded stop: the same thing going back
+  lift.wav     a short breath upward
+  deliver.wav  a padded thud and one warm low note
+  put.wav      a soft set-down
+  till.wav     two bright notes, the till answering the money
 
-Both are short, mono, 22 kHz, and cost a few kilobytes: same recipe as the other generators
-in this folder, sine partials shaped by an envelope, no samples.
+He heard each of them beside a version made from recordings and kept these (30 Dec 2026). The other
+verbs this script made are now in `real/`.
+
+All are short, mono, 22 kHz, and cost a few kilobytes: sine partials and a little noise shaped by an
+envelope, no samples.
 
 Run: python3 tools/sounds/build-verbs.py
 """
@@ -66,79 +67,6 @@ def lift():
     return out
 
 
-def resonant(samples, freq_of, r=0.965):
-    """Noise through a two pole resonator whose centre glides: the only way a synthesised
-    hiss reads as a MATERIAL (cloth, leather) rather than as a beep. `freq_of(t)` is the
-    centre in hertz at time t; `r` sets the ring, near one for a narrow band."""
-    out = [0.0] * len(samples)
-    y1 = y2 = 0.0
-    for i, x in enumerate(samples):
-        w = 2 * math.pi * freq_of(i / RATE) / RATE
-        y = x + 2 * r * math.cos(w) * y1 - r * r * y2
-        out[i] = y
-        y2, y1 = y1, y
-    peak = max(1e-6, max(abs(v) for v in out))
-    return [v / peak for v in out]
-
-
-def draw():
-    """Drawing: a swept rub of cloth, rising, then the small latch at the end.
-
-    The first version was a click and a rising sine, and a sine is a whistle: it said "beep",
-    not "an object leaving a holster" (owner, 5 Sep). What the ear files under "drawn" is
-    friction first, the band of a hiss sliding UP as the thing comes free, and only then a
-    short hard contact, the catch letting go at the top of the travel. Under a fifth of a
-    second, because the owner was right that short was the part that worked.
-    """
-    n = int(RATE * 0.19)
-    g = noise(23)
-    raw = [next(g) for _ in range(n)]
-    rub = resonant(raw, lambda t: 650 + 1900 * min(1.0, t / 0.12))
-    out = [0.0] * n
-    g2 = noise(29)
-    for i in range(n):
-        t = i / RATE
-        env = min(1.0, t / 0.012) * math.exp(-max(0.0, t - 0.05) * 22)     # swells, then fades
-        s = 0.55 * rub[i] * env
-        if t >= 0.125:                                                     # the latch
-            u = t - 0.125
-            s += 0.9 * next(g2) * math.exp(-u * 420) + 0.6 * math.sin(2 * math.pi * 1750 * u) * math.exp(-u * 160)
-        else:
-            next(g2)
-        out[i] = s
-    return out
-
-
-def holster():
-    """Putting away: the latch first, then the same rub falling, and a soft seat at the end.
-
-    The mirror of `draw`, and a different file, so the two acts are told apart by ear: the
-    contact comes first because the thing is pushed home, the hiss slides DOWN as it goes in,
-    and it ends on a low, padded stop rather than on a click.
-    """
-    n = int(RATE * 0.21)
-    g = noise(31)
-    raw = [next(g) for _ in range(n)]
-    rub = resonant(raw, lambda t: 2300 - 1600 * min(1.0, max(0.0, t - 0.02) / 0.13))
-    out = [0.0] * n
-    g2 = noise(37)
-    for i in range(n):
-        t = i / RATE
-        s = 0.0
-        if t < 0.03:                                                       # the push
-            s += 0.7 * next(g2) * math.exp(-t * 300)
-        else:
-            next(g2)
-        if t >= 0.02:
-            u = t - 0.02
-            s += 0.5 * rub[i] * min(1.0, u / 0.015) * math.exp(-max(0.0, u - 0.06) * 24)
-        if t >= 0.15:                                                      # the seat
-            u = t - 0.15
-            s += 0.8 * math.sin(2 * math.pi * 150 * u) * math.exp(-u * 70)
-        out[i] = s
-    return out
-
-
 def deliver():
     """A crate landing at your base: a padded thud and one warm low note.
 
@@ -162,23 +90,6 @@ def deliver():
         s += 0.9 * math.sin(2 * math.pi * 196 * t) * math.exp(-t * 14) * min(1.0, t / 0.01)
         s += 0.25 * math.sin(2 * math.pi * 392 * t) * math.exp(-t * 22)
         out[i] = s
-    return out
-
-
-if __name__ == '__main__':
-    write('lift.wav', lift(), 0.85)
-    write('draw.wav', draw(), 0.8)
-    write('holster.wav', holster(), 0.8)
-    write('deliver.wav', deliver(), 0.7)
-
-
-def knock():
-    """BUILD: a wooden knock, the mallet meeting the ground."""
-    n = int(RATE * 0.18); out = [0.0] * n; g = noise(3)
-    for i in range(n):
-        t = i / RATE
-        e = math.exp(-t * 34)
-        out[i] = (0.7 * math.sin(2 * math.pi * 190 * t) + 0.3 * math.sin(2 * math.pi * 320 * t)) * e + next(g) * math.exp(-t * 300) * 0.5
     return out
 
 
@@ -206,31 +117,6 @@ def till():
     return out
 
 
-def hum():
-    """FUSE: a short rising hum, a machine taking something in."""
-    n = int(RATE * 0.34); out = [0.0] * n
-    for i in range(n):
-        t = i / RATE
-        f = 120 + 260 * (t / 0.34) ** 1.6
-        e = math.sin(math.pi * min(1.0, t / 0.34)) ** 0.8
-        out[i] = (0.6 * math.sin(2 * math.pi * f * t) + 0.25 * math.sin(2 * math.pi * f * 2 * t)) * e
-    return out
-
-
-def back():
-    """RECOVER: a sweep that falls then lands, something coming back to you."""
-    n = int(RATE * 0.30); out = [0.0] * n
-    for i in range(n):
-        t = i / RATE
-        f = 700 - 420 * (t / 0.30)
-        e = math.exp(-t * 6)
-        out[i] = 0.7 * math.sin(2 * math.pi * f * t) * e
-        if t > 0.22:
-            u = t - 0.22
-            out[i] += 0.6 * math.sin(2 * math.pi * 160 * u) * math.exp(-u * 20)
-    return out
-
-
-for _name, _fn, _v in (('knock.wav', knock, 0.85), ('put.wav', put, 0.8), ('till.wav', till, 0.8), ('hum.wav', hum, 0.75),
-                       ('back.wav', back, 0.8)):
-    write(_name, _fn(), _v)
+if __name__ == '__main__':
+    for name, samples, volume in (('lift', lift(), 0.85), ('deliver', deliver(), 0.7), ('put', put(), 0.8), ('till', till(), 0.8)):
+        write(f'{name}.wav', samples, volume)

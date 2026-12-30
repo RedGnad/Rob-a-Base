@@ -16,7 +16,7 @@ import { playOwn } from './sfx'
   So a shield stands round the protected player for the three seconds, on every client: it pops
   in with a little overshoot, kicks when it stops a round, and flutters through its last second
   so nobody is surprised when it goes. A round it stops rings off it, for the shooter and for
-  the one inside. The sound is the lock's knock played high until a ricochet of its own exists.
+  the one inside: a blow on a force field (tools/sounds/real).
 
   It is the force field's own look fitted to one body (tools/model/build-shield.py,
   shield-avatar.glb): a sphere read as a bubble, too big, and the head came out of its top
@@ -68,7 +68,7 @@ function start(id: string, ms: number): void {
 }
 
 /** A round was stopped: the sound of it, for whoever fired or was fired at. */
-export function playRicochet(): void { playOwn('knock', 0.55, 1.9) }
+export function playRicochet(): void { playOwn('ward', 0.55) }
 
 export function setupImmunity(): void {
   room.onMessage('immune', (d) => { start(d.id.toLowerCase(), d.ms) })

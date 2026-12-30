@@ -14,7 +14,7 @@ import { pedestalHolding } from './plots'
   The thief carried the piece home under a red plate that says GET IT HOME, set it down, and the
   game answered with the `put` of a player tidying their own room: the one ending the whole run
   was for went unmarked. Now it has its own three answers, for the thief alone: a line that closes
-  the plate's instruction (GOT IT HOME), a sound of its own (secured.wav, the getaway then the
+  the plate's instruction (GOT IT HOME), a sound of its own (`secured`, the getaway then the
   prize), and the piece's colour bursting on the pedestal it now stands on, as big as its rarity.
 
   The burst waits for the shelf: the server's message and the base's new contents travel apart,

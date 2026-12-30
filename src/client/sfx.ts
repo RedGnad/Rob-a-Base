@@ -1,6 +1,6 @@
 import { engine, AudioSource, Entity, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
-import { OWN_SOUNDS, OwnSound, filesOf, nextTake, pitchOf } from './takes'
+import { OWN_SOUNDS, OwnSound, Sound, clipsOf, nextTake, pitchOf } from './takes'
 
 /**
  * One switch for every sound effect the scene makes.
@@ -17,8 +17,8 @@ import { OWN_SOUNDS, OwnSound, filesOf, nextTake, pitchOf } from './takes'
  *   - `sfxView.on` is read by `playOwn`, so a sound of the player's asked for while muted is
  *     simply not started;
  *   - `setSfx` walks every AudioSource in the engine and writes its volume to zero, keeping
- *     the value it had, so the sounds placed in the world, which are replayed directly, go
- *     quiet without a change at each of their call sites. Unmuting writes them back.
+ *     the value it had, so the sounds placed in the world, which are played whatever the
+ *     switch says, go quiet too. Unmuting writes them back.
  *
  * The choice is the player's, so it travels with the profile: the client sends `setPrefs`,
  * the server stores it, and the `index` message brings it back on every visit.
@@ -71,37 +71,24 @@ export function putAtTheEar(e: Entity): void {
   Transform.create(e, { parent: engine.CameraEntity, position: Vector3.create(0, 0, 1) })
 }
 
-const voices = new Map<OwnSound, { emitters: Entity[]; rested: number[] }>()
-
 /**
- * One emitter per take of every own sound, made once so that the first play is not late: a client
- * fetches a clip when its source appears.
+ * A sound ready to be played, each clip on an emitter of its own, made once: a client fetches a clip
+ * when its source appears, so no play waits for its file.
  */
-export function setupOwnSounds(): void {
-  for (const name of OWN_SOUNDS) {
-    const emitters = filesOf(name).map((clip) => {
-      const e = engine.addEntity()
-      putAtTheEar(e)
-      AudioSource.create(e, { audioClipUrl: clip, playing: false, loop: false, global: true, volume: 0 })
-      return e
-    })
-    voices.set(name, { emitters, rested: emitters.map((_, i) => i) })
-  }
-}
+export interface Voice { name: Sound; emitters: Entity[]; rested: number[] }
 
-/** Something the player did, or that is told to them alone. The volumes are the ledger's (tools/sounds/README.md). */
-export function playOwn(name: OwnSound, volume: number, pitch = 1): void {
-  const voice = voices.get(name)
-  if (voice === undefined || !sfxView.on) return
-  const e = voice.emitters[nextTake(voice.rested, Math.random())]
-  const source = AudioSource.getMutable(e)
-  source.volume = volume
-  source.pitch = pitch * pitchOf(name, Math.random())
-  AudioSource.playSound(e, source.audioClipUrl)
+function makeVoice(name: Sound, volume: number, global: boolean, stand: (e: Entity) => void): Voice {
+  const emitters = clipsOf(name).map((clip) => {
+    const e = engine.addEntity()
+    stand(e)
+    AudioSource.create(e, { audioClipUrl: clip, playing: false, loop: false, global, volume: volumeInitial(volume, e) })
+    return e
+  })
+  return { name, emitters, rested: emitters.map((_, i) => i) }
 }
 
 /**
- * Replay an emitter placed in the world, and be heard EVERY time.
+ * Its next take, and heard EVERY time.
  *
  * Writing `playing = false` then `playing = true` on a mutable does not retrigger. Both writes
  * land in the same frame, so only the final state is ever serialized, and the CRDT layer drops
@@ -114,22 +101,49 @@ export function playOwn(name: OwnSound, volume: number, pitch = 1): void {
  *
  * `AudioSource.playSound` goes through `createOrReplace`, which deletes the snapshot, so the
  * message always leaves. The SDK states the contract itself: "Always emits a CRDT PUT, so
- * repeated calls with identical parameters reliably retrigger playback."
- *
- * The clip is read back from the emitter, so an entity keeps the sound it was built with, and
- * `playSound` carries the rest of the component over untouched, including the volume the mute
- * switch wrote. A muted scene stays muted.
+ * repeated calls with identical parameters reliably retrigger playback." It carries the rest of
+ * the component over untouched, including the volume the mute switch wrote: a muted scene stays muted.
  */
-export function replay(e: Entity | null): void {
-  if (e === null) return
-  const a = AudioSource.getOrNull(e)
-  if (a === null) return
-  AudioSource.playSound(e, a.audioClipUrl)
+function play(voice: Voice, pitch: number, change: { volume?: number; at?: Vector3 } = {}): void {
+  const e = voice.emitters[nextTake(voice.rested, Math.random())]
+  if (change.at !== undefined) Transform.getMutable(e).position = Vector3.create(change.at.x, change.at.y, change.at.z)
+  const source = AudioSource.getMutable(e)
+  if (change.volume !== undefined) source.volume = change.volume
+  source.pitch = pitch * pitchOf(voice.name, Math.random())
+  AudioSource.playSound(e, source.audioClipUrl)
+}
+
+const own = new Map<OwnSound, Voice>()
+
+export function setupOwnSounds(): void {
+  for (const name of OWN_SOUNDS) own.set(name, makeVoice(name, 0, true, putAtTheEar))
+}
+
+/** Something the player did, or that is told to them alone. The volumes are the ledger's (tools/sounds/README.md). */
+export function playOwn(name: OwnSound, volume: number, pitch = 1): void {
+  const voice = own.get(name)
+  if (voice !== undefined && sfxView.on) play(voice, pitch, { volume })
+}
+
+/**
+ * A sound heard from a place in the world, lower as the player stands farther: `height` metres over
+ * `parent`, or wherever `playAt` puts it.
+ */
+export function placeSound(name: Sound, volume: number, parent?: Entity, height = 0): Voice {
+  const position = Vector3.create(0, parent === undefined ? -50 : height, 0)
+  return makeVoice(name, volume, false, (e) => { Transform.create(e, { parent, position }) })
+}
+
+export function playPlaced(voice: Voice, pitch = 1): void { play(voice, pitch) }
+
+/** The same, from there. */
+export function playAt(voice: Voice | null, at: Vector3, pitch = 1): void {
+  if (voice !== null) play(voice, pitch, { at })
 }
 
 /** The volume an emitter created NOW should carry: zero while muted, so it joins the silence. */
-export function volumeInitial(voulu: number, e: Entity): number {
-  if (sfxView.on) return voulu
-  volumes.set(e, voulu)
+function volumeInitial(wanted: number, e: Entity): number {
+  if (sfxView.on) return wanted
+  volumes.set(e, wanted)
   return 0
 }

@@ -1014,7 +1014,7 @@ const PadControls = () => {
         on no input reaching the scene (players stuck aiming, playtest of 6 Sep). The F plate
         lights it in both states.
       */}
-      {/* Silent: `degainer` plays draw.wav on the way out and holster.wav on the way back. */}
+      {/* Silent: `degainer` plays `draw` on the way out and `holster` on the way back. */}
       <Pouce icone={combatView.aiming ? 'icon-holster' : iconeArme(combatView.arme)} taille={pad.petit} silent
         bas={pad.arc[1].bas} droite={pad.arc[1].droite}
         primaire={combatView.aiming}
