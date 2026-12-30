@@ -168,7 +168,12 @@ function chevronShown(): boolean {
   lower than it: a bar. So it ROLLS its face towards the camera when the target is to a side, and
   dips its nose more when the target is behind. Towards a target in front it keeps its first pose,
   nose a little down: a first try leaned the whole arrow back, and facing the target it pointed at
-  the sky while the target stood on the ground (founder, 1 Dec 2026). The nose never rises.
+  the sky while the target stood on the ground (founder, 1 Dec 2026).
+
+  The nose rises for one thing: a storey over the player (founder, 30 Dec 2026: « que la fleche
+  s'oriente vers le haut quand c'est a un etage »). A fixed angle, since the true one is five degrees
+  from across the plaza and reads as level. Once the target is behind the camera it comes back to
+  its usual pose: an arrow coming at the lens nose up looks like one going away.
 */
 /*
   3.25 m, from 2.75: at 2.75 it read as part of the name tag under it, and at 3.05 it still cut
@@ -179,6 +184,8 @@ const HEAD_ARROW_Y = 3.25
 /** Nose down, in degrees: towards a target in front, and fully behind. */
 const NOSE_FRONT = 14
 const NOSE_BEHIND = 38
+/** Nose up, for a storey over the player: no steeper, the point would cross a base's ceiling, 3.76 m over its floor. */
+const NOSE_UP = -30
 /** Degrees off the camera's heading: the pose changes between the two, so it never hesitates on the line. */
 const FRONT_IN = 38
 const FRONT_OUT = 48
@@ -200,17 +207,14 @@ const GROUND_ARROW = 'assets/Models/ground-arrow.glb'
 /** The same arrow on the ground, for a player with loot over their head. */
 const GROUND_ARROW_Y = 0.35
 const GROUND_ARROW_AHEAD = 1.7
+/** Its height with the nose up, on its middle: the tail stays off the floor. */
+const GROUND_ARROW_UP_Y = 0.6
 /** Within this distance of the belt's centre the Buy step's arrow steps aside: the player is there. */
 const BELT_NEAR_M = 10
 /** The same for the lock post: inside the base the beacon on the post is in view. */
 const LOCK_NEAR_M = 9
-/** The same for the base to rob: its gate and its beacon fill the view. */
+/** The same for the base to rob: its gate and its beacon fill the view. For a storey up the arrow stays on until the player is there. */
 const RAID_NEAR_M = 14
-/**
- * Not on the way to a storey up: the arrow stays on past the guarded shelves, to the ring at the
- * ramp's foot. From the door the railing hides that ring, and two metres is past the railing's end.
- */
-const CLIMB_NEAR_M = 2
 const PARKED = Vector3.create(0, -50, 0)
 /*
   The arrow TURNS towards its target, it does not jump to it (founder, 16 Dec 2026). The turn closes
@@ -239,6 +243,8 @@ function setupHeadArrow(): void {
 
   let facing = true
   let pose = 0
+  /** 0 to 1: how far the nose has risen towards a storey up. */
+  let lift = 0
   let heading = 0
   let rimmed = false
   let held: { x: number; z: number } | null = null
@@ -266,12 +272,14 @@ function setupHeadArrow(): void {
     const loot = lootGoesHome(step) && !placingFirstBase()
     const me = placing || passing || step === 'buy' || step === 'lock' || raiding || loot || calling ? Transform.getOrNull(engine.PlayerEntity) : null
     let spot: { x: number; z: number } | null = null
+    let up: Vector3 | null = null
     if (me !== null && placing) { spot = guidedFreeSquare(); held = spot; holdLeft = HOLD_S }
     else if (me !== null && passing) { spot = held; holdLeft -= dt }
     else if (me !== null) {
       const raid = raiding ? raidTarget() : null
-      const goal = calling ? fuserFront() : loot ? maBase() : raiding ? raid?.at ?? null : step === 'lock' ? lockPostPoint() : CENTER
-      const near = calling ? FUSER_NEAR_M : raiding ? (raid?.climb === true ? CLIMB_NEAR_M : RAID_NEAR_M) : loot || step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
+      up = raid?.up ?? null
+      const goal = calling ? fuserFront() : loot ? maBase() : raiding ? up ?? raid?.at ?? null : step === 'lock' ? lockPostPoint() : CENTER
+      const near = calling ? FUSER_NEAR_M : raiding ? (up === null ? RAID_NEAR_M : 0) : loot || step === 'lock' ? LOCK_NEAR_M : BELT_NEAR_M
       if (goal !== null && Math.hypot(goal.x - me.position.x, goal.z - me.position.z) > near) spot = goal
     }
     if (me === null || spot === null) {
@@ -281,8 +289,9 @@ function setupHeadArrow(): void {
     }
     const wanted = Math.atan2(spot.x - me.position.x, spot.z - me.position.z) * 180 / Math.PI
     // Appearing, it already points the right way; shown, it turns by the shorter side.
-    if (t.scale.x === 0) heading = wanted
+    if (t.scale.x === 0) { heading = wanted; lift = up === null ? 0 : 1 }
     else heading += (((wanted - heading) % 360 + 540) % 360 - 180) * (1 - Math.exp(-dt * TURN_SPEED))
+    lift += ((up === null ? 0 : 1) - lift) * Math.min(1, dt * POSE_SPEED)
     const yaw = heading
     /*
       With stolen goods the loot stands where the arrow does (carry.ts, `raiseTrophy`), and higher
@@ -296,23 +305,27 @@ function setupHeadArrow(): void {
     const loaded = phone || (carryView.code >= 0 && carryView.vole)
     const ahead = loaded ? GROUND_ARROW_AHEAD : 0
     const rad = yaw * Math.PI / 180
+    const cam = Transform.getOrNull(engine.CameraEntity)
+    const f = cam === null ? null : Vector3.rotate(Vector3.Forward(), cam.rotation)
+    const off = f === null ? 0 : ((yaw - Math.atan2(f.x, f.z) * 180 / Math.PI) % 360 + 540) % 360 - 180
+    const side = Math.abs(off)
+    // Full until the target is level with the camera's side, none once it is right behind.
+    const rise = lift * (1 - Math.max(0, -Math.cos(side * Math.PI / 180)))
+    // On a ramp the ground a stride ahead is a metre up: the arrow on it follows the line to the landing.
+    const slope = up === null ? 0 : Math.max(0, up.y - me.position.y) / Math.max(ahead, Math.hypot(up.x - me.position.x, up.z - me.position.z), 1)
     t.position = Vector3.create(
       me.position.x + Math.sin(rad) * ahead,
-      me.position.y + (loaded ? GROUND_ARROW_Y : HEAD_ARROW_Y),
+      me.position.y + (loaded ? GROUND_ARROW_Y + rise * (GROUND_ARROW_UP_Y - GROUND_ARROW_Y) + slope * ahead : HEAD_ARROW_Y),
       me.position.z + Math.cos(rad) * ahead
     )
-    // On the ground it stays level: the camera already looks down on it there.
-    const cam = loaded ? null : Transform.getOrNull(engine.CameraEntity)
-    if (cam === null) t.rotation = Quaternion.fromEulerDegrees(0, yaw, 0)
+    // On the ground it lies level but for a storey up: the camera already looks down on it there.
+    if (loaded || cam === null) t.rotation = Quaternion.fromEulerDegrees(rise * NOSE_UP, yaw, 0)
     else {
-      const f = Vector3.rotate(Vector3.Forward(), cam.rotation)
-      let off = yaw - Math.atan2(f.x, f.z) * 180 / Math.PI
-      off = ((off + 540) % 360) - 180
-      const side = Math.abs(off)
       if (side < FRONT_IN) facing = true
       else if (side > FRONT_OUT) facing = false
       pose += ((facing ? 0 : 1) - pose) * Math.min(1, dt * POSE_SPEED)
-      const nose = NOSE_FRONT + pose * (NOSE_BEHIND - NOSE_FRONT) * (1 - Math.cos(side * Math.PI / 180)) / 2
+      const usual = NOSE_FRONT + pose * (NOSE_BEHIND - NOSE_FRONT) * (1 - Math.cos(side * Math.PI / 180)) / 2
+      const nose = usual + rise * (NOSE_UP - usual)
       const roll = pose * Math.max(0, Math.min(60, 38 + (90 - side) * 0.5))
       t.rotation = Quaternion.fromEulerDegrees(nose, yaw, off > 0 ? -roll : roll)
     }

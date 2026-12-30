@@ -10,7 +10,9 @@
   So the guide never leads to a turret (« oui il faudrait que la fleche puisse viser les etages non
   gardés aussi »). It takes an open ground floor first, then the lowest open storey of the street,
   and shows nothing when there is none. A storey up is reached by its base's ramps: the beacon
-  stands at the foot of the ramp of the storey the player is on, then among the pieces.
+  stands at the foot of the ramp of the storey the player is on, then among the pieces. And the head
+  arrow points up until the player is there (« que la fleche s'oriente vers le haut quand c'est a un
+  etage », 30 Dec 2026).
 
   In the server log of 17 to 29 Dec 2026, all 24 newcomers who reached the step had such a storey.
 
@@ -24,6 +26,8 @@ export type RaidSpot = { id: string; storey: number; d: number }
 export const RAID_SWITCH_M = 8
 /** This close to a base's middle the player is inside it: half its side, to the corner. */
 export const RAID_INSIDE_M = 10
+/** This close to a ramp's foot the head arrow turns up the ramp: the foot is reached. */
+export const RAID_FOOT_M = 2
 
 /** The lowest storey that holds a piece and no turret, or -1. `empty` is the code of a free pedestal. */
 export function openStorey(items: readonly number[], charges: readonly number[], perStorey: number, empty: number): number {
@@ -58,6 +62,11 @@ export function chooseRaid<T extends RaidSpot>(spots: readonly T[], held: { id: 
  */
 export function storeyReached(height: number, onRamp: boolean): number {
   return Math.max(0, onRamp ? Math.ceil(height - 0.15) : Math.round(height))
+}
+
+/** Storey `target` is still over a player at that height, in storeys: the head arrow points up. */
+export function stillBelow(target: number, height: number): boolean {
+  return target > Math.floor(height + 0.15)
 }
 
 /**

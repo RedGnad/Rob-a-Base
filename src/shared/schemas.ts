@@ -1258,6 +1258,10 @@ export const RAMP_RUN = RAMP_LENGTH * Math.cos((RAMP_ANGLE * Math.PI) / 180)
 export function rampFoot(floor: number): { dx: number; dy: number; dz: number } {
   return { dx: BASE_SIDE / 2 - STAIRWELL_WIDTH / 2 - 1, dy: floor * FLOOR_HEIGHT + SLAB_THICKNESS, dz: -RAMP_RUN / 2 - 0.9 }
 }
+/** Where that ramp ends: on the floor above, a stride past the slope. */
+export function rampTop(floor: number): { dx: number; dy: number; dz: number } {
+  return { dx: BASE_SIDE / 2 - STAIRWELL_WIDTH / 2, dy: (floor + 1) * FLOOR_HEIGHT + SLAB_THICKNESS, dz: RAMP_RUN / 2 + 0.9 }
+}
 /** The middle of that storey's six pedestals, on its floor, with the two rows in reach. */
 export function amongShelves(floor: number): { dx: number; dy: number; dz: number } {
   const first = slotPosition(floor * SLOTS_PER_FLOOR), last = slotPosition(floor * SLOTS_PER_FLOOR + SLOTS_PER_FLOOR - 1)

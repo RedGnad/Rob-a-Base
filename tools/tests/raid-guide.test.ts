@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { type RaidSpot, RAID_SWITCH_M, RAID_INSIDE_M, openStorey, chooseRaid, storeyReached, raidLeg } from '../../src/shared/raid-guide.ts'
+import { type RaidSpot, RAID_SWITCH_M, RAID_INSIDE_M, openStorey, chooseRaid, storeyReached, stillBelow, raidLeg } from '../../src/shared/raid-guide.ts'
 
 const EMPTY = -1
 /** A base's shelves from the pieces on each storey, six pedestals a storey. */
@@ -78,4 +78,13 @@ test('the evening of 25 Dec 2026, 21:04 UTC: no open ground floor, and Mrkts\'s 
   const spots = street.map((b) => spot(b.id, open(b.items, b.charges), b.d)).filter((s) => s.storey >= 0)
   assert.deepEqual(spots.map((s) => [s.id, s.storey]), [['JudasJudas', 4], ['Mrkts', 1]])
   assert.equal(chooseRaid(spots, null)?.id, 'Mrkts')
+})
+
+test('the arrow points up while the storey is over the player, and stops there', () => {
+  assert.equal(stillBelow(0, 0), false, 'an open ground floor is on the level')
+  assert.equal(stillBelow(1, 0), true, 'from the street, and at the door')
+  assert.equal(stillBelow(1, 0.6), true, 'on the ramp')
+  assert.equal(stillBelow(1, 1), false, 'arrived')
+  assert.equal(stillBelow(1, 0.97), false, 'arrived, feet a hair under the floor')
+  assert.equal(stillBelow(3, 1), true, 'two more storeys to go')
 })

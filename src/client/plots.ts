@@ -5,9 +5,9 @@ import { PBMaterial_PbrMaterial, TextureWrapMode, engine, Transform, MeshRendere
 import { Vector2, Color3, Color4, Vector3, Quaternion } from '@dcl/sdk/math'
 import { replay } from './sfx'
 import {
-  Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, rampFoot, amongShelves, RAMP_RUN, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
+  Plot, SLOTS_PER_FLOOR, MAX_FLOORS, STEAL_RANGE, FLOOR_HEIGHT, SLAB_THICKNESS, PLACE_RANGE, slotPosition, VIDE, occupe, rampPosition, rampFoot, rampTop, amongShelves, RAMP_RUN, BASE_SIDE, PLINTH_SIDE, WALL_THICKNESS, WALL_HEIGHT, DOOR_WIDTH, RAMP_ANGLE, RAMP_LENGTH, STAIRWELL_WIDTH, baseFacing, orientToBase, LOCK_FREE_MS, SENTRY_MAX_CHARGES
 } from '../shared/schemas'
-import { RaidSpot, openStorey, chooseRaid, storeyReached, raidLeg } from '../shared/raid-guide'
+import { RaidSpot, RAID_FOOT_M, openStorey, chooseRaid, storeyReached, stillBelow, raidLeg } from '../shared/raid-guide'
 import { rarity, rarityOf, mutationDe, itemColor, mutation, formatIncome, isAsleep, nomDuCode, traitsDe, valueStep } from '../shared/loot-table'
 import { largeur3D, Segment3D, LISIBLE_3D, place3DTextShared, glyphFiles3D, glyphCount3D } from './texte3d'
 import { emettreGain } from './gains'
@@ -845,8 +845,11 @@ const keptOutside = new Map<string, boolean>()
   A red GUARDED plate on the button was tried and turned down the same day (founder, 17 Dec 2026:
   with many bases standing, some of them unguarded, the guide is enough).
 */
-/** `climb`: the point is the foot of a ramp on the way, not the storey itself. */
-export type RaidPoint = { at: Vector3; climb: boolean }
+/**
+ * `at`: where the beacon stands, the foot of a ramp on the way or the storey itself. `up`: while that
+ * storey is still over the player, where the head arrow points, nose up: that foot, then up the ramp.
+ */
+export type RaidPoint = { at: Vector3; up: Vector3 | null }
 /** Looked up five times a second at most: the arrow asks every frame, and it walks every base. */
 const RAID_LOOKUP_MS = 200
 let raidPoint: RaidPoint | null = null
@@ -877,11 +880,17 @@ function findRaidPoint(): RaidPoint | null {
   // The player in the base's own frame: a half turn is its own inverse, so the same call goes both ways.
   const here = orientToBase(chosen.z, me.position.x - chosen.x, me.position.z - chosen.z)
   const inside = Math.max(Math.abs(here.dx), Math.abs(here.dz)) <= BASE_SIDE / 2
-  const onRamp = here.dx > BASE_SIDE / 2 - STAIRWELL_WIDTH && Math.abs(here.dz) <= RAMP_RUN / 2
-  const leg = raidLeg(chosen.storey, inside ? storeyReached((me.position.y - SLAB_THICKNESS) / FLOOR_HEIGHT, onRamp) : 0)
+  const onRamp = inside && here.dx > BASE_SIDE / 2 - STAIRWELL_WIDTH && Math.abs(here.dz) <= RAMP_RUN / 2
+  const height = inside ? (me.position.y - SLAB_THICKNESS) / FLOOR_HEIGHT : 0
+  const leg = raidLeg(chosen.storey, storeyReached(height, onRamp))
   const spot = leg.ramp ? rampFoot(leg.storey) : amongShelves(leg.storey)
-  const o = orientToBase(chosen.z, spot.dx, spot.dz)
-  return { at: Vector3.create(chosen.x + o.dx, spot.dy, chosen.z + o.dz), climb: leg.ramp }
+  const atFoot = leg.ramp && inside && Math.hypot(here.dx - spot.dx, here.dz - spot.dz) < RAID_FOOT_M
+  const world = (p: { dx: number; dy: number; dz: number }): Vector3 => {
+    const o = orientToBase(chosen.z, p.dx, p.dz)
+    return Vector3.create(chosen.x + o.dx, p.dy, chosen.z + o.dz)
+  }
+  const up = !stillBelow(chosen.storey, height) ? null : world(onRamp || atFoot ? rampTop(Math.floor(height + 0.15)) : spot)
+  return { at: world(spot), up }
 }
 function keptOutOf(ownerId: string, baseX: number, baseZ: number, floors: number): boolean {
   const key = ownerId.toLowerCase()
